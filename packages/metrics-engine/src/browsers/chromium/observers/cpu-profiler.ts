@@ -18,7 +18,7 @@ import {
 /**
  * Options for the CpuProfilerObserver
  */
-export type CpuProfilerObserverOptions = ObserverOptions & {
+type CpuProfilerObserverOptions = ObserverOptions & {
   /**
    * Sampling interval of the V8 CPU profiler in microseconds.
    */
@@ -28,7 +28,7 @@ export type CpuProfilerObserverOptions = ObserverOptions & {
 /**
  * General CPU usage of a profile, all times in milliseconds
  */
-export type CpuProfileSummary = {
+type CpuProfileSummary = {
   /**
    * Duration of the profile
    */

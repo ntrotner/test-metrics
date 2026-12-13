@@ -24,7 +24,7 @@ const growthMetrics = {
 /**
  * Growth of the memory between start and stop, each measured after a garbage collection
  */
-export type HeapGrowthResult = {
+type HeapGrowthResult = {
   /**
    * Bytes of the used JS heap that survived the garbage collection
    */

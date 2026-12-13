@@ -11,12 +11,12 @@ import {
 /**
  * Entry types of the User Timing and Element Timing APIs
  */
-export type UserTimingEntryType = 'mark' | 'measure' | 'element';
+type UserTimingEntryType = 'mark' | 'measure' | 'element';
 
 /**
  * Options for the UserTimingObserver
  */
-export type UserTimingObserverOptions = {
+type UserTimingObserverOptions = {
   /**
    * Glob pattern (`*` and `?`) of the entry names, for elements the `elementtiming` identifier. Defaults to `'*'`.
    */

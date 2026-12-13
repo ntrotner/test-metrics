@@ -13,7 +13,7 @@ import {
 /**
  * Endpoint with its own duration metric
  */
-export type RequestTimingEndpoint = {
+type RequestTimingEndpoint = {
   /**
    * Name in the metric `requestDuration:<name>`
    */
@@ -28,7 +28,7 @@ export type RequestTimingEndpoint = {
 /**
  * Options for the RequestTimingObserver
  */
-export type RequestTimingObserverOptions = {
+type RequestTimingObserverOptions = {
   /**
    * Endpoints with their own 95th percentile of the duration, e.g. `{name: 'search', pattern: '*\/api/search*'}`
    */
