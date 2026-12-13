@@ -13,19 +13,13 @@ import {
   type ResultAccumulator,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   nativePresenters,
 } from '..';
-import {
-  type StatisticsReport,
-} from '.';
 
 /**
  * Chunks of one execution of a test with two steps of the same name and one other step
  */
-const execution = (caseId: string, repeatEachIndex: number, retry: number, lcp: number) => fake<ResultAccumulator[]>([
+const execution = (caseId: string, repeatEachIndex: number, retry: number, lcp: number): ResultAccumulator[] => [
   {
     [caseId]: {
       TEST_CASE_PARENT: {
@@ -33,7 +27,7 @@ const execution = (caseId: string, repeatEachIndex: number, retry: number, lcp: 
       },
     },
   },
-  ...['open', 'open', 'close'].map((step, index) => ({
+  ...['open', 'open', 'close'].map((step, index): ResultAccumulator => ({
     [caseId]: {
       [`${step}-${index}`]: {
         name: step,
@@ -52,7 +46,7 @@ const execution = (caseId: string, repeatEachIndex: number, retry: number, lcp: 
       },
     },
   },
-]);
+];
 
 describe('Statistics presenter', () => {
   let outputDir: string;
@@ -73,7 +67,8 @@ describe('Statistics presenter', () => {
     }
 
     expect(await presenter.close()).toBe(true);
-    return {presenter, report: fake<StatisticsReport>(JSON.parse(fs.readFileSync(path.join(outputDir, 'statistics.json'), 'utf8')))};
+    const report: unknown = JSON.parse(fs.readFileSync(path.join(outputDir, 'statistics.json'), 'utf8'));
+    return {presenter, report};
   };
 
   it('should compute statistics across the repeats of a test, without retries', async () => {
@@ -85,26 +80,39 @@ describe('Statistics presenter', () => {
       ...execution('retry', 3, 1, 9000),
     ]);
 
-    expect(report.percentiles).toEqual([0.5, 0.75, 0.95]);
-    expect(report.tests).toHaveLength(1);
-    const [test] = report.tests;
-    expect(test.name).toBe('Profile');
-    expect(test.executions).toBe(3);
-    expect(test.test.metrics.entityDuration).toEqual(expect.objectContaining({count: 3, min: 1000, max: 1000}));
-    expect(test.steps.map(step => [step.name, step.occurrence, step.executions])).toEqual([['open', 0, 3], ['open', 1, 3], ['close', 0, 3]]);
-    // Page values are preferred and string metrics are left out
-    // The retry of repeat-2 is a separate execution, which is left out
-    expect(test.steps[0].metrics.largestContentfulPaint).toEqual({
-      count: 3, min: 100, max: 600, mean: 300, mad: fake<number>(expect.any(Number)), p50: 200, p75: 400, p95: 560,
+    expect(report).toMatchObject({
+      percentiles: [0.5, 0.75, 0.95],
+      tests: [{
+        name: 'Profile',
+        executions: 3,
+        test: {metrics: {entityDuration: {count: 3, min: 1000, max: 1000}}},
+        steps: [
+          // Page values are preferred and string metrics are left out
+          // The retry of repeat-2 is a separate execution, which is left out
+          {
+            name: 'open',
+            occurrence: 0,
+            executions: 3,
+            metrics: {
+              largestContentfulPaint: {
+                count: 3, min: 100, max: 600, mean: 300, p50: 200, p75: 400, p95: 560,
+              },
+            },
+          },
+          {name: 'open', occurrence: 1, executions: 3},
+          {name: 'close', occurrence: 0, executions: 3},
+        ],
+      }],
     });
-    expect(test.steps[0].metrics).not.toHaveProperty('title');
+    expect(report).toHaveProperty(['tests', 0, 'steps', 0, 'metrics', 'largestContentfulPaint', 'mad'], expect.any(Number));
+    expect(report).not.toHaveProperty(['tests', 0, 'steps', 0, 'metrics', 'title']);
   });
 
   it('should include retries and custom percentiles on request', async () => {
     const {report} = await generate([...execution('a', 0, 0, 100), ...execution('b', 0, 1, 300)], {includeRetries: true, percentiles: [0.9], pretty: true});
 
-    expect(report.tests[0].executions).toBe(2);
-    expect(report.tests[0].steps[2].metrics.largestContentfulPaint).toEqual(expect.objectContaining({count: 2, p90: 282}));
+    expect(report).toMatchObject({tests: [{executions: 2}]});
+    expect(report).toHaveProperty(['tests', 0, 'steps', 2, 'metrics', 'largestContentfulPaint'], expect.objectContaining({count: 2, p90: 282}));
     expect(fs.readFileSync(path.join(outputDir, 'statistics.json'), 'utf8')).toContain('\n  "schemaVersion": 1');
   });
 

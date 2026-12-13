@@ -2,6 +2,7 @@
 import {
   vi,
 } from 'vitest';
+import type CDP from 'chrome-remote-interface';
 
 /**
  * Callback of a raw CDP command: `error` is true if the command failed
@@ -32,6 +33,10 @@ export class ChromiumCDPFixture {
     stop: vi.fn().mockReturnValue(Promise.resolve({profile: {nodes: [], startTime: 0, endTime: 0}})),
   };
 
+  public Performance = {
+    getMetrics: vi.fn().mockReturnValue(Promise.resolve({metrics: []})),
+  };
+
   public Network = {
     requestWillBeSent: vi.fn().mockReturnValue(() => {}),
     responseReceived: vi.fn().mockReturnValue(() => {}),
@@ -49,4 +54,11 @@ export class ChromiumCDPFixture {
     read: vi.fn().mockReturnValue(Promise.resolve({data: '', eof: true})),
     close: vi.fn().mockReturnValue(Promise.resolve({})),
   };
+
+  /**
+   * The fixture as the CDP client it stands in for, to pass it to an observer or plugin
+   */
+  public get client(): CDP.Client {
+    return this as unknown as CDP.Client;
+  }
 }

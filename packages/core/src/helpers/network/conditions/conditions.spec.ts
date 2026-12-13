@@ -4,9 +4,6 @@ import {
   it,
 } from 'vitest';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   type ThrottlingOptions,
 } from '../../../types';
 import {
@@ -51,7 +48,8 @@ describe('Conditions', () => {
   it.each<[string, ThrottlingOptions]>([
     ['a slowdown below 1', {cpuSlowdown: 0.5}],
     ['a slowdown that is not finite', {cpuSlowdown: Number.NaN}],
-    ['an unknown preset', {network: fake<'slow-3g'>('dial-up')}],
+    // @ts-expect-error -- an unknown preset is rejected at runtime
+    ['an unknown preset', {network: 'dial-up'}],
     ['a negative latency', {network: {latencyInMilliseconds: -1, downloadKilobitsPerSecond: 1, uploadKilobitsPerSecond: 1}}],
   ])('should throw on %s', (_, conditions) => {
     expect(() => resolveConditions(conditions)).toThrow('Invalid conditions');

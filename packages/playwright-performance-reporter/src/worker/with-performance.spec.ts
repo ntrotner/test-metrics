@@ -3,21 +3,17 @@ import {
   describe,
   expect,
   it,
-  type Mock,
   vi,
 } from 'vitest';
-import type {
-  test as playwrightTest,
-} from '@playwright/test';
 import {
   type Options,
 } from '@test-metrics/metrics-engine';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   withPerformance,
 } from './with-performance';
+import {
+  PlaywrightTestFixture,
+} from './worker.fixture';
 
 const mockCollector = {
   observeContext: vi.fn(),
@@ -39,28 +35,6 @@ vi.mock('../collector/performance-collector', () => ({
   }),
 }));
 
-type CollectorFixture = [
-  (fixtures: {context: unknown; browserName: string}, use: () => Promise<void>, testInfo: {attach: Mock}) => Promise<void>,
-  {auto: boolean},
-];
-
-/**
- * Test type of Playwright that records the fixtures it's extended with
- */
-function createBase(extendable = true) {
-  const originalStep = Object.assign(vi.fn(async (_title: string, body: (stepInfo: unknown) => Promise<unknown>) => body({})), {skip: vi.fn()});
-  const extended = {step: originalStep, extend: extendable ? vi.fn() : undefined};
-  let fixtures: Record<string, unknown> = {};
-  const base = {
-    extend: vi.fn((extension: Record<string, unknown>) => {
-      fixtures = extension;
-      return extended;
-    }),
-  };
-
-  return {base, originalStep, collectorFixture: () => fake<CollectorFixture>(fixtures.performanceCollector)};
-}
-
 const options: Options = {deleteOnFailure: false, mode: 'fixture', browsers: {}};
 
 describe('withPerformance', () => {
@@ -70,9 +44,9 @@ describe('withPerformance', () => {
   });
 
   it('should measure the test and its steps in chromium and attach the measurements', async () => {
-    const {base, originalStep, collectorFixture} = createBase();
-    const test = withPerformance(fake<typeof playwrightTest>(base), options);
-    const [fixture, settings] = collectorFixture();
+    const base = new PlaywrightTestFixture();
+    const test = withPerformance(base.test, options);
+    const [fixture, settings] = base.collectorFixture;
     const testInfo = {attach: vi.fn()};
     const context = {};
 
@@ -87,19 +61,19 @@ describe('withPerformance', () => {
     expect(mockCollector.stepEnd).toHaveBeenCalled();
     expect(testInfo.attach).toHaveBeenCalledWith('playwright-performance-reporter', {body: '[{"case":{}}]', contentType: 'application/json'});
     await test.step.skip('Skipped', async () => {});
-    expect(originalStep.skip).toHaveBeenCalledWith('Skipped', expect.any(Function));
+    expect(base.step.skip).toHaveBeenCalledWith('Skipped', expect.any(Function));
   });
 
   it('should reject a test type that does not extend its base', () => {
-    const {base} = createBase(false);
+    const base = new PlaywrightTestFixture(false);
 
-    expect(() => withPerformance(fake<typeof playwrightTest>(base), options)).toThrow('lost the fixtures of its base');
+    expect(() => withPerformance(base.test, options)).toThrow('lost the fixtures of its base');
   });
 
   it('should end the step and attach the measurements when the step or test fails', async () => {
-    const {base, collectorFixture} = createBase();
-    const test = withPerformance(fake<typeof playwrightTest>(base), options);
-    const [fixture] = collectorFixture();
+    const base = new PlaywrightTestFixture();
+    const test = withPerformance(base.test, options);
+    const [fixture] = base.collectorFixture;
     const testInfo = {attach: vi.fn()};
 
     await expect(fixture({context: {}, browserName: 'chromium'}, async () => {
@@ -113,9 +87,9 @@ describe('withPerformance', () => {
   });
 
   it('should not measure browsers without CDP sessions', async () => {
-    const {base, collectorFixture} = createBase();
-    const test = withPerformance(fake<typeof playwrightTest>(base), options);
-    const [fixture] = collectorFixture();
+    const base = new PlaywrightTestFixture();
+    const test = withPerformance(base.test, options);
+    const [fixture] = base.collectorFixture;
     const testInfo = {attach: vi.fn()};
 
     await fixture({context: {}, browserName: 'firefox'}, async () => {

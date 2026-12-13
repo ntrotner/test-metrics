@@ -11,9 +11,6 @@ import {
   vi,
 } from 'vitest';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   type CDP,
 } from '../../../types/clients.interfaces';
 import {
@@ -60,7 +57,7 @@ describe('Trace capture observer', () => {
   beforeEach(() => {
     outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trace-capture-'));
     mockClient = new ChromiumCDPFixture();
-    client = fake<CDP.Client>(mockClient);
+    client = mockClient.client;
   });
 
   afterEach(() => {
@@ -136,7 +133,7 @@ describe('Trace capture observer', () => {
     await observer.onStart({}, client);
     await expect(observer.onStart({}, client)).rejects.toThrow('Trace already running');
 
-    const otherClient = fake<CDP.Client>(new ChromiumCDPFixture());
+    const otherClient = new ChromiumCDPFixture().client;
     await expect(observer.onStart({}, otherClient)).resolves.toBeUndefined();
   });
 

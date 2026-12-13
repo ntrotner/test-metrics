@@ -16,9 +16,6 @@ import {
   metricUnit,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   ChromiumCDPFixture,
 } from '../chromium-cdp.fixture';
 import {
@@ -81,7 +78,7 @@ describe('Long animation frames observer', () => {
 
   beforeEach(() => {
     client = new ChromiumCDPFixture();
-    cdp = fake<CDP.Client>(client);
+    cdp = client.client;
   });
 
   const evaluateIn = (page: ReturnType<typeof createPage>) => {
@@ -117,16 +114,16 @@ describe('Long animation frames observer', () => {
     expect(observer.name).toBe('longAnimationFrames');
     expect(page.observe).toHaveBeenCalledWith({type: 'long-animation-frame', buffered: false});
     expect(start).toEqual(expect.objectContaining({loafSupported: 1, loafCount: 0, loafTopScripts: '[]'}));
-    expect(stop).toEqual({
+    const {loafTopScripts, ...counts} = stop;
+    expect(counts).toEqual({
       loafSupported: 1,
       loafCount: 3,
       totalLoafDuration: 270,
       totalLoafBlockingDuration: 120,
       maxLoafDuration: 120,
       totalForcedStyleAndLayoutDuration: 15,
-      loafTopScripts: fake<string>(expect.any(String)),
     });
-    expect(JSON.parse(String(stop.loafTopScripts))).toEqual([
+    expect(JSON.parse(String(loafTopScripts))).toEqual([
       {...script('app.js', 140, {forcedStyleAndLayoutDuration: 15}), count: 2},
       {...script('widget.js', 30), count: 1},
     ]);

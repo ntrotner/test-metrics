@@ -11,9 +11,6 @@ import {
   metricUnit,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   type CDP,
 } from '../../../types/clients.interfaces';
 import {
@@ -56,7 +53,7 @@ describe('Navigation timing observer', () => {
 
   beforeEach(() => {
     mockClient = new ChromiumCDPFixture();
-    client = fake<CDP.Client>(mockClient);
+    client = mockClient.client;
     executedCommands = [];
     expressions = [];
   });

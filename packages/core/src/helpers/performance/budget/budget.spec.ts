@@ -8,9 +8,6 @@ import {
   vi,
 } from 'vitest';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   type BudgetRule,
   type BudgetSample,
 } from '../../../types';
@@ -84,7 +81,8 @@ describe('Budget helpers', () => {
 
     it('should throw if rules are not an array', () => {
       expect(() => {
-        validateBudgetRules(fake<BudgetRule[]>(undefined));
+        // @ts-expect-error -- rules that are not an array are rejected at runtime
+        validateBudgetRules(undefined);
       }).toThrow('"rules" must be an array');
     });
   });

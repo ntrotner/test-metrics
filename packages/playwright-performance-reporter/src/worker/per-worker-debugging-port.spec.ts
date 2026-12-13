@@ -7,23 +7,18 @@ import {
   defaultDebuggingPort,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   perWorkerDebuggingPort,
 } from './per-worker-debugging-port';
-
-type LaunchOptions = {args?: string[]; headless?: boolean};
-type LaunchOptionsFixture = [
-  (fixtures: {launchOptions: LaunchOptions}, use: (value: LaunchOptions) => Promise<void>, workerInfo: {parallelIndex: number}) => Promise<void>,
-  {scope: string},
-];
+import {
+  DebuggingPortFixture,
+  type LaunchOptions,
+} from './worker.fixture';
 
 /**
  * Run the launch options fixture of a worker and return the launch options it provides
  */
 async function launchOptionsOf(fixtures: ReturnType<typeof perWorkerDebuggingPort>, launchOptions: LaunchOptions, parallelIndex: number): Promise<LaunchOptions> {
-  const [fixture, settings] = fake<LaunchOptionsFixture>(fixtures.launchOptions);
+  const [fixture, settings] = new DebuggingPortFixture(fixtures).launchOptions;
   expect(settings).toEqual({scope: 'worker'});
 
   let provided: LaunchOptions = {};

@@ -9,9 +9,6 @@ import {
 } from 'vitest';
 import type CDP from 'chrome-remote-interface';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   ChromiumCDPFixture,
 } from '../chromium-cdp.fixture';
 import {
@@ -75,7 +72,7 @@ describe('LongTasksObserver', () => {
 
   beforeEach(() => {
     client = new ChromiumCDPFixture();
-    cdp = fake<CDP.Client>(client);
+    cdp = client.client;
     observer = new nativeChromiumObservers.longTasks();
   });
 

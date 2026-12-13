@@ -4,19 +4,16 @@ import {
   it,
 } from 'vitest';
 import {
-  type TestStep,
-} from '@playwright/test/reporter';
-import {
   type StepSelection,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
+  TestStepFixture,
+} from '../test-step/test-step.fixture';
 import {
   createStepFilter,
 } from '.';
 
-const step = (category: string, title: string, parent?: TestStep) => fake<TestStep>({category, title, parent});
+const step = (category: string, title: string, parent?: TestStepFixture) => new TestStepFixture(category, title, parent);
 
 describe('Step selection', () => {
   const outer = step('test.step', 'Open profile');
@@ -47,6 +44,7 @@ describe('Step selection', () => {
   });
 
   it('should throw on unknown categories', () => {
-    expect(() => createStepFilter({categories: [fake<'hook'>('test.attach')]})).toThrow('Invalid steps: unknown category "test.attach"');
+    // @ts-expect-error -- an unknown category, which is rejected at runtime
+    expect(() => createStepFilter({categories: ['test.attach']})).toThrow('Invalid steps: unknown category "test.attach"');
   });
 });

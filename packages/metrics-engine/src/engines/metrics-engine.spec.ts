@@ -5,9 +5,6 @@ import {
   it,
 } from 'vitest';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   BrowserClientFixture,
 } from '../browsers/client.fixture';
 import {
@@ -16,11 +13,6 @@ import {
 import {
   MetricsEngine,
 } from './metrics-engine';
-
-/**
- * Private members of the engine, which the tests replace
- */
-const internals = (engine: MetricsEngine) => fake<{browser: BrowserClientFixture}>(engine);
 
 describe('Metrics engine', () => {
   let metricsEngine: MetricsEngine;
@@ -51,20 +43,20 @@ describe('Metrics engine', () => {
   });
 
   it('should invoke the destroy hook in the browser client', () => {
-    internals(metricsEngine).browser = mockBrowserClient;
+    metricsEngine['browser'] = mockBrowserClient.client;
     metricsEngine.destroy();
     expect(mockBrowserClient.destroy).toHaveBeenCalled();
   });
 
   it('should propagate metric to collect', async () => {
-    internals(metricsEngine).browser = mockBrowserClient;
+    metricsEngine['browser'] = mockBrowserClient.client;
     const metricObserver = new nativeChromiumObservers.usedJsHeapSize();
     await metricsEngine.getMetric(metricObserver, 'onStart');
     expect(mockBrowserClient.getMetric).toHaveBeenCalledWith(metricObserver, 'onStart');
   });
 
   it('should return undefined when getMetric failed in browser', async () => {
-    internals(metricsEngine).browser = mockBrowserClient;
+    metricsEngine['browser'] = mockBrowserClient.client;
     mockBrowserClient.getMetric.mockImplementation(() => {
       throw new Error('error');
     });
@@ -75,7 +67,7 @@ describe('Metrics engine', () => {
   });
 
   it('should collect all metric by browser', async () => {
-    internals(metricsEngine).browser = mockBrowserClient;
+    metricsEngine['browser'] = mockBrowserClient.client;
     mockBrowserClient.getMetric.mockResolvedValue(Promise.resolve([{metric1: 123}, {metric2: 456}]));
     const metricObserver = new nativeChromiumObservers.usedJsHeapSize();
     const metric = await metricsEngine.getMetric(metricObserver, 'onStop');

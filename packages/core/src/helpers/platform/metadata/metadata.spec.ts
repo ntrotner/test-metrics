@@ -6,9 +6,6 @@ import {
   it,
 } from 'vitest';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   collectRunMetadata,
 } from '.';
 
@@ -35,9 +32,10 @@ describe('Run metadata', () => {
   it('should describe the machine and fall back to git outside of CI', () => {
     const metadata = collectRunMetadata(undefined, {});
 
-    expect(metadata).toEqual(expect.objectContaining({
-      platform: fake<string>(expect.any(String)), cpu: fake<string>(expect.stringContaining(' x ')), memory: fake<string>(expect.stringMatching(/GiB$/)), node: process.version,
-    }));
+    expect(metadata.platform).toBeTypeOf('string');
+    expect(metadata.cpu).toContain(' x ');
+    expect(metadata.memory).toMatch(/GiB$/);
+    expect(metadata.node).toBe(process.version);
     // The tests run inside the git repository
     expect(metadata.commit).toMatch(/^[\da-f]{40}$/);
     expect(metadata).not.toHaveProperty('ci');

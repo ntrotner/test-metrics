@@ -7,9 +7,6 @@ import {
 } from 'vitest';
 import type CDP from 'chrome-remote-interface';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   ChromiumCDPFixture,
 } from '../chromium-cdp.fixture';
 import {
@@ -61,7 +58,7 @@ describe('Web vitals observer', () => {
 
   beforeEach(() => {
     client = new ChromiumCDPFixture();
-    cdp = fake<CDP.Client>(client);
+    cdp = client.client;
   });
 
   const evaluateIn = (page: ReturnType<typeof createPage>) => {

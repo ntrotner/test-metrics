@@ -7,6 +7,9 @@
   "exports": {
     ".": {
       "@test-metrics/source": "./src/index.ts"
+    },
+    "./fixtures": {
+      "@test-metrics/source": "./src/fixtures.ts"
     }
   },
   "license": "MIT",

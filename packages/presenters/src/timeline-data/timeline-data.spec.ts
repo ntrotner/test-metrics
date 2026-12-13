@@ -14,9 +14,6 @@ import {
   type TargetMetric,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   nativePresenters,
 } from '..';
 
@@ -48,7 +45,7 @@ describe('Timeline data presenter', () => {
     fs.rmSync(outputDir, {recursive: true, force: true});
   });
 
-  const generate = async (chunks: ResultAccumulator[]) => {
+  const generate = async (chunks: ResultAccumulator[]): Promise<unknown> => {
     const presenter = new nativePresenters.timelineDataPresenter({outputDir, outputFile: 'timeline.json'});
     for (const chunk of chunks) {
       // eslint-disable-next-line no-await-in-loop
@@ -56,7 +53,7 @@ describe('Timeline data presenter', () => {
     }
 
     await presenter.close();
-    return fake<Array<{name: string; execution: string; timestamp: number}>>(JSON.parse(fs.readFileSync(path.join(outputDir, 'timeline.json'), 'utf8')));
+    return JSON.parse(fs.readFileSync(path.join(outputDir, 'timeline.json'), 'utf8'));
   };
 
   it('should reset the timeline to zero for every execution of a test', async () => {
@@ -66,17 +63,13 @@ describe('Timeline data presenter', () => {
       execution('case-b', 'Example test', {TEST_CASE_PARENT: 104_000, open: 101_000}),
     ]);
 
-    const byExecution = new Map<string, number[]>();
-    for (const point of timeline) {
-      expect(point.name).toBe('Example test');
-      byExecution.set(point.execution, [...(byExecution.get(point.execution) ?? []), point.timestamp]);
-    }
-
-    expect(byExecution.size).toBe(2);
     // Each execution starts at zero and only spans its own duration, not the offset from the first one
-    for (const timestamps of byExecution.values()) {
-      expect(Math.min(...timestamps)).toBe(0);
-      expect(Math.max(...timestamps)).toBeLessThanOrEqual(5000);
-    }
+    expect(timeline).toEqual([
+      expect.objectContaining({name: 'Example test', execution: 'case-a', timestamp: 3000}),
+      expect.objectContaining({name: 'Example test', execution: 'case-a', timestamp: 0}),
+      expect.objectContaining({name: 'Example test', execution: 'case-a', timestamp: 2000}),
+      expect.objectContaining({name: 'Example test', execution: 'case-b', timestamp: 3000}),
+      expect.objectContaining({name: 'Example test', execution: 'case-b', timestamp: 0}),
+    ]);
   });
 });

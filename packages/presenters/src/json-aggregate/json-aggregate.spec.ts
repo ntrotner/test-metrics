@@ -9,19 +9,31 @@ import {
   it,
 } from 'vitest';
 import {
+  isResultAccumulator,
   type PresenterWriter,
   type ResultAccumulator,
   type TargetMetric,
   type TestPerformance,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   nativePresenters,
 } from '..';
 
 const observation = (value: number): TargetMetric => ({id: 'page', metric: {usedHeap: value}});
+
+/**
+ * Read the merged chunks that the presenter wrote
+ *
+ * @param file output file of the presenter
+ */
+function readResult(file: string): ResultAccumulator {
+  const result: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!isResultAccumulator(result)) {
+    throw new TypeError(`${file} holds no result accumulator`);
+  }
+
+  return result;
+}
 
 /**
  * Chunk like the reporter writes it: a fresh entry that only contains the data of one event
@@ -62,7 +74,7 @@ describe('Json aggregate presenter', () => {
     }
 
     expect(await presenter.close()).toBe(true);
-    return fake<ResultAccumulator>(JSON.parse(fs.readFileSync(outputFile, 'utf8')));
+    return readResult(outputFile);
   };
 
   it('should merge start, sampling and stop chunks of the same step in arrival order', async () => {
@@ -173,7 +185,7 @@ describe('Json aggregate presenter', () => {
     await presenter.write(chunk('case', 'step', {stopMetrics: [observation(3)]}));
     await presenter.close();
 
-    const result = fake<ResultAccumulator>(JSON.parse(fs.readFileSync(outputFile, 'utf8')));
+    const result = readResult(outputFile);
     expect(result.case.step.startMetrics).toEqual([observation(1)]);
     expect(result.case.step.stopMetrics).toEqual([observation(3)]);
   });
@@ -195,11 +207,12 @@ describe('Json aggregate presenter', () => {
   });
 
   it('should fail when object is not serializable', async () => {
-    expect(await presenter.write(fake<ResultAccumulator>({key: 2n}))).toBe(false);
+    // @ts-expect-error -- a value that JSON can't serialize
+    expect(await presenter.write({key: 2n})).toBe(false);
     expect(await presenter.write(chunk('case', 'step', {startMetrics: [observation(1)]}))).toBe(true);
     await presenter.close();
 
-    expect(Object.keys(fake<ResultAccumulator>(JSON.parse(fs.readFileSync(outputFile, 'utf8'))))).toEqual(['case']);
+    expect(Object.keys(readResult(outputFile))).toEqual(['case']);
   });
 
   it('should delete file after close', async () => {

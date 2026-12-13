@@ -52,6 +52,13 @@ export default [
     },
   },
   {
+    // Specs read, call and replace private members by bracket access, e.g. `reporter['options']`, instead of asserting a type
+    files: ['**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/dot-notation': ['error', {allowPrivateClassPropertyAccess: true, allowProtectedClassPropertyAccess: true}],
+    },
+  },
+  {
     ignores: ['xo.config.ts'],
   },
   // Last: turns off the rules oxlint owns (correctness and suspicious), so xo keeps the style and type-aware rules

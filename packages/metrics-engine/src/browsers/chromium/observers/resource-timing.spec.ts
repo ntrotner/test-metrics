@@ -12,14 +12,8 @@ import {
   type Metric,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   ChromiumCDPFixture,
 } from '../chromium-cdp.fixture';
-import {
-  type ResourceTimingResult,
-} from './resource-timing';
 import {
   nativeChromiumObservers,
 } from '.';
@@ -85,7 +79,7 @@ describe('Resource timing observer', () => {
 
   beforeEach(() => {
     mockClient = new ChromiumCDPFixture();
-    client = fake<CDP.Client>(mockClient);
+    client = mockClient.client;
   });
 
   it('should only evaluate in the page without enabling any domain', async () => {
@@ -108,9 +102,8 @@ describe('Resource timing observer', () => {
 
     await observer.onStop(accumulator, client);
 
-    const {resourceTimings, ...aggregates} = fake<ResourceTimingResult>(accumulator);
-    expect(resourceTimings).toHaveLength(3);
-    expect(resourceTimings[0]).toEqual({
+    const {resourceTimings, ...aggregates} = accumulator;
+    expect(resourceTimings).toEqual([{
       name: 'https://example.com/app.js',
       initiatorType: 'script',
       nextHopProtocol: 'h2',
@@ -126,11 +119,9 @@ describe('Resource timing observer', () => {
       blockedTime: 5,
       cached: false,
       timingHidden: false,
-    });
-    expect(resourceTimings[1]).toEqual(expect.objectContaining({
+    }, expect.objectContaining({
       nextHopProtocol: '', dnsTime: 0, tcpTime: 0, tlsTime: 0, requestTime: 0, responseTime: 0, cached: false, timingHidden: true,
-    }));
-    expect(resourceTimings[2]).toEqual(expect.objectContaining({cached: true, timingHidden: false}));
+    }), expect.objectContaining({cached: true, timingHidden: false})]);
     expect(aggregates).toEqual({
       totalResources: 3,
       totalTransferSize: 1300,
@@ -166,7 +157,7 @@ describe('Resource timing observer', () => {
 
     await observer.onStop(accumulator, client);
 
-    const {resourceTimings, ...aggregates} = fake<ResourceTimingResult>(accumulator);
+    const {resourceTimings, ...aggregates} = accumulator;
     expect(resourceTimings).toEqual([]);
     expect(Object.values(aggregates).every(value => value === 0)).toBe(true);
   });

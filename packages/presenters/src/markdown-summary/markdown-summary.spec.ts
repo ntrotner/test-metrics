@@ -9,24 +9,17 @@ import {
   describe,
   expect,
   it,
-  vi,
 } from 'vitest';
 import {
   type BudgetViolation,
   type ResultAccumulator,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   nativePresenters,
 } from '..';
 import {
-  type ComparisonPresenter,
-} from '../comparison';
-import {
-  type ComparisonReport,
-} from '../comparison/comparison.interfaces';
+  ComparisonPresenterFixture,
+} from '../comparison/comparison.fixture';
 import {
   formatMetricValue,
 } from '.';
@@ -51,7 +44,7 @@ const chunks: ResultAccumulator[] = [
   {case: entry('test', 1000, 2600, [])},
 ];
 
-const report = fake<ComparisonReport>({
+const report = {
   status: 'ok',
   message: 'Compared 2 step(s): 1 regressed',
   steps: [
@@ -65,7 +58,7 @@ const report = fake<ComparisonReport>({
       key: 'case|Open tab|0', kind: 'step', status: 'improved', changes: [{metric: 'TaskDuration', relativeChange: -0.1}],
     },
   ],
-});
+};
 
 describe('Markdown summary presenter', () => {
   let outputDir: string;
@@ -119,8 +112,9 @@ describe('Markdown summary presenter', () => {
   });
 
   it('should add the verdicts of the comparison and the budget violations', async () => {
-    const comparison = {getReport: vi.fn().mockResolvedValue(report)};
-    const {markdown} = await render({comparison: fake<ComparisonPresenter>(comparison), metrics: ['largestContentfulPaint'], title: 'Perf'}, [{
+    const comparison = new ComparisonPresenterFixture();
+    comparison.getReport.mockResolvedValue(report);
+    const {markdown} = await render({comparison: comparison.presenter, metrics: ['largestContentfulPaint'], title: 'Perf'}, [{
       metric: 'largestContentfulPaint', name: 'Open | profile', actual: 3120, limit: 2500, direction: 'max', unit: 'ms',
     }]);
 
@@ -133,10 +127,10 @@ describe('Markdown summary presenter', () => {
   });
 
   it('should label the repeats of a test and give them the verdict of the merged first repeat', async () => {
-    const comparison = new nativePresenters.comparisonPresenter({outputDir, historyDir: path.join(outputDir, 'history')});
-    vi.spyOn(comparison, 'getReport').mockResolvedValue(report);
+    const comparison = new ComparisonPresenterFixture();
+    comparison.getReport.mockResolvedValue(report);
     const presenter = new nativePresenters.markdownSummaryPresenter({
-      outputDir, outputFile: 'summary.md', metrics: ['largestContentfulPaint'], comparison,
+      outputDir, outputFile: 'summary.md', metrics: ['largestContentfulPaint'], comparison: comparison.presenter,
     });
     for (const [caseId, offset] of [['case', 0], ['case-repeat-1', 5000]] as const) {
       // eslint-disable-next-line no-await-in-loop

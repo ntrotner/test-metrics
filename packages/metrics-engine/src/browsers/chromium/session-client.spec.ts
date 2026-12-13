@@ -13,9 +13,6 @@ import {
   resolveConditions,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   ChromiumSessionDevelopmentTools,
   createCdpSessionClient,
 } from './session-client';
@@ -50,7 +47,8 @@ describe('CDP session client', () => {
     const callback = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- asserts that the callback form returns nothing
     expect(client.send('Runtime.evaluate', {expression: '1'}, callback)).toBeUndefined();
-    client.send(fake<'Runtime.evaluate'>('Failing.command'), callback);
+    // @ts-expect-error -- an unknown command, which the session rejects
+    client.send('Failing.command', callback);
     await new Promise(setImmediate);
 
     expect(session.send).toHaveBeenCalledWith('Runtime.evaluate', {expression: '1'});
@@ -64,7 +62,7 @@ describe('CDP session client', () => {
 
     await client.Profiler.setSamplingInterval({interval: 100});
     await client.Profiler.start();
-    const unsubscribe = fake<() => void>(client.Network.requestWillBeSent(listener));
+    const unsubscribe = client.Network.requestWillBeSent(listener);
     session.emit('Network.requestWillBeSent', {requestId: '1'});
     unsubscribe();
     session.emit('Network.requestWillBeSent', {requestId: '2'});
@@ -82,7 +80,7 @@ describe('CDP session client', () => {
     session.emit('disconnect');
 
     expect(listener).toHaveBeenCalled();
-    expect(fake<{then?: unknown}>(client).then).toBeUndefined();
+    expect(Reflect.get(client, 'then')).toBeUndefined();
     await expect(Promise.resolve(client)).resolves.toBe(client);
   });
 

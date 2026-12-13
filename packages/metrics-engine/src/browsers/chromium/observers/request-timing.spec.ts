@@ -5,7 +5,6 @@ import {
   it,
   vi,
 } from 'vitest';
-import type CDP from 'chrome-remote-interface';
 import {
   classifyMetric,
 } from '@test-metrics/presenters';
@@ -14,8 +13,8 @@ import {
   type RecordedRequest,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
+  ChromiumCDPFixture,
+} from '../chromium-cdp.fixture';
 import {
   ChromiumSessionDevelopmentTools,
   createRecordingClient,
@@ -35,7 +34,7 @@ const request = (url: string, duration: number, extra: Partial<RecordedRequest> 
 describe('Request timing observer', () => {
   it('should summarize the requests since the start of the step', async () => {
     const observer = new nativeChromiumObservers.requestTiming({endpoints: [{name: 'search', pattern: '*/api/search*'}], topSlowest: 2});
-    const client = fake<CDP.Client>({});
+    const {client} = new ChromiumCDPFixture();
     const source = {requests: [request('https://shop.com/before', 9000)]};
     registerRequestSource(client, source);
     const start: Record<string, string | number> = {};
@@ -75,13 +74,13 @@ describe('Request timing observer', () => {
 
   it('should leave out unknown values and do nothing without recorded requests', async () => {
     const observer = new nativeChromiumObservers.requestTiming();
-    const client = fake<CDP.Client>({});
+    const {client} = new ChromiumCDPFixture();
     registerRequestSource(client, {requests: [request('https://shop.com', 50)]});
     const accumulator: Record<string, string | number> = {};
     const unknown = {};
 
     await observer.onSampling(accumulator, client);
-    await observer.onStop(unknown, fake<CDP.Client>({}));
+    await observer.onStop(unknown, new ChromiumCDPFixture().client);
 
     expect(accumulator).not.toHaveProperty('requestTtfbP95');
     expect(accumulator.requestCount).toBe(1);
@@ -102,18 +101,17 @@ describe('Request timing observer', () => {
     const recordingClient = createRecordingClient();
     registerRequestSource(recordingClient, {requests: [request('https://shop.com', 50)]});
     developmentTools.addTarget({id: 'playwright', type: playwrightTargetType, url: ''}, recordingClient);
-    const pageClient = fake<CDP.Client>({
-      send(_method: string, _parameters: unknown, callback: (error: boolean, response: unknown) => void) {
-        callback(false, {
-          result: {
-            type: 'object', value: {
-              largestContentfulPaint: 1, firstContentfulPaint: 1, cumulativeLayoutShift: 0, interactionToNextPaint: 0,
-            },
+    const pageClient = new ChromiumCDPFixture();
+    pageClient.send.mockImplementation((_method: string, _parameters: unknown, callback: (error: boolean, response: unknown) => void) => {
+      callback(false, {
+        result: {
+          type: 'object', value: {
+            largestContentfulPaint: 1, firstContentfulPaint: 1, cumulativeLayoutShift: 0, interactionToNextPaint: 0,
           },
-        });
-      },
+        },
+      });
     });
-    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://shop.com'}, pageClient);
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://shop.com'}, pageClient.client);
 
     const requests = await developmentTools.getMetric(new nativeChromiumObservers.requestTiming(), 'onStop');
     const vitals = await developmentTools.getMetric(new nativeChromiumObservers.webVitals(), 'onStop');

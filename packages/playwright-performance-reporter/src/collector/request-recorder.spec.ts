@@ -1,20 +1,12 @@
-/* eslint-disable unicorn/prefer-event-target -- mirrors Playwright's browser context, which is an EventEmitter */
-import {
-  EventEmitter,
-} from 'node:events';
 import {
   describe,
   expect,
   it,
-  vi,
 } from 'vitest';
-import type {
-  APIRequestContext,
-  BrowserContext,
-} from '@playwright/test';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
+  ApiRequestContextFixture,
+  BrowserContextFixture,
+} from './playwright.fixture';
 import {
   RequestRecorder,
 } from './request-recorder';
@@ -32,8 +24,8 @@ const pageRequest = (url: string, timing: Record<string, number>, status?: numbe
 describe('Request recorder', () => {
   it('should record the finished and failed requests of the pages', async () => {
     const recorder = new RequestRecorder();
-    const context = new EventEmitter();
-    recorder.observeContext(fake<BrowserContext>(context));
+    const context = new BrowserContextFixture();
+    recorder.observeContext(context.context);
 
     context.emit('requestfinished', pageRequest('https://shop.com/api', {requestStart: 10, responseStart: 60, responseEnd: 80}, 200));
     context.emit('requestfailed', pageRequest('https://shop.com/blocked', {}));
@@ -42,9 +34,10 @@ describe('Request recorder', () => {
     // Requests are recorded once their response is known, so in order of completion
     const finished = recorder.requests.find(request => request.url === 'https://shop.com/api');
     const failed = recorder.requests.find(request => request.url === 'https://shop.com/blocked');
-    expect(finished).toEqual({
-      url: 'https://shop.com/api', method: 'GET', status: 200, resourceType: 'fetch', startTime: fake<number>(expect.any(Number)), duration: 80, timeToFirstByte: 50, failed: false, api: false,
+    expect(finished).toMatchObject({
+      url: 'https://shop.com/api', method: 'GET', status: 200, resourceType: 'fetch', duration: 80, timeToFirstByte: 50, failed: false, api: false,
     });
+    expect(finished?.startTime).toBeTypeOf('number');
     expect(failed).toEqual(expect.objectContaining({status: 0, failed: true, timeToFirstByte: undefined}));
     // Without a response end, the duration lasts until the failure
     expect(failed?.duration).toBeGreaterThanOrEqual(30);
@@ -56,17 +49,14 @@ describe('Request recorder', () => {
     const response = (status: number, timing?: Record<string, number>) => ({
       status: () => status, url: () => 'https://api.shop.com/users', ...(timing ? {timing: () => timing} : {}),
     });
-    const request = {
-      get: vi.fn(async () => response(200, {
-        startTime: 0, requestStart: 5, responseStart: 25, responseEnd: 40,
-      })),
-      fetch: vi.fn(async () => response(404)),
-      post: vi.fn(async () => {
-        throw new Error('ECONNREFUSED');
-      }),
-      storageState: vi.fn(async () => ({cookies: []})),
-    };
-    const wrapped = recorder.wrapApiRequest(fake<APIRequestContext>(request));
+    const request = new ApiRequestContextFixture();
+    request.get.mockImplementation(async () => response(200, {
+      startTime: 0, requestStart: 5, responseStart: 25, responseEnd: 40,
+    }));
+    request.fetch.mockImplementation(async () => response(404));
+    request.post.mockRejectedValue(new Error('ECONNREFUSED'));
+    request.storageState.mockResolvedValue({cookies: []});
+    const wrapped = recorder.wrapApiRequest(request.request);
 
     const found = await wrapped.get('/users');
     const missing = await wrapped.fetch('/missing', {method: 'delete'});

@@ -16,9 +16,6 @@ import {
   metricUnit,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   ChromiumCDPFixture,
 } from '../chromium-cdp.fixture';
 import {
@@ -84,7 +81,7 @@ describe('User timing observer', () => {
 
   beforeEach(() => {
     client = new ChromiumCDPFixture();
-    cdp = fake<CDP.Client>(client);
+    cdp = client.client;
   });
 
   const evaluateIn = (page: ReturnType<typeof createPage>) => {

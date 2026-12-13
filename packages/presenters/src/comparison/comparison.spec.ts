@@ -17,11 +17,7 @@ import {
   type TargetMetric,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   nativePresenters,
-  type ComparisonReport,
 } from '..';
 import {
   loadHistory,
@@ -165,7 +161,12 @@ describe('Comparison presenter', () => {
     }
 
     const closed = await presenter.close();
-    const report = fake<ComparisonReport>(JSON.parse(fs.readFileSync(path.join(outputDir, 'performance-comparison.json'), 'utf8')));
+    const report = await presenter.getReport();
+    if (!report) {
+      throw new Error('The comparison has no report');
+    }
+
+    expect(JSON.parse(fs.readFileSync(path.join(outputDir, 'performance-comparison.json'), 'utf8'))).toEqual(report);
     const html = fs.readFileSync(path.join(outputDir, 'performance-comparison.html'), 'utf8');
     return {
       presenter, closed, report, html,
@@ -184,7 +185,9 @@ describe('Comparison presenter', () => {
   });
 
   describe('direction of metrics', () => {
-    const comparison = (metric: string, status: 'increased' | 'decreased') => fake<MetricComparison>(({entityKey: 'case', metric, status}));
+    const comparison = (metric: string, status: 'increased' | 'decreased'): MetricComparison => ({
+      entityKey: 'case', entityName: 'test', metric, kind: classifyMetric(metric), unit: metricUnit(metric), status, recentRuns: 1, baselineRuns: 1, series: [],
+    });
     const statusOf = (...comparisons: MetricComparison[]) => buildStepComparisons([{
       key: 'case', kind: 'test', testId: 'case', testName: 'test', order: 0,
     }], comparisons)[0].status;

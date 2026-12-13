@@ -8,12 +8,10 @@ import {
   describe,
   expect,
   it,
-  vi,
 } from 'vitest';
-import type CDP from 'chrome-remote-interface';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
+  ChromiumCDPFixture,
+} from '../chromium-cdp.fixture';
 import {
   nativeChromiumPlugins,
 } from '../plugins';
@@ -30,12 +28,12 @@ const snapshotOf = (ids: number[], className = 'Cart') => JSON.stringify({
 describe('Memory leak observers', () => {
   describe('heapGrowth', () => {
     const clientWith = (...values: Array<Record<string, number>>) => {
-      const getMetrics = vi.fn();
+      const cdp = new ChromiumCDPFixture();
       for (const metrics of values) {
-        getMetrics.mockResolvedValueOnce({metrics: Object.entries(metrics).map(([name, value]) => ({name, value}))});
+        cdp.Performance.getMetrics.mockResolvedValueOnce({metrics: Object.entries(metrics).map(([name, value]) => ({name, value}))});
       }
 
-      return fake<CDP.Client>({Performance: {getMetrics}});
+      return cdp.client;
     };
 
     it('should report the growth between start and stop after garbage collection', async () => {
@@ -85,9 +83,9 @@ describe('Memory leak observers', () => {
 
     const clientWith = (...snapshots: string[]) => {
       const chunks: {listener: (event: {chunk: string}) => void} = {listener() {}};
-      const takeHeapSnapshot = vi.fn();
+      const cdp = new ChromiumCDPFixture();
       for (const snapshot of snapshots) {
-        takeHeapSnapshot.mockImplementationOnce(async () => {
+        cdp.HeapProfiler.takeHeapSnapshot.mockImplementationOnce(async () => {
           // Chunks arrive before the command returns
           chunks.listener({chunk: snapshot.slice(0, 10)});
           chunks.listener({chunk: snapshot.slice(10)});
@@ -95,17 +93,14 @@ describe('Memory leak observers', () => {
         });
       }
 
-      return fake<CDP.Client>({
-        HeapProfiler: {
-          takeHeapSnapshot,
-          addHeapSnapshotChunk: vi.fn((listener: typeof chunks.listener) => {
-            chunks.listener = listener;
-            return () => {
-              chunks.listener = () => {};
-            };
-          }),
-        },
+      cdp.HeapProfiler.addHeapSnapshotChunk.mockImplementation((listener: typeof chunks.listener) => {
+        chunks.listener = listener;
+        return () => {
+          chunks.listener = () => {};
+        };
       });
+
+      return cdp.client;
     };
 
     it('should report the classes added between start and stop and write the snapshot on request', async () => {

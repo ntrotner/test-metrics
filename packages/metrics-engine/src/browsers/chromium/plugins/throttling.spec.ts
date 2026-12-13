@@ -12,9 +12,6 @@ import {
   resolveConditions,
 } from '@test-metrics/core';
 import {
-  fake,
-} from '@test-metrics/core/fixtures';
-import {
   ChromiumDevelopmentTools,
 } from '..';
 import {
@@ -31,7 +28,7 @@ describe('Throttling', () => {
   beforeEach(() => {
     mockClient = new ChromiumCDPFixture();
     mockClient.send.mockResolvedValue({});
-    client = fake<CDP.Client>(mockClient);
+    client = mockClient.client;
   });
 
   afterEach(() => {
@@ -66,9 +63,7 @@ describe('Throttling', () => {
   });
 
   describe('Chromium client', () => {
-    const applyConditions = async (tools: ChromiumDevelopmentTools, type: string) => fake<{
-      applyConditions: (client: CDP.Client, target: Pick<CDP.Target, 'type' | 'url'>) => Promise<void>;
-    }>(tools).applyConditions(client, {type, url: 'https://example.com'});
+    const applyConditions = async (tools: ChromiumDevelopmentTools, type: string) => tools['applyConditions'](client, {type, url: 'https://example.com'});
 
     it('should throttle pages and frames, but not workers', async () => {
       const tools = new ChromiumDevelopmentTools({}, resolveConditions({cpuSlowdown: 4}));
