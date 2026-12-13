@@ -1185,16 +1185,35 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
 | `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |
 | `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
-| `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint only |
+| `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint, then Fallow on the staged files |
+| `pnpm exec fallow dead-code`   | [Fallow](#fallow): unused files, exports, types, members and dependencies, unresolved imports and import cycles across the workspace (`.fallowrc.json`). `--fail-on-issues` as in CI |
 | `cd example && pnpm run test`  | Build the reporter and run the example suite. Writes `example/example-*.json` / `.html` and `example/performance-history/` |
 | `cd example && pnpm run test:budget-failure` | Build the reporter and run a passing test whose budgets always fail the run, so it exits with 1. Compares against the baseline runs committed in `example/tests-budget-failure/performance-baseline/` |
 | `cd example && pnpm run record:budget-failure` | Record a new baseline run of the budget failure example into `example/tests-budget-failure/performance-baseline/`, keeping the latest three. Run it three times |
 
 ### CI and dependencies
 
-- `pr.yml` runs on Node 22.x and 24.x: install from the frozen lockfile, build, oxlint and xo in check mode, a non-blocking pilot of oxlint's type-aware rules, typecheck, and the unit tests with coverage for codecov.
+- `pr.yml` runs on Node 22.x and 24.x: install from the frozen lockfile, build, oxlint and xo in check mode, a non-blocking pilot of oxlint's type-aware rules, typecheck, and the unit tests with coverage for codecov. Its separate `Fallow` job runs `pnpm exec fallow dead-code --fail-on-issues` once, on Node 22.x, with read-only access to the repository.
 - `e2e.yml` runs the e2e matrix, `release.yml` the manual release, both on Node 22.x.
 - Weekly: Dependabot (`.github/dependabot.yml`) opens grouped update pull requests for npm and GitHub Actions, `audit.yml` fails on a high or critical advisory of a production dependency (`pnpm audit --prod --audit-level=high`), and CodeQL scans the sources.
+
+### Fallow
+
+[Fallow](https://fallow.tools/docs/) (pinned to an exact version in `package.json`) checks the module graph of the whole workspace for what oxlint and xo cannot see file by file. `pnpm exec fallow dead-code` reports, and fails on, these findings only:
+
+- unresolved imports, unlisted dependencies and binaries, unused dependencies and devDependencies;
+- unused files, exports, types, and enum, class and namespace members;
+- import cycles: circular dependencies, re-export cycles and cycles between the workspace packages;
+- suppression comments without a reason or that no longer match a finding.
+
+Its other dead-code checks are off, as `--fail-on-issues` fails on warnings too. Duplication, complexity and the other analyses of Fallow (`fallow dupes`, `fallow health`, ...) are not part of the gate.
+
+- **Configuration**: `.fallowrc.json` at the root, each entry explained by a comment. Fallow finds the workspace packages through `pnpm-workspace.yaml` and the entry points through its plugins (Vitest, Playwright, tsdown, the scripts of `package.json` and the workflows) and the `exports` of each `package.json`, resolved with the `@test-metrics/source` condition. The reporter is a public package, so its exports and the members of its exported classes count as used; the exports of the private packages need an importer. Generated output (`lib/`, coverage, `.turbo/`, the reports of `example/`, `example/.e2e/`) is gitignored, which Fallow honors. There is no baseline: the repository has no findings.
+- **A finding**: remove what is unused. Before you delete a file, export or dependency that may be loaded dynamically or used outside the repository, check it with `pnpm exec fallow dead-code --trace <file>:<export>`, `--trace-file <file>` or `--trace-dependency <name>`, and with the build and the e2e suite. Review what `fallow fix --dry-run` proposes instead of applying it blindly.
+- **A false positive** of the whole repository, e.g. a framework that calls a member by name, is fixed in `.fallowrc.json`, narrowly and with a comment. A single intentional exception gets an inline `// fallow-ignore-next-line <rule> -- <reason>`; the reason is required. Never ignore a whole source, test or example folder.
+- **Exit status**: 0 no findings, 1 findings, 2 a tool, configuration or execution failure. The CI job keeps the status and annotates 1 as findings and anything else as a failure of Fallow.
+- **Rollout**: the `Fallow` job of `pr.yml` is advisory, it is not a required check of the branch protection of `main` yet. Once the scan passes on `main`, it becomes required.
+- **Pre-commit**: `.husky/pre-commit` runs oxlint, then `fallow dead-code --fail-on-issues` limited to the findings in the staged `.ts` and `.mjs` files (`--file`). Fallow analyzes the working tree, not the staged content, and builds the whole graph, so findings that only show in another file, like an unused dependency, are left to CI. Both run from `node_modules/.bin` instead of `pnpm exec`, which alone takes about half a second. The complete hook on three staged files took 0.51 to 0.55 s (0.54 to 0.60 s with a cold Fallow cache), against 0.60 to 0.84 s for oxlint alone through `pnpm exec` before (7 interleaved runs each, `git hook run pre-commit`).
 
 ### Conventions
 
