@@ -65,3 +65,14 @@ jobs:
             *) echo "::error title=Fallow failed::Fallow exited with $status: a tool, configuration or execution failure, not a finding" ;;
           esac
           exit "$status"
+      - name: Fallow health score
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          pnpm exec fallow health --config .fallowrc.json --min-score 95 || status=$?
+          case "$status" in
+            0) ;;
+            1) echo "::error title=Fallow health score::The health score is below 95, see the log of this step" ;;
+            *) echo "::error title=Fallow failed::Fallow exited with $status: a tool, configuration or execution failure, not a finding" ;;
+          esac
+          exit "$status"

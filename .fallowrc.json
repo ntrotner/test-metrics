@@ -9,7 +9,8 @@
   "ignoreExports": [{"file": "xo.config.ts", "exports": ["default"]}],
   "ignoreDependencies": ["chart.js"],
   "health": {
-    "coverage": "coverage/coverage-final.json"
+    "coverage": "coverage/coverage-final.json",
+    "ignore": ["**/*.spec.ts", "**/*.spec.mjs"]
   },
   "usedClassMembers": [
     {
