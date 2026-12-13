@@ -10,7 +10,7 @@ import {
 /**
  * Minimal shape of a Playwright `CDPSession`
  */
-export type CdpSessionLike = {
+type CdpSessionLike = {
   send(method: string, parameters?: Record<string, unknown>): Promise<unknown>;
   on(event: string, listener: (parameters: unknown) => void): unknown;
   off(event: string, listener: (parameters: unknown) => void): unknown;

@@ -184,7 +184,7 @@ export function budgetIdentityKey(identity: BudgetIdentity): string {
 /**
  * Numeric values of a metric of all executions of a test or step
  */
-export type BudgetGroup = {
+type BudgetGroup = {
   identity: BudgetIdentity;
   values: number[];
 };
@@ -276,7 +276,7 @@ function staticBoundsOf(rule: StaticBudgetRule): Bound[] {
  * @param allowed allowed relative difference, as a fraction
  * @param direction whether the limit is an upper or lower bound
  */
-export function relativeLimit(baseline: number, allowed: number, direction: 'max' | 'min'): number {
+function relativeLimit(baseline: number, allowed: number, direction: 'max' | 'min'): number {
   const difference = Math.abs(baseline) * allowed;
   return direction === 'max' ? baseline + difference : baseline - difference;
 }

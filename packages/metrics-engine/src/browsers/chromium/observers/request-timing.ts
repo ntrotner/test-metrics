@@ -43,7 +43,7 @@ type RequestTimingObserverOptions = {
 /**
  * Source of the recorded requests of a test
  */
-export type RequestSource = {
+type RequestSource = {
   readonly requests: RecordedRequest[];
 };
 

@@ -6,7 +6,6 @@ export {
 } from './browsers/chromium/observers';
 export {
   registerRequestSource,
-  type RequestSource,
 } from './browsers/chromium/observers/request-timing';
 export {
   nativeChromiumPlugins,

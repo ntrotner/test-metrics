@@ -2,7 +2,7 @@
  * Timing of a request as reported by the CDP Network domain (`Network.ResourceTiming`), limited to what the HAR needs.
  * Declared here so the helpers stay free of the DevTools types. Offsets are in milliseconds relative to `requestTime`, -1 if not applicable.
  */
-export type ResourceTiming = {
+type ResourceTiming = {
   /**
    * Monotonic time of the start in seconds
    */
@@ -70,7 +70,7 @@ export type NetworkRequestRecord = {
 /**
  * Timings of an entry in milliseconds, -1 if a phase did not happen
  */
-export type HarTimings = {
+type HarTimings = {
   blocked: number;
   dns: number;
   connect: number;
