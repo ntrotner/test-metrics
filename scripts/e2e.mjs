@@ -29,7 +29,7 @@ const reporterDir = path.join(rootDir, 'packages', 'playwright-performance-repor
 /**
  * Configs of the example that the suite runs
  */
-export const configs = [
+const configs = [
   'playwright.config.ts',
   'playwright.multi-worker.config.ts',
   'playwright.fixture-mode.config.ts',
