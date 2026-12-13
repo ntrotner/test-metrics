@@ -121,7 +121,7 @@ const performanceReporterOptions: Options = {
 };
 ```
 
-A rule without enough previous runs is skipped and logged, never failed. The history starts empty: files of earlier versions are not read. Details, including the history format and how an agent investigates a violation, are under [Relative budgets](https://github.com/ntrotner/test-metrics#relative-budgets) and [`comparisonPresenter`](https://github.com/ntrotner/test-metrics#comparisonpresenter).
+A rule without enough previous runs is skipped and logged, never failed. The history starts empty: files of earlier versions are not read. Details, including the history format, are under [Relative budgets](https://github.com/ntrotner/test-metrics#relative-budgets) and [`comparisonPresenter`](https://github.com/ntrotner/test-metrics#comparisonpresenter).
 
 `defaultOptions` is exported as a ready-made starting point (`allPerformanceMetrics` on `onTest`, `usedJsHeapSize` sampled every 1000 ms). Pass it yourself: `['playwright-performance-reporter', defaultOptions]`.
 
@@ -150,6 +150,15 @@ type BrowserOptions = {
 | `sampling`   | `onSampling` every `samplingTimeoutInMilliseconds`, while a test or step is running   | `samplingMetrics` of the step (or test) that is active at that moment         |
 
 Only `chromium` collects data today. The observers (`nativeChromiumObservers`), presenters (`nativePresenters`) and their options are listed in the [repository README](https://github.com/ntrotner/test-metrics#chromium-observers).
+
+## Agent skill
+
+The package ships an [Agent Skill](https://agentskills.io) for coding agents in `skills/playwright-performance-reporter/`: what the reporter can measure, gate and report, every observer and presenter, how to read the reports and the history, and how to trace a budget violation or regression to its commit and cause. It matches the installed version. Link it into the skills folder of your agent, e.g. for Claude Code:
+
+```bash
+mkdir -p .claude/skills
+ln -s ../../node_modules/playwright-performance-reporter/skills/playwright-performance-reporter .claude/skills/playwright-performance-reporter
+```
 
 ## License
 

@@ -24,6 +24,7 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
   - [Extending](#extending)
   - [Browser support and limitations](#browser-support-and-limitations)
   - [Troubleshooting / FAQ](#troubleshooting--faq)
+  - [Agent skill](#agent-skill)
 - [Development](#development)
 - [License](#license)
 
@@ -48,6 +49,7 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
 - **Sampling.** Polls metrics at a fixed interval during long tests and steps.
 - **Presenters.** Streamed JSON, aggregated JSON, timeline JSON, a Chart.js HTML report and a comparison against previous runs.
 - **Extensible.** Add your own observer for any CDP call, or your own presenter for any output format.
+- **Agent skill.** A skill for coding agents ships with the package: what the reporter can measure and report, and how to trace a regression to its cause. See [Agent skill](#agent-skill).
 
 ### Showcase
 
@@ -527,6 +529,7 @@ A violation is logged as `Budget violation: metric "largestContentfulPaint" = 31
 Invalid rules throw when the reporter is created. A metric that was never measured only logs a warning, so make sure
 the observer emitting it is registered in `onTest` or `onTestStep`. Sampling metrics are not evaluated.
 Every retry is evaluated as well, and with `deleteOnFailure: true` a violation deletes the report like any other failure.
+A runnable failing budget is in [`example/playwright.budget-failure.config.ts`](example/playwright.budget-failure.config.ts) with the options in [`example/performance-options.budget-failure.ts`](example/performance-options.budget-failure.ts) (`cd example && pnpm run test:budget-failure`): its test passes, but `JSHeapUsedSize` above 1 byte fails the run, and so does a [relative budget](#relative-budgets) against three past runs committed to the repository.
 
 ##### Relative budgets
 
@@ -554,6 +557,8 @@ budgets: {
 A relative violation shows the baseline and the allowed difference, e.g. `Budget violation: metric "largestContentfulPaint" = 2400 > 2200 (ms) (baseline 2000 + 10% allowed, change +20%, median of 20 run(s) under "unthrottled") (test: "Open profile")`. Presenters receive the full details in `relative` of `BudgetViolation`.
 
 The first runs with `comparisonPresenter` start an empty compact history, so relative rules are skipped until `minBaselineRuns` runs exist. History of earlier versions can't provide a baseline, see [History](#history).
+
+To compare against a fixed baseline instead of a history that moves along, commit the compact records of past runs and copy them into a fresh `historyDir` before every run, e.g. in a `globalSetup`, so no later run becomes part of the baseline. [`example/playwright.budget-failure.config.ts`](example/playwright.budget-failure.config.ts) does this with three runs in `example/tests-budget-failure/performance-baseline/`.
 
 Values are compared in the native unit of the metric:
 
@@ -703,14 +708,7 @@ Tests are matched across runs by the Playwright test id. Steps are matched by te
 
 The history of earlier versions, one file of raw JSON chunks per run, is not read: these files are listed in `excludedRuns` of the report, never converted and never deleted, so remove them yourself once they're no longer needed. The comparison and [relative budgets](#relative-budgets) start with an empty history. Records of other versions and files of other prefixes are not deleted either.
 
-##### Investigating a regression with an agent
-
-The compact history and the reports of the current run are meant to be read by a coding agent, e.g. in CI after a failing pipeline:
-
-1. The pipeline fails with a relative budget violation. Its log line and the *Budget violations* of the Markdown summary name the metric, the test or step, the actual value, the baseline, the allowed difference, the limit, the conditions and the amount of baseline runs.
-2. The agent reads the current run: the Markdown summary for the overview, the comparison report (`performance-comparison.json`) for every changed metric of the step, and the JSON chunks or aggregate for the raw values, e.g. the scripts of long animation frames or the network requests.
-3. The agent reads the previous compact records in `historyDir` with the same `conditions` for the baseline: `entities[key].finalMetrics[metric]` are the values budgets check, `metrics[metric]` the condensed values the comparison uses, and `metadata` names the commit of every run.
-4. With the test or step, the conditions, the baseline and the run count of the violation it narrows down the commits since the change and works out why it happened. An expected regression needs no action: it becomes part of the baseline with the next runs.
+The compact history is also what a coding agent reads to find the commit and the cause of a regression, see [Agent skill](#agent-skill).
 
 #### `markdownSummaryPresenter`
 
@@ -1119,6 +1117,23 @@ Expected for the first runs, as the compact history starts empty. Keep `historyD
 **Heap values jump a lot.**
 Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers. Consider the V8 flags used in the example: `--js-flags="--predictable-gc-schedule --gc-interval=250"`.
 
+### Agent skill
+
+The package ships an [Agent Skill](https://agentskills.io) in [`skills/playwright-performance-reporter/`](packages/playwright-performance-reporter/skills/playwright-performance-reporter/SKILL.md), so coding agents know what the reporter can do in the installed version and how to use it:
+
+- **What is possible**: a map from goals (Web Vitals and their cause, blocking scripts, network and HAR, memory leaks, API timing, budgets, regressions across runs, ...) to observers, options and presenters, the three modes and the rules that keep the numbers right.
+- **References**: every observer with its keys, units and cost, budgets, conditions and the score, every presenter with its file format and ready-made queries of the reports and the history.
+- **Investigating**: from a failing pipeline over the history to the commit and the cause of a budget violation or regression, and which observer adds the missing evidence.
+
+Agents that support skills load it from their skills folder. A symlink keeps it in sync with the installed version, e.g. for Claude Code:
+
+```bash
+mkdir -p .claude/skills
+ln -s ../../node_modules/playwright-performance-reporter/skills/playwright-performance-reporter .claude/skills/playwright-performance-reporter
+```
+
+Other agents can be pointed at `node_modules/playwright-performance-reporter/skills/playwright-performance-reporter/SKILL.md`, e.g. from their `AGENTS.md`.
+
 ## Development
 
 Contributors and AI agents start with [`AGENTS.md`](AGENTS.md). It covers the code conventions, the `example/` simulation and the e2e suite.
@@ -1144,6 +1159,7 @@ packages/
     helpers/platform/html-assets/ # Chart.js embedding of the HTML reports
   playwright-performance-reporter/
     README.md, LICENSE            # the npm page of the reporter and its license, published with lib/
+    skills/playwright-performance-reporter/ # the agent skill, SKILL.md and references/, published with lib/
     src/index.ts                  # public exports: default reporter, nativeChromiumObservers, nativeChromiumPlugins, nativePresenters, types
     src/reporter/playwright-reporter.ts # Playwright Reporter: hooks, sampling timers, presenter fan-out
     src/helpers/platform/         # test-case, test-step and step-selection, built from Playwright's TestCase and TestStep
@@ -1167,10 +1183,12 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs                |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
-| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the three example configs (needs network, never cached) |
+| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |
 | `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
 | `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint only |
 | `cd example && pnpm run test`  | Build the reporter and run the example suite. Writes `example/example-*.json` / `.html` and `example/performance-history/` |
+| `cd example && pnpm run test:budget-failure` | Build the reporter and run a passing test whose budgets always fail the run, so it exits with 1. Compares against the baseline runs committed in `example/tests-budget-failure/performance-baseline/` |
+| `cd example && pnpm run record:budget-failure` | Record a new baseline run of the budget failure example into `example/tests-budget-failure/performance-baseline/`, keeping the latest three. Run it three times |
 
 ### CI and dependencies
 
@@ -1186,7 +1204,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 
 ### Releasing
 
-Releases are started by hand. The `Release` workflow (`workflow_dispatch`) takes the version, checks it with `node scripts/check-version.mjs <version>` (valid semver, above the newest `v*` tag, not on npm yet), then builds, tests, publishes `playwright-performance-reporter` to npm, tags `v<version>` and creates the GitHub release. Merging to `main` publishes nothing. The published package carries its own [README](packages/playwright-performance-reporter/README.md) (install, `playwright.config.ts` usage, options, links to this README) and a copy of the LICENSE; keep both in sync with this README and the root LICENSE.
+Releases are started by hand. The `Release` workflow (`workflow_dispatch`) takes the version, checks it with `node scripts/check-version.mjs <version>` (valid semver, above the newest `v*` tag, not on npm yet), then builds, tests, publishes `playwright-performance-reporter` to npm, tags `v<version>` and creates the GitHub release. Merging to `main` publishes nothing. The published package carries its own [README](packages/playwright-performance-reporter/README.md) (install, `playwright.config.ts` usage, options, links to this README), a copy of the LICENSE and the [agent skill](#agent-skill); keep them in sync with this README and the root LICENSE.
 
 ## License
 

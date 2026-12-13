@@ -13,7 +13,7 @@ This is **test-metrics** ([github.com/ntrotner/test-metrics](https://github.com/
 - **`packages/core/`** (`@test-metrics/core`): Shared types (`src/types/`) and helpers (`src/helpers/{performance,network,platform}/`). Imports neither Playwright nor the DevTools protocol.
 - **`packages/metrics-engine/`** (`@test-metrics/metrics-engine`): Browser clients, metric observers and plugins (`src/browsers/`), the metrics engine (`src/engines/metrics-engine.ts`), its types and constants (`src/types/`: `Options` in `options.interfaces.ts`, `defaultOptions` in `options.consts.ts`).
 - **`packages/presenters/`** (`@test-metrics/presenters`): Presenters that write the collected metrics (JSON, Markdown, HTML charts, comparison), one folder each (`src/chart/chart.ts`, `src/comparison/comparison.ts`, ...).
-- **`packages/playwright-performance-reporter/`**: The published package: the Playwright reporter (`src/reporter/playwright-reporter.ts`), its helpers (`src/helpers/platform/`), the in-worker measurement (`src/collector/`), the worker entry point (`src/worker/`, `playwright-performance-reporter/worker`; `./fixture` is a deprecated alias of it) and the public exports (`src/index.ts`). `pnpm run build` bundles it with tsdown into `lib/` (`index`, `worker/` and the shared `chunks/`, without hashes), inlining the private packages. Its own `README.md` (the npm page: install, `playwright.config.ts` usage, options, links to the root README) and a `LICENSE` copy are committed next to `package.json` and published with `lib/`.
+- **`packages/playwright-performance-reporter/`**: The published package: the Playwright reporter (`src/reporter/playwright-reporter.ts`), its helpers (`src/helpers/platform/`), the in-worker measurement (`src/collector/`), the worker entry point (`src/worker/`, `playwright-performance-reporter/worker`; `./fixture` is a deprecated alias of it) and the public exports (`src/index.ts`). `pnpm run build` bundles it with tsdown into `lib/` (`index`, `worker/` and the shared `chunks/`, without hashes), inlining the private packages. Its own `README.md` (the npm page: install, `playwright.config.ts` usage, options, links to the root README), a `LICENSE` copy and the agent skill (`skills/playwright-performance-reporter/`: `SKILL.md` and `references/`) are committed next to `package.json` and published with `lib/`.
 
 `metrics-engine` and `presenters` depend on `core`, the reporter on all three. Only the reporter imports Playwright; `metrics-engine` imports `presenters` in specs only.
 
@@ -54,13 +54,17 @@ Run them from the repository root with pnpm; the full table is in the README und
 - **`example/playwright.config.ts`**: The main config. It registers the reporter with six presenters (JSON chunk, JSON aggregate, chart, comparison, Markdown summary, waterfall), a budget, observers for `onTest`, `onTestStep` and sampling, and launches Chromium with `--remote-debugging-port=9222`, which the port mode needs for CDP.
 - **`example/playwright.multi-worker.config.ts`**: Parallel workers, each on its own debugging port (`tests-multi-worker/`).
 - **`example/playwright.fixture-mode.config.ts`**: `mode: 'fixture'`, measured inside the workers (`tests-fixture-mode/`, options in `performance-options.fixture-mode.ts`).
+- **`example/playwright.budget-failure.config.ts`**: Budgets that can never be met, so the run always fails although its test passes (`tests-budget-failure/`, options in `performance-options.budget-failure.ts`, `pnpm run test:budget-failure`). It is the expected failure of the e2e suite and uses the fixture mode, as the port mode occasionally misses every measurement of a test this short.
+  - A static rule fails on `JSHeapUsedSize` above 1 byte.
+  - A relative rule fails on `JSHeapUsedSize` more than 50% above the median of the three past runs committed in `tests-budget-failure/performance-baseline/`, recorded without the seeded regression of the test (it retains about 4 MB of JS heap). The `globalSetup` (`tests-budget-failure/global-setup.ts`) resets the gitignored `performance-history-budget-failure/` to these runs before every run, so a failing run never becomes the baseline.
+  - `RECORD_BASELINE=1` (`pnpm run record:budget-failure`, run it three times) records new baseline runs into the committed folder without the regression and the budgets, keeping the latest three. Record them again when the format of the compact records changes, or the relative rule is skipped and the e2e suite fails; delete records of the old version yourself.
 - **`example/tests/example.spec.ts`**: The test suite of the main config, with metrics per `test.step()`.
 
 Run it after `pnpm install` at the repository root:
 
 ```bash
 cd example
-pnpm run test         # or test:multi-worker, test:fixture-mode
+pnpm run test         # or test:multi-worker, test:fixture-mode, test:budget-failure (always exits with 1)
 ```
 
 The example is a member of the workspace and depends on the reporter via `workspace:*`. The script builds the reporter (`packages/playwright-performance-reporter/lib/`) and runs `playwright test`. The main config writes into `example/`:
@@ -73,11 +77,11 @@ The example is a member of the workspace and depends on the reporter via `worksp
 - `example-waterfall.html`: The network waterfalls of the HAR files in `har/`, one per step (`networkActivity({har})` in `onTestStep`).
 - `traces/`: The Chrome traces of `traceCapture`.
 
-The same projects are the e2e suite: `node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]` packs the reporter, installs the tarball and that Playwright version into `example/.e2e/playwright-<version>/`, runs the three configs and fails on a failing test or a report file a config declares but does not write. `pnpm run test:e2e` runs it once against the reporter's installed Playwright, `pnpm run test:matrix` against 1.50.0, 1.58.2 and the latest 1.x, like the `e2e` workflow.
+The same projects are the e2e suite: `node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]` packs the reporter, installs the tarball and that Playwright version into `example/.e2e/playwright-<version>/`, runs the four configs and fails on a failing test or a report file a config declares but does not write. The budget failure config is inverted (`expectedFailures` in `scripts/e2e.mjs`): it passes only if Playwright exits non-zero, the output logs the static and the relative `Budget violation` (the latter against `median of 3 run(s)`) and the results of Playwright's JSON reporter (`example-budget-failure-results.json`) show every test passed. `pnpm run test:e2e` runs it once against the reporter's installed Playwright, `pnpm run test:matrix` against 1.50.0, 1.58.2 and the latest 1.x, like the `e2e` workflow.
 
 ## Keeping the documentation in sync
 
-- A change to the public API, options, observers, presenters or output format updates the **playwright-performance-reporter** section of the README; a change to install, requirements, `playwright.config.ts` usage or `Options` updates the package README as well.
+- A change to the public API, options, observers, presenters or output format updates the **playwright-performance-reporter** section of the README and the agent skill (`packages/playwright-performance-reporter/skills/playwright-performance-reporter/`: what is possible in `SKILL.md`, the details in `references/`); a change to install, requirements, `playwright.config.ts` usage or `Options` updates the package README as well.
 - A change to the packages, layout, commands or release updates the README sections **Packages** and **Development** and this file.
 - A change to the Playwright versions of the matrix in `e2e.yml` updates the label of the Playwright badge and the requirements in the README.
 - A change to the Node versions of the workflows or `engines` updates the requirements in both READMEs.

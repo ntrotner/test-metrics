@@ -1,0 +1,128 @@
+---
+name: playwright-performance-reporter
+description: What playwright-performance-reporter can measure, gate and report in Playwright tests, and how to use it. Use when adding performance metrics to a Playwright suite (Web Vitals, JS heap, CPU, long tasks, long animation frames, network, HAR, traces, memory leaks, API request timing), setting performance budgets, comparing runs to catch regressions, reading its JSON, Markdown or HTML reports, or finding the cause of a budget violation or regression it reported.
+---
+
+# playwright-performance-reporter
+
+A Playwright reporter that measures every `test()` and `test.step()` over the Chrome DevTools Protocol (CDP) while the tests run, then writes the values as JSON, Markdown and HTML, checks budgets and compares runs against their history. The specs need no extra code. Only Chromium is measured; Firefox and WebKit run unmeasured.
+
+This skill ships with the package, so it describes the installed version. Everything is exported from `playwright-performance-reporter`: `nativeChromiumObservers`, `nativePresenters`, `nativeChromiumPlugins`, `defaultOptions` and the types (`Options`, `BudgetRule`, `ResultAccumulator`, `ComparisonReport`, `RunRecord`, ...). The `.d.ts` files in `lib/` are the ground truth for option names.
+
+## What is possible
+
+| Goal | How | Result |
+|---|---|---|
+| Measure what a step costs | Observers in `browsers.chromium.onTestStep.metrics` | `stopMetrics` per step and CDP target (page, iframe, worker) |
+| See values change during a long step | `browsers.chromium.sampling.metrics` with an interval | `samplingMetrics`, timeline in `chartPresenter` |
+| Web Vitals and what caused them | `webVitals({attribution: true})` | LCP, FCP, CLS, INP, plus the LCP element and url, the shifted element, the slow interaction and its phases |
+| Which script blocked the main thread | `longAnimationFrames()`, `longTasks()` | Top scripts by duration with url, function and invoker; TBT |
+| CPU time by category | `cpuProfiler()` | Script, GC, program, idle time of the step |
+| Network cost, third parties, HAR | `networkActivity({har: {outputDir}, firstPartyHosts})`, `resourceTiming()`, `navigationTiming()` | Requests, bytes and durations per resource type, TTFB and load phases, one HAR per step, `waterfallPresenter` |
+| A DevTools trace to inspect by hand | `traceCapture({outputDir})` | One trace file per step and target, loadable in the Performance panel |
+| Memory leaks | `heapGrowth()`, `heapDiff({writeSnapshots: true})` with `repeatEach` | Heap kept alive after GC, surviving classes, detached DOM nodes, `.heapsnapshot` files |
+| Application milestones | `userTiming({namePattern: 'app:*'})` | `performance.mark/measure` and `elementtiming` as metrics, usable in budgets and the comparison |
+| API tests without a page | `requestTiming({endpoints})` in fixture mode | Request counts, failures, p50/p95/max durations per endpoint |
+| A single score per page | `scoring: {device: 'mobile' \| 'desktop'}` (on by default) | Lighthouse-like `performanceScore` 0 to 100 from LCP, CLS, FCP, TBT |
+| Mobile-like conditions | `browsers.chromium.conditions: {cpuSlowdown, network, disableCache}` | Throttled measurements, labelled with their conditions |
+| Fail CI on a threshold | `budgets.rules: [{metric, max \| min}]` | Run status `failed`, log line, list in the Markdown summary |
+| Fail CI on a regression | `budgets.rules: [{metric, relative: {max: 0.1}}]` with `comparisonPresenter` | Fails when a value is more than 10% above the median of previous runs |
+| Stable numbers | Playwright `repeatEach`, `aggregate: 'median'` or `'p75'` in budgets, `statisticsPresenter` | Budgets on the condensed value, count/min/max/mean/MAD/percentiles per metric |
+| Track every metric across runs | `comparisonPresenter({historyDir, outputDir})` | Verdict per test and step (`regressed`, `improved`, `noisy`, ...), HTML chart across runs, compact history |
+| Summary for a pull request | `markdownSummaryPresenter({comparison})` | Markdown table with verdicts and budget violations, appended to the GitHub Actions job summary |
+| Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
+| Parallel workers, sharding | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
+| Anything else over CDP | A class implementing `ChromiumMetricObserver` or `PresenterWriter` | Custom metrics and output formats |
+
+Details of every observer (keys, units, options, cost): [references/observers.md](references/observers.md). Budgets, conditions and the score: [references/budgets.md](references/budgets.md). Presenters and how to read their files: [references/reports.md](references/reports.md). Finding the cause of a violation or regression: [references/investigating.md](references/investigating.md).
+
+## Modes
+
+Pick one before writing observers; it decides how the browser is reached.
+
+| Mode | Config | Use when |
+|---|---|---|
+| Port (default) | `workers: 1`, `fullyParallel: false`, a `devices[...]` preset, `--remote-debugging-port=9222` in `use.launchOptions.args` | One worker, simplest setup |
+| Port per worker | `debuggingPort: {perWorker: true, base: 9222}` in the options, specs import `test` from `base.extend(perWorkerDebuggingPort({base: 9222}))` of `playwright-performance-reporter/worker` | Several workers on one machine |
+| Fixture | `mode: 'fixture'` in the options, specs import `test` from `withPerformance(base, options)` of `playwright-performance-reporter/worker`, options in their own module shared by config and fixture | Any number of workers, sharding (`--reporter=blob` + `merge-reports`), API tests, measurements that must be awaited |
+
+Port mode measures asynchronously: Playwright doesn't wait, so the next step may already run while a stop measurement is taken (`endMeasurementOffset` shows the drift), and slow `onStop` observers of the last step can miss the closed page. Fixture mode awaits every measurement and its `onTest` stop metrics contain data.
+
+## Minimal config
+
+```ts
+import {defineConfig, devices} from '@playwright/test';
+import {nativeChromiumObservers, nativePresenters, type Options} from 'playwright-performance-reporter';
+
+const comparison = new nativePresenters.comparisonPresenter({historyDir: './performance-history', outputDir: './'});
+
+const performance: Options = {
+  deleteOnFailure: false,
+  presenters: [
+    new nativePresenters.jsonAggregatePresenter({outputDir: './', outputFile: 'performance.json'}),
+    comparison,
+    new nativePresenters.markdownSummaryPresenter({outputDir: './', outputFile: 'performance-summary.md', comparison}),
+  ],
+  budgets: {rules: [
+    {metric: 'largestContentfulPaint', max: 2500},
+    {metric: 'largestContentfulPaint', relative: {max: 0.1}},
+  ]},
+  browsers: {
+    chromium: {
+      onTestStep: {metrics: [
+        new nativeChromiumObservers.allPerformanceMetrics(),
+        new nativeChromiumObservers.webVitals({attribution: true}),
+        new nativeChromiumObservers.longTasks(),
+        new nativeChromiumObservers.networkActivity(),
+      ]},
+    },
+  },
+};
+
+export default defineConfig({
+  workers: 1,
+  fullyParallel: false,
+  reporter: [['list'], ['playwright-performance-reporter', performance]],
+  projects: [{name: 'chromium', use: {...devices['Desktop Chrome'], launchOptions: {args: ['--remote-debugging-port=9222']}}}],
+});
+```
+
+`comparisonPresenter` compares only runs that contain all its `requiredMetrics` (defaults need `allPerformanceMetrics`, `networkActivity` and `cpuProfiler`); without `cpuProfiler` set `requiredMetrics` to metrics the config collects, otherwise every run is `invalid-current-run`.
+
+## Rules that keep the numbers right
+
+- Measure in steps. Only `test.step()` blocks are measured by default; `onTest` start and stop entries are often empty in port mode, as the page doesn't exist yet or is closed.
+- One observer instance per hook and per sampling entry. Observers keep state (`cpuProfiler` holds a lock, `networkActivity` running counters).
+- Range observers (`cpuProfiler`, `traceCapture`, `heapProfilerSampling`, `heapObjectsTracking`, `heapGrowth`, `heapDiff`) belong in `onTest` or `onTestStep`, never in `sampling`, and `cpuProfiler` and `traceCapture` in one hook only.
+- Units differ: `allPerformanceMetrics` reports `*Duration`/`*Time` in **seconds**, the other observers in milliseconds, sizes in bytes. Budgets compare in the native unit.
+- Budgets check the final (`onStop`) values only, never sampling values. A metric no observer emits only logs a warning.
+- Heavy observers (`heapDump`, `heapObjectsTracking`, `heapDiff`, `traceCapture`, `cpuProfiler`) slow the page down. Use them to diagnose, not in every CI run, and never on frequent `pw:api` steps.
+- `jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file at construction: `outputDir` must exist.
+- `deleteOnFailure: true` deletes every report of a failed run, including a budget failure and the compact history record. Keep it `false` when the reports are needed to investigate.
+- Comparison and relative budgets only use runs under the same `conditions` and need `minBaselineRuns` (3) earlier runs: keep `historyDir` between runs, e.g. in the CI cache, on the same runner type.
+
+## After a run
+
+| File | Read it for |
+|---|---|
+| Console / CI log | `Budget violation: ...` and `Budget rule skipped: ...` lines |
+| Markdown summary (`markdownSummaryPresenter`) | Overview: duration, key metrics and verdict per test and step, budget violations, skipped rules |
+| Comparison JSON (`performance-comparison.json`) | Every changed metric of every step against the baseline, with the series of runs |
+| `historyDir/<prefix>-<time>.json` | One compact record per run: condensed and final values, Web Vitals attribution, top scripts, `metadata.commit` |
+| JSON aggregate / chunks | Raw values per target, e.g. `networkActivities`, `loafTopScripts`, `resourceTimings` |
+| Statistics JSON | Spread of every metric across `repeatEach` executions |
+| HAR, traces, heap snapshots | Files written by observers, linked from `chartPresenter` and `waterfallPresenter` |
+
+How to query them: [references/reports.md](references/reports.md). Step by step from a failing pipeline to the commit and the cause: [references/investigating.md](references/investigating.md).
+
+## Common problems
+
+| Symptom | Cause |
+|---|---|
+| `Port for Chromium not found` | `--remote-debugging-port=<port>` missing in `use.launchOptions.args` |
+| Empty `startMetrics` / `stopMetrics` | No `devices[...]` preset (`defaultBrowserType`), no port, more than one worker in port mode, or observers not under `browsers.chromium` |
+| No step entries | No `test.step()` in the specs; select other steps with `steps` |
+| `ENOENT` at start | `outputDir` of a presenter doesn't exist |
+| Comparison `invalid-current-run` | A `requiredMetrics` entry isn't collected |
+| Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept |
+| Heap values jump | Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers |
