@@ -23,10 +23,15 @@ import {
   type BudgetSample,
   type AppliedConditions,
   supportedBrowsers,
-  type BudgetViolation,
+  type BudgetEvaluation,
+  type BudgetRule,
+  type BudgetRuleResolution,
   type RunMetadata,
-  evaluateBudgets,
+  evaluateBudgetRules,
+  formatBudgetSkip,
   formatBudgetViolation,
+  isRelativeBudgetRule,
+  unthrottledDescription,
   validateBudgetRules,
   resolveConditions,
   isResultAccumulator,
@@ -61,6 +66,16 @@ import {
 import {
   createStepFilter,
 } from '../helpers/platform/step-selection';
+
+/**
+ * Whether a presenter returned usable baselines for a rule
+ *
+ * @param value entry returned by the presenter
+ */
+function isBudgetRuleResolution(value: unknown): value is BudgetRuleResolution {
+  return typeof value === 'object' && value !== null && 'condition' in value && typeof value.condition === 'string'
+    && 'baselines' in value && Array.isArray(value.baselines);
+}
 
 /**
  * Playwright hook of a measurement
@@ -146,6 +161,11 @@ export class PerformanceReporter implements Reporter {
   private readonly conditions: Partial<Record<SupportedBrowsers, AppliedConditions>> = {};
 
   /**
+   * Conditions of the first test that recorded them, which relative budgets select their baseline for
+   */
+  private runCondition: string | undefined;
+
+  /**
    * Whether a step is measured
    */
   private readonly isMeasuredStep: (step: ReportedTestStep) => boolean;
@@ -209,9 +229,10 @@ export class PerformanceReporter implements Reporter {
     await Promise.all([...this.workers.values()].map(async worker => worker.hookQueue));
 
     // Enforce budgets before closing presenters, so a failing presenter can't skip it
-    const violations = this.enforceBudgets(result);
-    if (violations) {
-      await Promise.allSettled(this.presenters.map(async presenter => presenter.onBudgetViolations?.(violations)));
+    const evaluation = await this.enforceBudgets(result);
+    if (evaluation) {
+      await Promise.allSettled(this.presenters.map(async presenter => presenter.onBudgetViolations?.(evaluation.violations)));
+      await Promise.allSettled(this.presenters.map(async presenter => presenter.onBudgetSkipped?.(evaluation.skipped)));
     }
 
     let closeStatus: boolean;
@@ -448,6 +469,9 @@ export class PerformanceReporter implements Reporter {
    * @param content the content to write
    */
   private async writeToPresenters(content: ResultAccumulator): Promise<void> {
+    this.runCondition ??= Object.values(content ?? {})
+      .map(steps => steps?.[testCaseParent]?.conditions?.description)
+      .find(description => typeof description === 'string');
     await Promise.allSettled(this.presenters.map(async presenter => presenter.write(content)));
   }
 
@@ -498,15 +522,16 @@ export class PerformanceReporter implements Reporter {
    *
    * @param result result of the full test run
    */
-  private enforceBudgets(result: FullResult): BudgetViolation[] | undefined {
+  private async enforceBudgets(result: FullResult): Promise<BudgetEvaluation | undefined> {
     if (!this.options.budgets) {
       return undefined;
     }
 
     try {
       const shouldFail = (this.options.budgets.onViolation ?? 'fail') === 'fail';
-      const violations = evaluateBudgets(this.budgetStore, this.options.budgets.rules);
-      for (const violation of violations) {
+      const {rules} = this.options.budgets;
+      const evaluation = evaluateBudgetRules(this.budgetStore, rules, await this.resolveBudgetRules(rules));
+      for (const violation of evaluation.violations) {
         if (shouldFail) {
           Logger.error(formatBudgetViolation(violation));
         } else {
@@ -514,15 +539,53 @@ export class PerformanceReporter implements Reporter {
         }
       }
 
-      if (shouldFail && violations.length > 0 && result.status === 'passed') {
+      for (const skip of evaluation.skipped) {
+        Logger.warning(formatBudgetSkip(skip));
+      }
+
+      if (shouldFail && evaluation.violations.length > 0 && result.status === 'passed') {
         result.status = 'failed';
       }
 
-      return violations;
+      return evaluation;
     } catch (error) {
       Logger.error('Error evaluating budgets', String(error));
       return undefined;
     }
+  }
+
+  /**
+   * Baselines of the relative budget rules from the first presenter that resolves them, e.g. the comparison presenter.
+   * A rule without baselines is skipped, so a failing presenter can't stop the other rules from being enforced.
+   *
+   * @param rules budget rules from the options
+   */
+  private async resolveBudgetRules(rules: BudgetRule[]): Promise<Array<BudgetRuleResolution | undefined>> {
+    if (!rules.some(rule => isRelativeBudgetRule(rule))) {
+      return [];
+    }
+
+    const condition = this.runCondition ?? unthrottledDescription;
+    const resolver = this.presenters.find(presenter => presenter.resolveBudgetRules !== undefined);
+    let resolutions: unknown = [];
+    let reason = 'No presenter resolves baselines, configure the comparisonPresenter';
+    if (resolver?.resolveBudgetRules) {
+      try {
+        resolutions = await resolver.resolveBudgetRules({rules, samples: this.budgetStore, condition});
+        reason = 'No baseline was resolved';
+      } catch (error) {
+        reason = `Resolving the baselines failed: ${String(error)}`;
+      }
+    }
+
+    return rules.map((rule, index): BudgetRuleResolution | undefined => {
+      if (!isRelativeBudgetRule(rule)) {
+        return undefined;
+      }
+
+      const resolution: unknown = Array.isArray(resolutions) ? resolutions[index] : undefined;
+      return isBudgetRuleResolution(resolution) ? resolution : {condition, baselines: [], reason};
+    });
   }
 
   /**

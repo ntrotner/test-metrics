@@ -22,7 +22,10 @@ import {
 import {
   loadHistory,
   mergeRepeats,
+  readStagedRun,
   summarizeEntities,
+  summarizeRun,
+  toRunRecord,
 } from './history';
 import {
   buildStepComparisons,
@@ -151,6 +154,11 @@ describe('Comparison presenter', () => {
 
   const writeHistory = (file: string, content: unknown) => {
     fs.writeFileSync(path.join(historyDir, file), typeof content === 'string' ? content : JSON.stringify(content));
+  };
+
+  // Compact record of a previous run, as the presenter writes it
+  const writeRun = (file: string, chunks: ResultAccumulator[]) => {
+    writeHistory(file, toRunRecord(summarizeRun(chunks, file, 0.05, 0)));
   };
 
   const runPresenter = async (chunks: ResultAccumulator[]) => {
@@ -429,46 +437,76 @@ describe('Comparison presenter', () => {
   });
 
   describe('loadHistory', () => {
-    it('should only include runs which contain all required metrics', async () => {
-      writeHistory('b-valid.json', buildRun(baselineInputs[1]));
-      writeHistory('a-valid.json', buildRun(baselineInputs[0]));
-      writeHistory('missing.json', [{case: {step: performance('open page', {stopMetrics: [target({JSHeapUsedSize: 1})]})}}]);
-      writeHistory('truncated.json', '[{"case":');
-      writeHistory('mixed.json', [{case: {}}, 1]);
-      writeHistory('object.json', {not: 'chunks'});
+    it('should only include compact records of the supported version', async () => {
+      writeRun('b-valid.json', buildRun(baselineInputs[1]));
+      writeRun('a-valid.json', buildRun(baselineInputs[0]));
+      const legacy = JSON.stringify(buildRun(baselineInputs[2]));
+      writeHistory('legacy.json', legacy);
+      writeHistory('truncated.json', '{"version":');
+      writeHistory('future.json', {...toRunRecord(summarizeRun(buildRun(baselineInputs[0]), 'future.json', 0.05, 0)), version: 2});
+      writeHistory('object.json', {version: 1, not: 'a run'});
+      writeHistory('ignored.json', {version: 1, not: 'a run'});
       writeHistory('notes.txt', 'ignored');
 
-      const history = await loadHistory(historyDir, ['JSHeapUsedSize', 'totalNetworkRequests'], [path.join(historyDir, 'object.json')], 0.05);
+      const history = await loadHistory(historyDir, [path.join(historyDir, 'ignored.json')]);
 
       expect(history.runs.map(run => run.id)).toEqual(['a-valid', 'b-valid']);
+      expect(history.runs[0]).not.toHaveProperty('version');
       expect(history.excluded).toEqual([
-        {file: 'missing.json', reason: 'Missing required metrics', missingMetrics: ['totalNetworkRequests']},
-        {file: 'mixed.json', reason: 'Not a list of json chunks'},
+        {file: 'future.json', reason: 'Unsupported run record version 2'},
+        {file: 'legacy.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'},
+        {file: 'object.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'},
         expect.objectContaining({file: 'truncated.json'}),
       ]);
+      // Legacy history is neither converted nor deleted
+      expect(fs.readFileSync(path.join(historyDir, 'legacy.json'), 'utf8')).toBe(legacy);
     });
 
+    it('should return an empty history for a missing directory', async () => {
+      expect(await loadHistory(path.join(historyDir, 'unknown'), [])).toEqual({runs: [], excluded: []});
+    });
+  });
+
+  describe('readStagedRun', () => {
     it('should date a run without measurements by its file', async () => {
       writeHistory('empty.json', []);
       const {mtimeMs} = fs.statSync(path.join(historyDir, 'empty.json'));
 
-      const {runs} = await loadHistory(historyDir, [], [], 0.05);
-
-      expect(runs).toEqual([expect.objectContaining({id: 'empty', startedAt: mtimeMs, entities: {}})]);
+      expect(await readStagedRun(path.join(historyDir, 'empty.json'), 'run.json', 0.05)).toMatchObject({run: {id: 'run', startedAt: mtimeMs, entities: {}}});
     });
 
-    it('should return an empty history for a missing directory', async () => {
-      expect(await loadHistory(path.join(historyDir, 'unknown'), [], [], 0.05)).toEqual({runs: [], excluded: []});
+    it('should reject anything but a list of json chunks', async () => {
+      writeHistory('mixed.json', [{case: {}}, 1]);
+      writeHistory('truncated.json', '[{"case":');
+
+      expect(await readStagedRun(path.join(historyDir, 'mixed.json'), 'run.json', 0.05)).toEqual({excluded: {file: 'run.json', reason: 'Not a list of json chunks'}});
+      expect(await readStagedRun(path.join(historyDir, 'truncated.json'), 'run.json', 0.05)).toMatchObject({excluded: {file: 'run.json'}});
+    });
+
+    it('should keep the final values of every target and repeat for budgets', () => {
+      const repeat = (caseId: string, repeatEachIndex: number, cpuActiveTime: number) => buildRun({...baselineInputs[0], cpuActiveTime}).map(chunk => {
+        const steps = structuredClone(chunk.case);
+        if (steps.TEST_CASE_PARENT && steps.TEST_CASE_PARENT.startMetrics.length > 0) {
+          steps.TEST_CASE_PARENT.execution = {repeatEachIndex, retry: 0};
+        }
+
+        return {[caseId]: steps};
+      });
+      const {entities} = summarizeRun([...repeat('case', 0, 20), ...repeat('case-repeat-1', 1, 30)], 'run.json', 0.05, 0);
+
+      expect(entities['case|open page|0'].finalMetrics?.cpuProfileActiveTime).toEqual([20, 30]);
+      expect(entities['case|open page|0'].finalMetrics?.TaskDuration).toEqual([2, 2]);
+      expect(entities['case|submit form|0'].finalMetrics).toEqual({TaskDuration: [5.5, 5.5]});
     });
   });
 
   describe('ComparisonPresenter', () => {
     it('should compare the steps against the baseline in order of execution', async () => {
       for (const [index, input] of baselineInputs.entries()) {
-        writeHistory(`run-${index}.json`, buildRun(input));
+        writeRun(`run-${index}.json`, buildRun(input));
       }
 
-      writeHistory('incomplete.json', [{case: {}}]);
+      writeRun('incomplete.json', [{case: {}}]);
 
       const {closed, report, html} = await runPresenter(buildRun({
         start: 10_000, taskDuration: 2, heapSamples: Array.from({length: 12}, () => 100), networkRequests: 5, cpuActiveTime: 60,
@@ -510,7 +548,7 @@ describe('Comparison presenter', () => {
     it('should compare the median of the recent runs to smooth out a single outlier', async () => {
       const inputs = [...baselineInputs, {...baselineInputs[0], start: 4000}, {...baselineInputs[1], start: 5000}];
       for (const [index, input] of inputs.entries()) {
-        writeHistory(`run-${index}.json`, buildRun(input));
+        writeRun(`run-${index}.json`, buildRun(input));
       }
 
       // Only the current run is slow, the other recent runs are not
@@ -526,7 +564,7 @@ describe('Comparison presenter', () => {
     it('should report a change that persists across the recent runs', async () => {
       const inputs = [...baselineInputs, {...baselineInputs[0], start: 4000, taskDuration: 3}, {...baselineInputs[1], start: 5000, taskDuration: 3}];
       for (const [index, input] of inputs.entries()) {
-        writeHistory(`run-${index}.json`, buildRun(input));
+        writeRun(`run-${index}.json`, buildRun(input));
       }
 
       const {report} = await runPresenter(buildRun({...baselineInputs[0], start: 10_000, taskDuration: 3}));
@@ -538,7 +576,7 @@ describe('Comparison presenter', () => {
     });
 
     it('should report missing and new steps of the current run', async () => {
-      writeHistory('run-0.json', buildRun(baselineInputs[0]));
+      writeRun('run-0.json', buildRun(baselineInputs[0]));
       const current = buildRun(baselineInputs[1]).map(chunk => {
         const renamed = structuredClone(chunk);
         if (renamed.case?.step) {
@@ -562,8 +600,8 @@ describe('Comparison presenter', () => {
         return [{case: {TEST_CASE_PARENT: {...first.case.TEST_CASE_PARENT, conditions: {cpuSlowdown: 4, disableCache: false, description: 'CPU 4x slowdown'}}}}, ...rest];
       };
 
-      writeHistory('run-0.json', buildRun(baselineInputs[0]));
-      writeHistory('run-1.json', throttled(buildRun(baselineInputs[1])));
+      writeRun('run-0.json', buildRun(baselineInputs[0]));
+      writeRun('run-1.json', throttled(buildRun(baselineInputs[1])));
 
       const {report, html} = await runPresenter(throttled(buildRun({...baselineInputs[2], start: 10_000})));
 
@@ -583,7 +621,7 @@ describe('Comparison presenter', () => {
         return {[caseId]: steps};
       });
 
-      writeHistory('run-0.json', buildRun(baselineInputs[0]));
+      writeRun('run-0.json', buildRun(baselineInputs[0]));
       const {report} = await runPresenter([...repeat('case', 0, 1), ...repeat('case-repeat-1', 1, 3), ...repeat('case-repeat-2', 2, 2)]);
 
       const openPage = report.steps.find(step => step.key === 'case|open page|0');
@@ -599,7 +637,7 @@ describe('Comparison presenter', () => {
         return [{case: {TEST_CASE_PARENT: {...first.case.TEST_CASE_PARENT, metadata: {commit: 'abc123'}}}}, ...rest];
       };
 
-      writeHistory('run-0.json', withMetadata(buildRun(baselineInputs[0])));
+      writeRun('run-0.json', withMetadata(buildRun(baselineInputs[0])));
       const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir});
       for (const chunk of withMetadata(buildRun({...baselineInputs[1], start: 10_000}))) {
         // eslint-disable-next-line no-await-in-loop
@@ -607,7 +645,7 @@ describe('Comparison presenter', () => {
       }
 
       const report = await presenter.getReport();
-      const {runs: [history]} = await loadHistory(historyDir, [], [], 0.05);
+      const {runs: [history]} = await loadHistory(historyDir, []);
 
       expect(report?.status).toBe('low-confidence');
       expect(await presenter.getReport()).toBe(report);
@@ -624,7 +662,7 @@ describe('Comparison presenter', () => {
     });
 
     it('should not compare a current run without the required metrics', async () => {
-      writeHistory('run-0.json', buildRun(baselineInputs[0]));
+      writeRun('run-0.json', buildRun(baselineInputs[0]));
       const {report} = await runPresenter([{case: {TEST_CASE_PARENT: performance('suite > test', {})}}] as ResultAccumulator[]);
 
       expect(report.status).toBe('invalid-current-run');
@@ -746,7 +784,7 @@ describe('Comparison presenter', () => {
 
     it('should classify small changes within the noise as noisy', async () => {
       for (const [index, input] of baselineInputs.entries()) {
-        writeHistory(`run-${index}.json`, buildRun(input));
+        writeRun(`run-${index}.json`, buildRun(input));
       }
 
       // CpuProfileActiveTime = 21 (baseline median = 20, spread ≈ 1.48),

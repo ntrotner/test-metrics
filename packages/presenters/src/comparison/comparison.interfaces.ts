@@ -1,13 +1,16 @@
 import {
   type MetricUnit,
 } from '@test-metrics/core';
+import {
+  type runRecordVersion,
+} from './comparison.consts';
 
 /**
  * Options for comparison presenter
  */
 export type ComparisonPresenterOptions = {
   /**
-   * Folder containing the json chunks of all previous runs. The current run is written into it as well.
+   * Folder containing the compact records of all previous runs. The current run is written into it as well.
    */
   historyDir: string;
 
@@ -17,9 +20,15 @@ export type ComparisonPresenterOptions = {
   outputDir: string;
 
   /**
-   * Prefix of the json chunk file of the current run. Defaults to `performance-run`.
+   * Prefix of the compact record of the current run. Defaults to `performance-run`.
    */
   runFilePrefix?: string;
+
+  /**
+   * Amount of compact records with the `runFilePrefix` kept in the history, including the current run.
+   * Older records are deleted once the current run was written. Defaults to 200.
+   */
+  maxHistoryRuns?: number;
 
   /**
    * Visual report. Defaults to `performance-comparison.html`.
@@ -62,7 +71,7 @@ export type ComparisonPresenterOptions = {
   recentRuns?: number;
 
   /**
-   * Amount of runs before the recent runs used as baseline. Defaults to 20.
+   * Amount of runs before the recent runs used as baseline, and the most previous runs a relative budget uses. Defaults to 20.
    */
   baselineWindow?: number;
 
@@ -77,7 +86,8 @@ export type ComparisonPresenterOptions = {
   zScoreThreshold?: number;
 
   /**
-   * Amount of previous runs needed to separate noise from real changes. With less runs the report is marked as `low-confidence`. Defaults to 3.
+   * Amount of previous runs needed to separate noise from real changes. With less runs the report is marked as `low-confidence`
+   * and relative budgets are skipped. Defaults to 3.
    */
   minBaselineRuns?: number;
 
@@ -182,6 +192,11 @@ export type EntitySummary = ComparisonEntity & {
    * What caused the Web Vitals, if `webVitals` was configured with `attribution`
    */
   attribution?: WebVitalsAttribution;
+
+  /**
+   * Numeric values of the final ("onStop") measurements, one per target and execution, which budgets are checked against
+   */
+  finalMetrics?: Record<string, number[]>;
 };
 
 /**
@@ -250,6 +265,13 @@ export type RunSummary = {
    */
   metadata?: Record<string, string>;
   entities: Record<string, EntitySummary>;
+};
+
+/**
+ * Compact record of a run in the history
+ */
+export type RunRecord = RunSummary & {
+  version: typeof runRecordVersion;
 };
 
 /**

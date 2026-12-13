@@ -1,3 +1,6 @@
+import {
+  Buffer,
+} from 'node:buffer';
 import path from 'node:path';
 import fs from 'node:fs';
 import {
@@ -13,6 +16,7 @@ import {
 import {
   classifyMetric,
   ignoredMetrics,
+  runRecordVersion,
 } from './comparison.consts';
 import {
   type EntitySummary,
@@ -20,6 +24,7 @@ import {
   type MetricKind,
   type MetricSummary,
   type LongAnimationFrameScript,
+  type RunRecord,
   type RunSummary,
   type WebVitalsAttribution,
 } from './comparison.interfaces';
@@ -44,26 +49,17 @@ type RawEntity = {
   end: number | undefined;
   firstSeen: number;
   observations: Observation[];
+
+  /**
+   * Numeric values of the final measurements, one per target and execution
+   */
+  finalMetrics: Record<string, number[]>;
 };
 
 /**
  * Result of reading a single history file
  */
 export type LoadedRun = {run: RunSummary} | {excluded: ExcludedRun};
-
-/**
- * Collect every metric name in the chunks
- *
- * @param chunks json chunks of a run
- */
-function collectMetricNames(chunks: ResultAccumulator[]): Set<string> {
-  const targetMetrics = chunks
-    .flatMap(chunk => Object.values(chunk))
-    .flatMap(steps => Object.values(steps ?? {}))
-    .flatMap(performance => [...(performance?.startMetrics ?? []), ...(performance?.stopMetrics ?? []), ...(performance?.samplingMetrics ?? [])]);
-
-  return new Set(targetMetrics.flatMap(targetMetric => Object.keys(targetMetric?.metric ?? {})));
-}
 
 /**
  * Merge all chunks of the same test or step
@@ -81,6 +77,15 @@ function mergeChunks(chunks: ResultAccumulator[]): RawEntity[] {
     }
   };
 
+  // Budgets check every final value on its own, so they are kept apart from the condensed metrics
+  const addFinalMetrics = (entity: RawEntity, metrics: TargetMetric[] | undefined) => {
+    for (const [metricName, value] of (metrics ?? []).flatMap(targetMetric => Object.entries(targetMetric?.metric ?? {}))) {
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        entity.finalMetrics[metricName] = [...(entity.finalMetrics[metricName] ?? []), value];
+      }
+    }
+  };
+
   for (const chunk of chunks) {
     for (const [caseId, steps] of Object.entries(chunk)) {
       for (const [stepId, performance] of Object.entries(steps ?? {})) {
@@ -93,6 +98,7 @@ function mergeChunks(chunks: ResultAccumulator[]): RawEntity[] {
           end: undefined,
           firstSeen: performance.startMeasurement,
           observations: [],
+          finalMetrics: {},
         };
 
         entity.firstSeen = Math.min(entity.firstSeen, performance.startMeasurement);
@@ -107,6 +113,7 @@ function mergeChunks(chunks: ResultAccumulator[]): RawEntity[] {
         addObservations(entity, performance.startMetrics, performance.startMeasurement);
         addObservations(entity, performance.samplingMetrics, performance.endMeasurement);
         addObservations(entity, performance.stopMetrics, performance.endMeasurement);
+        addFinalMetrics(entity, performance.stopMetrics);
         entities.set(key, entity);
       }
     }
@@ -359,6 +366,21 @@ function timeWindowOf(raw: RawEntity): {start: number; end: number} {
 }
 
 /**
+ * Attribution, slowest scripts and final values of an entity, each only if it has any
+ *
+ * @param raw merged test or step
+ */
+function summarizeDetails(raw: RawEntity): Pick<EntitySummary, 'attribution' | 'longAnimationFrameScripts' | 'finalMetrics'> {
+  const attribution = summarizeAttribution(raw.observations);
+  const longAnimationFrameScripts = summarizeLongAnimationFrameScripts(raw.observations);
+  return {
+    ...(attribution ? {attribution} : {}),
+    ...(longAnimationFrameScripts ? {longAnimationFrameScripts} : {}),
+    ...(Object.keys(raw.finalMetrics).length > 0 ? {finalMetrics: raw.finalMetrics} : {}),
+  };
+}
+
+/**
  * Condense the chunks of a run into comparable entities
  *
  * @param chunks json chunks of a run
@@ -407,8 +429,6 @@ export function summarizeEntities(chunks: ResultAccumulator[], bandPercentile: n
     }
 
     Object.assign(metrics, summarizeTotals(raw.observations));
-    const attribution = summarizeAttribution(raw.observations);
-    const longAnimationFrameScripts = summarizeLongAnimationFrameScripts(raw.observations);
 
     const key = isTest ? raw.caseId : `${raw.caseId}|${raw.name}|${occurrence}`;
     entities[key] = {
@@ -421,8 +441,7 @@ export function summarizeEntities(chunks: ResultAccumulator[], bandPercentile: n
       order,
       duration,
       metrics,
-      ...(attribution ? {attribution} : {}),
-      ...(longAnimationFrameScripts ? {longAnimationFrameScripts} : {}),
+      ...summarizeDetails(raw),
     };
   }
 
@@ -510,7 +529,14 @@ export function mergeRepeats(entities: Record<string, EntitySummary>, repeats: M
       };
     }
 
-    merged[first.key] = {...first, duration: median(group.map(entity => entity.duration)), metrics};
+    const finalMetrics: Record<string, number[]> = {};
+    for (const [metricName, values] of group.flatMap(entity => Object.entries(entity.finalMetrics ?? {}))) {
+      finalMetrics[metricName] = [...(finalMetrics[metricName] ?? []), ...values];
+    }
+
+    merged[first.key] = {
+      ...first, duration: median(group.map(entity => entity.duration)), metrics, ...(Object.keys(finalMetrics).length > 0 ? {finalMetrics} : {}),
+    };
     for (const other of others) {
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       delete merged[other.key];
@@ -599,14 +625,35 @@ function summarizeLongAnimationFrameScripts(observations: Observation[]): LongAn
 }
 
 /**
- * Read a history file and verify it contains the necessary metrics
+ * Condense the json chunks of a run
  *
- * @param filePath json chunk file of a run
- * @param requiredMetrics metrics that have to be present
+ * @param chunks json chunks of the run
+ * @param file name of the compact record of the run in the history
+ * @param bandPercentile percentile of the lower band
+ * @param fallbackStartedAt start of the run without measurements
+ */
+export function summarizeRun(chunks: ResultAccumulator[], file: string, bandPercentile: number, fallbackStartedAt: number): RunSummary {
+  const measurements = chunks.flatMap(chunk => Object.values(chunk).flatMap(steps => Object.values(steps ?? {}).map(performance => performance?.startMeasurement)))
+    .filter(value => typeof value === 'number');
+
+  return {
+    id: file.replace(/\.json$/, ''),
+    file,
+    startedAt: measurements.length > 0 ? Math.min(...measurements) : fallbackStartedAt,
+    conditions: conditionsOf(chunks),
+    ...metadataOf(chunks),
+    entities: mergeRepeats(summarizeEntities(chunks, bandPercentile), repeatsOf(chunks), bandPercentile),
+  };
+}
+
+/**
+ * Read the json chunks of the current run and condense them
+ *
+ * @param filePath json chunk file of the staged run
+ * @param file name of the compact record of the run in the history
  * @param bandPercentile percentile of the lower band
  */
-export async function loadRun(filePath: string, requiredMetrics: string[], bandPercentile: number): Promise<LoadedRun> {
-  const file = path.basename(filePath);
+export async function readStagedRun(filePath: string, file: string, bandPercentile: number): Promise<LoadedRun> {
   let chunks: unknown;
   try {
     chunks = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
@@ -614,50 +661,118 @@ export async function loadRun(filePath: string, requiredMetrics: string[], bandP
     return {excluded: {file, reason: `Unreadable json: ${String(error)}`}};
   }
 
-  if (!Array.isArray(chunks)) {
+  const list: unknown[] = Array.isArray(chunks) ? chunks : [];
+  const results = list.filter((chunk): chunk is ResultAccumulator => isResultAccumulator(chunk));
+  if (!Array.isArray(chunks) || results.length !== list.length) {
     return {excluded: {file, reason: 'Not a list of json chunks'}};
   }
 
-  const results = chunks.filter(chunk => isResultAccumulator(chunk));
-  if (results.length !== chunks.length) {
-    return {excluded: {file, reason: 'Not a list of json chunks'}};
-  }
-
-  const metricNames = collectMetricNames(results);
-  const missingMetrics = requiredMetrics.filter(metric => !metricNames.has(metric));
-  if (missingMetrics.length > 0) {
-    return {excluded: {file, reason: 'Missing required metrics', missingMetrics}};
-  }
-
-  const measurements = results.flatMap(chunk => Object.values(chunk).flatMap(steps => Object.values(steps ?? {}).map(performance => performance?.startMeasurement)))
-    .filter(value => typeof value === 'number');
-  let startedAt = Math.min(...measurements);
-  if (measurements.length === 0) {
-    const stats = await fs.promises.stat(filePath);
-    startedAt = stats.mtimeMs;
-  }
-
-  return {
-    run: {
-      id: file.replace(/\.json$/, ''),
-      file,
-      startedAt,
-      conditions: conditionsOf(results),
-      ...metadataOf(results),
-      entities: mergeRepeats(summarizeEntities(results, bandPercentile), repeatsOf(results), bandPercentile),
-    },
-  };
+  const {mtimeMs} = await fs.promises.stat(filePath);
+  return {run: summarizeRun(results, file, bandPercentile, mtimeMs)};
 }
 
 /**
- * Read all runs of the history directory, oldest first
+ * Metrics a run has to contain that it lacks
  *
- * @param historyDir directory with json chunks
+ * @param run summary of the run
  * @param requiredMetrics metrics that have to be present
- * @param ignoredPaths files that are not part of the history
- * @param bandPercentile percentile of the lower band
  */
-export async function loadHistory(historyDir: string, requiredMetrics: string[], ignoredPaths: string[], bandPercentile: number): Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> {
+export function missingMetricsOf(run: RunSummary, requiredMetrics: string[]): string[] {
+  const metricNames = new Set(Object.values(run.entities).flatMap(entity => [...Object.keys(entity.metrics), ...Object.keys(entity.finalMetrics ?? {})]));
+  return requiredMetrics.filter(metric => !metricNames.has(metric));
+}
+
+/**
+ * Whether a value is a plain object, not null and no array
+ *
+ * @param value parsed value
+ */
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether a parsed value is a test or step of a compact record
+ *
+ * @param value parsed value
+ */
+function isEntitySummary(value: unknown): value is EntitySummary {
+  return isObject(value) && typeof value.key === 'string' && typeof value.testName === 'string' && isObject(value.metrics)
+    && (value.finalMetrics === undefined || (isObject(value.finalMetrics) && Object.values(value.finalMetrics).every(values => Array.isArray(values))));
+}
+
+/**
+ * Whether a parsed value is a compact run record of the supported version
+ *
+ * @param value parsed value
+ */
+export function isRunRecord(value: unknown): value is RunRecord {
+  return isObject(value) && value.version === runRecordVersion && typeof value.id === 'string' && typeof value.file === 'string'
+    && typeof value.startedAt === 'number' && (value.conditions === undefined || typeof value.conditions === 'string')
+    && isObject(value.entities) && Object.values(value.entities).every(entity => isEntitySummary(entity));
+}
+
+/**
+ * Compact record of a run, as written into the history
+ *
+ * @param run summary of the run
+ */
+export function toRunRecord(run: RunSummary): RunRecord {
+  return {version: runRecordVersion, ...run};
+}
+
+/**
+ * Whether a file starts like a json object, without reading a large legacy file of json chunks completely
+ *
+ * @param filePath file in the history
+ */
+async function startsWithObject(filePath: string): Promise<boolean> {
+  const file = await fs.promises.open(filePath, 'r');
+  try {
+    const {buffer, bytesRead} = await file.read({buffer: Buffer.alloc(256), position: 0});
+    return buffer.subarray(0, bytesRead).toString('utf8').trimStart().startsWith('{');
+  } finally {
+    await file.close();
+  }
+}
+
+/**
+ * Read a compact record of the history. Legacy json chunks and other versions are excluded, but never changed.
+ *
+ * @param filePath compact record of a run
+ */
+export async function loadRunRecord(filePath: string): Promise<LoadedRun> {
+  const file = path.basename(filePath);
+  let record: unknown;
+  try {
+    if (!await startsWithObject(filePath)) {
+      return {excluded: {file, reason: 'Not a compact run record, e.g. raw history of an earlier version'}};
+    }
+
+    record = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
+  } catch (error) {
+    return {excluded: {file, reason: `Unreadable json: ${String(error)}`}};
+  }
+
+  if (isObject(record) && typeof record.version === 'number' && record.version !== runRecordVersion) {
+    return {excluded: {file, reason: `Unsupported run record version ${record.version}`}};
+  }
+
+  if (!isRunRecord(record)) {
+    return {excluded: {file, reason: 'Not a compact run record, e.g. raw history of an earlier version'}};
+  }
+
+  const {version, ...run} = record;
+  return {run};
+}
+
+/**
+ * Read all compact records of the history directory, oldest first
+ *
+ * @param historyDir directory with the compact records
+ * @param ignoredPaths files that are not part of the history
+ */
+export async function loadHistory(historyDir: string, ignoredPaths: string[]): Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> {
   const runs: RunSummary[] = [];
   const excluded: ExcludedRun[] = [];
   const ignored = new Set(ignoredPaths.map(filePath => path.resolve(filePath)));
@@ -676,7 +791,7 @@ export async function loadHistory(historyDir: string, requiredMetrics: string[],
 
     // Sequential read to keep memory usage low for large histories
     // eslint-disable-next-line no-await-in-loop
-    const loaded = await loadRun(path.join(historyDir, file), requiredMetrics, bandPercentile);
+    const loaded = await loadRunRecord(path.join(historyDir, file));
     if ('run' in loaded) {
       runs.push(loaded.run);
     } else {

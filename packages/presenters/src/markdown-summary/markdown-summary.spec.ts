@@ -126,6 +126,64 @@ describe('Markdown summary presenter', () => {
     expect(markdown).toContain(String.raw`### Budget violations` + '\n\n' + String.raw`- metric "largestContentfulPaint" = 3120 > 2500 (ms) (test: "Open \| profile")`);
   });
 
+  it('should render relative violations and skipped budget rules without counting the skips as violations', async () => {
+    const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'summary.md', metrics: []});
+    await presenter.onBudgetViolations([
+      {
+        metric: 'largestContentfulPaint',
+        name: 'Open tab',
+        actual: 700,
+        limit: 660,
+        direction: 'max',
+        unit: 'ms',
+        relative: {
+          baseline: 600, allowed: 0.1, change: 0.1667, condition: 'unthrottled', baselineRuns: 20,
+        },
+      },
+      {
+        metric: 'cumulativeLayoutShift',
+        name: 'Open tab',
+        actual: 0.05,
+        limit: 0,
+        direction: 'max',
+        unit: 'score',
+        relative: {
+          baseline: 0, allowed: 0.5, condition: 'unthrottled', baselineRuns: 3,
+        },
+      },
+    ]);
+    await presenter.onBudgetSkipped([
+      {
+        metric: 'largestContentfulPaint', namePattern: '*', relative: {max: 0.1}, name: 'Open | profile', testName: 'Profile', condition: 'CPU 4x slowdown', baselineRuns: 2, minBaselineRuns: 3,
+      },
+      {
+        metric: 'totalBlockingTime',
+        namePattern: 'Open*',
+        aggregate: 'p75',
+        relative: {max: 0.2},
+        condition: 'unthrottled',
+        baselineRuns: 0,
+        reason: 'No presenter resolves baselines, configure the comparisonPresenter',
+      },
+    ]);
+    await presenter.close();
+    const markdown = fs.readFileSync(path.join(outputDir, 'summary.md'), 'utf8');
+
+    expect(markdown).toContain('0 step(s) · 2 budget violation(s) · 2 budget rule(s) skipped\n');
+    expect(markdown).toContain([
+      '### Budget violations',
+      '',
+      '- metric "largestContentfulPaint" = 700 > 660 (ms) (baseline 600 + 10% allowed, change +16.67%, median of 20 run(s) under "unthrottled") (test: "Open tab")',
+      '- metric "cumulativeLayoutShift" = 0.05 > 0 (score) (baseline 0 + 50% allowed, change undefined for a baseline of 0, median of 3 run(s) under "unthrottled") (test: "Open tab")',
+      '',
+      '### Skipped budget rules',
+      '',
+      String.raw`- metric "largestContentfulPaint" relative to the baseline has 2 of 3 required baseline run(s) under "CPU 4x slowdown" (test: "Profile > Open \| profile")`,
+      '- metric "totalBlockingTime" p75 relative to the baseline has no baseline under "unthrottled": No presenter resolves baselines, configure the comparisonPresenter (tests: "Open*")',
+      '',
+    ].join('\n'));
+  });
+
   it('should label the repeats of a test and give them the verdict of the merged first repeat', async () => {
     const comparison = new ComparisonPresenterFixture();
     comparison.getReport.mockResolvedValue(report);

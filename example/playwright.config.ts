@@ -25,6 +25,9 @@ const PlaywrightPerformanceReporterOptions: Options = {
     // Fails the run if any test or step exceeds the threshold, which is set high to keep the example green
     rules: [
       {metric: 'largestContentfulPaint', max: 10000},
+      // Fails a step whose LCP is more than twice its median of the previous runs in performance-history.
+      // Skipped until three runs exist, and tolerant, as the example measures a live website.
+      {metric: 'largestContentfulPaint', relative: {max: 1}, namePattern: 'Go to *'},
     ],
   },
   browsers: {

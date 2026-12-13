@@ -2,12 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import {
+  type BudgetSkip,
   type BudgetViolation,
   type MetricUnit,
   type PresenterWriter,
   type ResultAccumulator,
   type TargetMetric,
   testCaseParent,
+  formatBudgetSkip,
   formatBudgetViolation,
   Logger,
   metricUnit,
@@ -100,6 +102,11 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    */
   private violations: BudgetViolation[] | undefined;
 
+  /**
+   * Relative budget rules, or their tests and steps, skipped for lack of a baseline
+   */
+  private skipped: BudgetSkip[] = [];
+
   private readonly filePath: string;
 
   /**
@@ -139,6 +146,13 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    */
   public async onBudgetViolations(violations: BudgetViolation[]): Promise<void> {
     this.violations = violations;
+  }
+
+  /**
+   * @inheritdoc
+   */
+  public async onBudgetSkipped(skipped: BudgetSkip[]): Promise<void> {
+    this.skipped = skipped;
   }
 
   /**
@@ -197,7 +211,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   }
 
   /**
-   * Render tests and steps as a table, followed by the budget violations
+   * Render tests and steps as a table, followed by the budget violations and skipped budget rules
    *
    * @param report comparison of the run
    */
@@ -215,6 +229,10 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
 
     if (this.violations) {
       highlights.push(`${this.violations.length} budget violation(s)`);
+    }
+
+    if (this.skipped.length > 0) {
+      highlights.push(`${this.skipped.length} budget rule(s) skipped`);
     }
 
     const metadata = rows.find(({row}) => row.metadata)?.row.metadata;
@@ -245,11 +263,24 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
       lines.push(`| ${[name, formatMetricValue('entityDuration', row.end - row.start), ...values, ...verdict].join(' | ')} |`);
     }
 
+    lines.push(...this.renderBudgets());
+    return `${lines.join('\n')}\n`;
+  }
+
+  /**
+   * Budget violations and skipped budget rules, each only if there are any
+   */
+  private renderBudgets(): string[] {
+    const lines: string[] = [];
     if (this.violations && this.violations.length > 0) {
       lines.push('', '### Budget violations', '', ...this.violations.map(violation => `- ${cell(formatBudgetViolation(violation).replace(/^Budget violation: /, ''))}`));
     }
 
-    return `${lines.join('\n')}\n`;
+    if (this.skipped.length > 0) {
+      lines.push('', '### Skipped budget rules', '', ...this.skipped.map(skip => `- ${cell(formatBudgetSkip(skip).replace(/^Budget rule skipped: /, ''))}`));
+    }
+
+    return lines;
   }
 
   /**

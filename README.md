@@ -44,7 +44,7 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
 
 - **No test instrumentation.** The reporter collects metrics per `test()` and per `test.step()`. Your specs need no extra code.
 - **Built-in observers.** JS heap, CDP performance counters, CPU profile summary, Web Vitals, navigation timing (TTFB), long tasks and Total Blocking Time, long animation frames with script attribution, User Timing marks and measures, network activity with HAR export and third party breakdown, per-resource timing, Chrome traces for the DevTools Performance panel, heap snapshots, allocation sampling and memory leak detection.
-- **Budgets.** Fail the run when a metric crosses a threshold, e.g. LCP above 2.5 s.
+- **Budgets.** Fail the run when a metric crosses a threshold, e.g. LCP above 2.5 s, or grows more than a percentage above the baseline of previous runs.
 - **Sampling.** Polls metrics at a fixed interval during long tests and steps.
 - **Presenters.** Streamed JSON, aggregated JSON, timeline JSON, a Chart.js HTML report and a comparison against previous runs.
 - **Extensible.** Add your own observer for any CDP call, or your own presenter for any output format.
@@ -528,6 +528,33 @@ Invalid rules throw when the reporter is created. A metric that was never measur
 the observer emitting it is registered in `onTest` or `onTestStep`. Sampling metrics are not evaluated.
 Every retry is evaluated as well, and with `deleteOnFailure: true` a violation deletes the report like any other failure.
 
+##### Relative budgets
+
+A rule with `relative` instead of `max`/`min` is checked against the baseline of previous runs, so a regression fails relative to the history of the project instead of a fixed number. The baseline comes from the compact history of [`comparisonPresenter`](#comparisonpresenter), which has to be one of the `presenters`.
+
+```ts
+budgets: {
+  rules: [
+    // Fail if LCP of any test or step is more than 10% above its baseline
+    {metric: 'largestContentfulPaint', relative: {max: 0.1}},
+    // Fail if the median score of a test drops more than 5% below the baseline, while keeping a fixed floor as a separate rule
+    {metric: 'performanceScore', relative: {min: 0.05}, aggregate: 'median', namePattern: '*checkout*'},
+    {metric: 'performanceScore', min: 80, namePattern: '*checkout*'},
+  ],
+},
+```
+
+- `relative.max` / `relative.min`: allowed difference above / below the baseline, as a finite, non-negative fraction like `relativeThreshold` of the comparison (`0.1` = 10%). At least one is required. Static `max`/`min` and `relative` are separate rules; combining them in one rule is a type error and throws at runtime.
+- The limit is `baseline × (1 + relative.max)` or `baseline × (1 − relative.min)`, in the unit of the metric.
+- The baseline is the median of the previous runs in `historyDir` that were measured under the same [conditions](#conditions) as the current run, using the latest `baselineWindow` (default 20) runs that have a value. With fewer than `minBaselineRuns` (default 3) such runs there is no baseline. Every previous run counts, including runs whose budgets failed, so a regression that stays becomes the new baseline over time. The current run is never part of its own baseline, and `requiredMetrics` of the comparison don't apply to budgets.
+- Like-for-like values: every run contributes one value per checked item, from the same final (`onStop`) values the rule checks. With `aggregate: 'each'` every test or step has its own baseline, matched across runs by its test and step name, and several values of it within a run, e.g. repeats, are condensed to their median first. Other aggregates condense all matching values of a run with the aggregate of the rule into one baseline for the whole rule.
+- Without a baseline, the rule, or with `aggregate: 'each'` only the test or step without one, is skipped. A skip never fails or warns the run, but it's logged as `Budget rule skipped: ...` with the conditions, the usable runs and the required minimum, and listed under *Skipped budget rules* of [`markdownSummaryPresenter`](#markdownsummarypresenter). Without `comparisonPresenter` every relative rule is skipped.
+- A baseline of `0` is a valid baseline with a limit of `0`: a `max` rule fails any positive value, a `min` rule any negative value. The percentage change is reported as undefined.
+
+A relative violation shows the baseline and the allowed difference, e.g. `Budget violation: metric "largestContentfulPaint" = 2400 > 2200 (ms) (baseline 2000 + 10% allowed, change +20%, median of 20 run(s) under "unthrottled") (test: "Open profile")`. Presenters receive the full details in `relative` of `BudgetViolation`.
+
+The first runs with `comparisonPresenter` start an empty compact history, so relative rules are skipped until `minBaselineRuns` runs exist. History of earlier versions can't provide a baseline, see [History](#history).
+
 Values are compared in the native unit of the metric:
 
 | Metric | Unit |
@@ -634,16 +661,17 @@ The presenters are available as `nativePresenters.<name>`. The sources are in [`
 
 ```ts
 new nativePresenters.comparisonPresenter({
-  historyDir: './performance-history', // required: one json chunk file per run is stored here
+  historyDir: './performance-history', // required: one compact record per run is stored here
   outputDir: './',                     // required: where the reports are written
 });
 ```
 
 | Option                   | Type                           | Default                                                                                                             | Description                                                                                                                 |
 |--------------------------|--------------------------------|---------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-| `historyDir`             | `string`                       | none (required)                                                                                                     | Folder with the JSON chunk files of all previous runs. The current run is written there as `<runFilePrefix>-<ISO time>.json`. |
+| `historyDir`             | `string`                       | none (required)                                                                                                     | Folder with the compact records of all previous runs. The current run is written there as `<runFilePrefix>-<ISO time>.json` when the presenter closes. See [History](#history). |
 | `outputDir`              | `string`                       | none (required)                                                                                                     | Folder for the reports.                                                                                                     |
 | `runFilePrefix`          | `string`                       | `'performance-run'`                                                                                                 | File name prefix of the current run in `historyDir`.                                                                        |
+| `maxHistoryRuns`         | `number` (positive integer)    | `200`                                                                                                               | Compact records with `runFilePrefix` kept in `historyDir`, including the current run. Older ones are deleted after the current run was written. |
 | `visualReportOutputFile` | `string`                       | `'performance-comparison.html'`                                                                                     | HTML report file name.                                                                                                      |
 | `inlineAssets`           | `boolean`                      | `true`                                                                                                              | Embed Chart.js into the HTML report, so it works offline. `false` loads the installed version from `cdn.jsdelivr.net`.        |
 | `jsonReportOutputFile`   | `string`                       | `'performance-comparison.json'`                                                                                     | JSON report file name.                                                                                                      |
@@ -651,10 +679,10 @@ new nativePresenters.comparisonPresenter({
 | `comparedMetrics`        | `string[]`                     | every metric of a run                                                                                               | Restrict the compared metrics. `entityDuration` (wall time of the test or step, ms) is always compared.                      |
 | `bandPercentile`         | `number` (0 to 0.5)            | `0.05`                                                                                                              | Lower band percentile of the chart. The upper band is `1 - bandPercentile`. Gauges are weighted by time, counters and totals show their compared value. |
 | `recentRuns`             | `number`                       | `3`                                                                                                                 | Up to N latest runs, including the current one. Their median is compared.                                                    |
-| `baselineWindow`         | `number`                       | `20`                                                                                                                | Number of runs before the recent runs that form the baseline.                                                               |
+| `baselineWindow`         | `number`                       | `20`                                                                                                                | Number of runs before the recent runs that form the baseline, and the most runs of a [relative budget](#relative-budgets) baseline. |
 | `relativeThreshold`      | `number`                       | `0.1`                                                                                                               | Minimum relative change to report (0.1 = 10 %).                                                                             |
 | `zScoreThreshold`        | `number`                       | `2`                                                                                                                 | Minimum robust z-score (change / scaled MAD of the baseline) to report. Smaller changes are `noisy` once `minBaselineRuns` exist. |
-| `minBaselineRuns`        | `number`                       | `3`                                                                                                                 | With fewer baseline runs, the report is `low-confidence` and only `relativeThreshold` applies.                              |
+| `minBaselineRuns`        | `number`                       | `3`                                                                                                                 | With fewer baseline runs, the report is `low-confidence` and only `relativeThreshold` applies. A [relative budget](#relative-budgets) needs this many runs with a value. |
 | `runSortValue`           | `(run: RunSummary) => number`  | `run => run.startedAt`                                                                                              | Order of runs on the chart's x-axis.                                                                                        |
 | `runLabel`               | `(run: RunSummary) => string`  | `run => new Date(run.startedAt).toLocaleString()`                                                                   | Label of runs on the chart's x-axis.                                                                                        |
 
@@ -668,6 +696,21 @@ The workflow has four steps:
 Only runs measured under the same [conditions](#conditions) are compared. Runs without conditions count as `unthrottled`.
 
 Tests are matched across runs by the Playwright test id. Steps are matched by test id, step name and occurrence.
+
+##### History
+
+`historyDir` holds one compact record per run, a `RunSummary` with `version: 1` (see [Compact run record format](#compact-run-record-format)), of 40 to 80 kB for the example suite. While the tests run, the chunks of the current run are staged in a temporary folder outside of `historyDir`. When the presenter closes, it condenses them, writes the record, and then deletes the oldest records with its `runFilePrefix` beyond `maxHistoryRuns`. Deleting is best-effort: a failure is ignored without a warning and the next run cleans up again.
+
+The history of earlier versions, one file of raw JSON chunks per run, is not read: these files are listed in `excludedRuns` of the report, never converted and never deleted, so remove them yourself once they're no longer needed. The comparison and [relative budgets](#relative-budgets) start with an empty history. Records of other versions and files of other prefixes are not deleted either.
+
+##### Investigating a regression with an agent
+
+The compact history and the reports of the current run are meant to be read by a coding agent, e.g. in CI after a failing pipeline:
+
+1. The pipeline fails with a relative budget violation. Its log line and the *Budget violations* of the Markdown summary name the metric, the test or step, the actual value, the baseline, the allowed difference, the limit, the conditions and the amount of baseline runs.
+2. The agent reads the current run: the Markdown summary for the overview, the comparison report (`performance-comparison.json`) for every changed metric of the step, and the JSON chunks or aggregate for the raw values, e.g. the scripts of long animation frames or the network requests.
+3. The agent reads the previous compact records in `historyDir` with the same `conditions` for the baseline: `entities[key].finalMetrics[metric]` are the values budgets check, `metrics[metric]` the condensed values the comparison uses, and `metadata` names the commit of every run.
+4. With the test or step, the conditions, the baseline and the run count of the violation it narrows down the commits since the change and works out why it happened. An expected regression needs no action: it becomes part of the baseline with the next runs.
 
 #### `markdownSummaryPresenter`
 
@@ -702,7 +745,7 @@ Example output:
 | Open profile | 1.93 s | 1.62 s | 482 ms | 10.7 MB | – | 🔴 regressed (+23 % LCP) |
 ```
 
-Budget violations are listed below the table if `budgets` are configured. Presenters receive them through the optional `onBudgetViolations(violations)` of `PresenterWriter`, which is called before `close`.
+Budget violations are listed below the table if `budgets` are configured, followed by *Skipped budget rules*, the [relative budgets](#relative-budgets) or their tests and steps without a baseline. Skips are counted separately and don't change the result of the run. Presenters receive them through the optional `onBudgetViolations(violations)` and `onBudgetSkipped(skipped)` of `PresenterWriter`, which are called before `close`.
 
 #### GitHub Actions
 
@@ -895,6 +938,47 @@ The output is compact JSON unless `pretty: true` is set.
 
 The full type is `ComparisonReport` in [`packages/presenters/src/comparison/comparison.interfaces.ts`](packages/presenters/src/comparison/comparison.interfaces.ts).
 
+#### Compact run record format
+
+Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord`, a `RunSummary` with `version: 1`. It holds the condensed values of every test and step, but no raw samples, sampling arrays or trace payloads. Trimmed:
+
+```json
+{
+  "version": 1,
+  "id": "performance-run-2026-12-13T14-44-00.000Z",
+  "file": "performance-run-2026-12-13T14-44-00.000Z.json",
+  "startedAt": 1797172240000,
+  "conditions": "unthrottled",
+  "metadata": {"commit": "eb52763...", "branch": "main", "platform": "linux"},
+  "entities": {
+    "a30a6eba6312f6b87ea5-0d3741cd336b023b92f5|Open profile|0": {
+      "key": "a30a6eba6312f6b87ea5-0d3741cd336b023b92f5|Open profile|0",
+      "kind": "step",
+      "testId": "a30a6eba6312f6b87ea5-0d3741cd336b023b92f5",
+      "testName": " > chromium > example.spec.ts > Navigate GitHub profile tabs",
+      "stepName": "Open profile",
+      "order": 1,
+      "duration": 1930,
+      "metrics": {
+        "largestContentfulPaint": {"kind": "total", "value": 1620, "lower": 1620, "median": 1620, "upper": 1620, "observations": 1}
+      },
+      "finalMetrics": {"largestContentfulPaint": [1620]},
+      "attribution": {"lcp": {"element": "img.avatar", "url": "https://avatars.githubusercontent.com/..."}}
+    }
+  }
+}
+```
+
+| Field                         | Description                                                                                                       |
+|-------------------------------|-------------------------------------------------------------------------------------------------------------------|
+| `version`                     | `1`. Records of other versions are not read.                                                                      |
+| `conditions`                  | Throttling of the run, `unthrottled` without. Only runs under the same conditions are compared or form a baseline. |
+| `entities[key].metrics`       | Condensed value of every numeric metric within the test or step, as compared by the comparison report.             |
+| `entities[key].finalMetrics`  | Numeric values of the final (`onStop`) measurements, one per target and execution, which budgets check.            |
+| `entities[key].attribution` / `longAnimationFrameScripts` | Cause of the Web Vitals and the slowest scripts, if measured.                              |
+
+The full type is `RunRecord` in [`packages/presenters/src/comparison/comparison.interfaces.ts`](packages/presenters/src/comparison/comparison.interfaces.ts).
+
 ### Extending
 
 #### Custom observer
@@ -941,7 +1025,7 @@ Register it like a native observer: `onTestStep: {metrics: [new DomElementCount(
 
 #### Custom presenter
 
-Implement `PresenterWriter`. `write` is called for every chunk, `close` once when the run ends, and `delete` after `close` if the run failed and `deleteOnFailure` is `true`. The optional `onBudgetViolations(violations)` is called before `close` when `budgets` are configured.
+Implement `PresenterWriter`. `write` is called for every chunk, `close` once when the run ends, and `delete` after `close` if the run failed and `deleteOnFailure` is `true`. The optional `onBudgetViolations(violations)` and `onBudgetSkipped(skipped)` are called before `close` when `budgets` are configured. The optional `resolveBudgetRules({rules, samples, condition})` resolves the baselines of [relative budgets](#relative-budgets) before they are evaluated; the reporter uses the first presenter that implements it, which is `comparisonPresenter` among the built-in ones.
 
 ```ts
 import fs from 'node:fs';
@@ -1027,7 +1111,10 @@ The run lacks one of the `requiredMetrics`. Add `allPerformanceMetrics`, `networ
 Expected for the first runs. Keep `historyDir` between runs, and run at least `minBaselineRuns + 1` times. Four runs with the defaults.
 
 **My files disappear after a failed run.**
-`deleteOnFailure: true` deletes all presenter output when the run status is not `passed`. For `comparisonPresenter`, this includes the history file of the current run.
+`deleteOnFailure: true` deletes all presenter output when the run status is not `passed`. For `comparisonPresenter`, this includes the compact record of the current run.
+
+**A relative budget is skipped with `has 0 of 3 required baseline run(s)`.**
+Expected for the first runs, as the compact history starts empty. Keep `historyDir` between runs, and check that `comparisonPresenter` is one of the `presenters` and the runs use the same [conditions](#conditions).
 
 **Heap values jump a lot.**
 Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers. Consider the V8 flags used in the example: `--js-flags="--predictable-gc-schedule --gc-interval=250"`.
