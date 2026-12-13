@@ -741,7 +741,7 @@ async function startsWithObject(filePath: string): Promise<boolean> {
  *
  * @param filePath compact record of a run
  */
-export async function loadRunRecord(filePath: string): Promise<LoadedRun> {
+async function loadRunRecord(filePath: string): Promise<LoadedRun> {
   const file = path.basename(filePath);
   let record: unknown;
   try {

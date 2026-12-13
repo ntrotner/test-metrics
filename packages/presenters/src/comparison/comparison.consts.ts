@@ -39,7 +39,7 @@ export const ignoredMetrics = new Set([
 /**
  * Numeric attribution of the Web Vitals, which like the Web Vitals describe the whole page
  */
-export const webVitalsAttributionMetrics = new Set([
+const webVitalsAttributionMetrics = new Set([
   'lcpRenderDelay',
   'lcpSize',
   'clsLargestShiftValue',
@@ -51,7 +51,7 @@ export const webVitalsAttributionMetrics = new Set([
 /**
  * Memory kept alive by a test or step, measured once between its start and stop
  */
-export const memoryGrowthMetrics = new Set([
+const memoryGrowthMetrics = new Set([
   'heapGrowthBytes',
   'nodeGrowth',
   'listenerGrowth',
