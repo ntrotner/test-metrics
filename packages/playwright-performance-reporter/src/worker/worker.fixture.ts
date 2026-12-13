@@ -35,6 +35,7 @@ export type LaunchOptionsFixture = [
  */
 export class PlaywrightTestFixture {
   public readonly step = Object.assign(vi.fn(async (_title: string, body: (stepInfo: unknown) => Promise<unknown>) => body({})), {skip: vi.fn()});
+  // fallow-ignore-next-line unused-class-member -- withPerformance calls it through the test type of Playwright
   public readonly extend = vi.fn((extension: Record<string, unknown>) => {
     this.extension = extension;
     return {step: this.step, extend: this.extendable ? vi.fn() : undefined};

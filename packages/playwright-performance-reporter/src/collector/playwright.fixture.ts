@@ -18,10 +18,12 @@ export class PageFixture extends EventEmitter {
     super();
   }
 
+  // fallow-ignore-next-line unused-class-member -- the collector calls it through the Page type
   public url() {
     return this.currentUrl;
   }
 
+  // fallow-ignore-next-line unused-class-member -- the collector calls it through the Page type
   public mainFrame() {
     return this.frame;
   }
@@ -44,6 +46,7 @@ export class BrowserContextFixture extends EventEmitter {
     super();
   }
 
+  // fallow-ignore-next-line unused-class-member -- the collector calls it through the BrowserContext type
   public pages() {
     return this.openPages;
   }
@@ -57,10 +60,15 @@ export class BrowserContextFixture extends EventEmitter {
 }
 
 export class TestInfoFixture {
+  // fallow-ignore-next-line unused-class-member -- the collector reads it through the TestInfo type
   public testId = 'test-1';
+  // fallow-ignore-next-line unused-class-member -- the collector reads it through the TestInfo type
   public titlePath = ['example.spec.ts', 'suite', 'test'];
+  // fallow-ignore-next-line unused-class-member -- the collector reads it through the TestInfo type
   public project = {name: 'chromium'};
+  // fallow-ignore-next-line unused-class-member -- the collector reads it through the TestInfo type
   public repeatEachIndex = 2;
+  // fallow-ignore-next-line unused-class-member -- the collector reads it through the TestInfo type
   public retry = 1;
 
   /**

@@ -27,9 +27,9 @@ export default [
       '@typescript-eslint/explicit-member-accessibility': ['error', {accessibility: 'explicit', overrides: {constructors: 'no-public'}}],
       // Packages import each other by name, never by a relative path into another package
       'import-x/no-relative-packages': 'error',
-      // Xo's own options, plus the lowercase directives of oxlint (`// oxlint-disable-next-line ...`)
+      // Xo's own options, plus the lowercase directives of oxlint and Fallow (`// oxlint-disable-next-line ...`, `// fallow-ignore-next-line ...`)
       'capitalized-comments': ['error', 'always', {
-        ignorePattern: 'pragma|ignore|prettier-ignore|webpack\\w+:|c8|type-coverage:|oxlint-',
+        ignorePattern: 'pragma|ignore|prettier-ignore|webpack\\w+:|c8|type-coverage:|oxlint-|fallow-',
         ignoreInlineComments: true,
         ignoreConsecutiveComments: true,
       }],

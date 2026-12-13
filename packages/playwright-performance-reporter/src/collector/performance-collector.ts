@@ -128,6 +128,7 @@ export class PerformanceCollector {
    *
    * @param request API request context of the test
    */
+  // fallow-ignore-next-line unused-class-member -- withPerformance calls it on its performanceCollector fixture, typed only by test.extend
   public wrapApiRequest(request: APIRequestContext): APIRequestContext {
     return this.requestRecorder.wrapApiRequest(request);
   }
