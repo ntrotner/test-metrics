@@ -42,6 +42,7 @@ import {
 import {
   type Options,
   type BrowserClient,
+  type BrowserMetricObserver,
   type ProjectSettings,
   MetricsEngine,
 } from '@test-metrics/metrics-engine';
@@ -702,25 +703,7 @@ export class PerformanceReporter implements Reporter {
 
     const worker = this.getWorkerOfCase(caseId);
     const samplingArguments: Array<{callback: () => Promise<void>; delay: number}> = samplingConfig.map(samplingItem => ({
-      callback: async () => {
-        const startOfTrigger = Date.now();
-        const metricsResponse = await worker.metricsEngine.getMetric(samplingItem.metric, 'onSampling');
-        const endOfTrigger = Date.now();
-
-        // The worker runs one test at a time, so its latest test or step is the one being sampled
-        const {latestCaseId, latestStepId, latestName} = worker;
-        if (metricsResponse && latestCaseId && latestStepId && latestName) {
-          const clonedResults = structuredClone(results);
-
-          clonedResults[latestCaseId] ||= {};
-          clonedResults[latestCaseId][latestStepId] ||= buildTestPerformance(latestName);
-          clonedResults[latestCaseId][latestStepId][HookOrderToMeasurementOrder.onStop] = endOfTrigger;
-          clonedResults[latestCaseId][latestStepId][HookOrderToMeasurementOffsetOrder.onStop] = endOfTrigger - startOfTrigger;
-          clonedResults[latestCaseId][latestStepId].samplingMetrics.push(...metricsResponse);
-
-          await this.writeToPresenters(clonedResults);
-        }
-      },
+      callback: async () => this.sampleMetric(results, worker, samplingItem.metric),
       delay: samplingItem.samplingTimeoutInMilliseconds,
     }));
 
@@ -731,6 +714,34 @@ export class PerformanceReporter implements Reporter {
         clearInterval(interval);
       }
     });
+  }
+
+  /**
+   * Measure a sampling metric and write it as a sample of the latest test or step of the worker
+   *
+   * @param results result accumulator
+   * @param worker worker that runs the test
+   * @param metric sampling metric
+   */
+  private async sampleMetric(results: ResultAccumulator, worker: WorkerContext, metric: BrowserMetricObserver) {
+    const startOfTrigger = Date.now();
+    const metricsResponse = await worker.metricsEngine.getMetric(metric, 'onSampling');
+    const endOfTrigger = Date.now();
+
+    // The worker runs one test at a time, so its latest test or step is the one being sampled
+    const {latestCaseId, latestStepId, latestName} = worker;
+    if (!metricsResponse || !latestCaseId || !latestStepId || !latestName) {
+      return;
+    }
+
+    const clonedResults = structuredClone(results);
+    clonedResults[latestCaseId] ||= {};
+    clonedResults[latestCaseId][latestStepId] ||= buildTestPerformance(latestName);
+    clonedResults[latestCaseId][latestStepId][HookOrderToMeasurementOrder.onStop] = endOfTrigger;
+    clonedResults[latestCaseId][latestStepId][HookOrderToMeasurementOffsetOrder.onStop] = endOfTrigger - startOfTrigger;
+    clonedResults[latestCaseId][latestStepId].samplingMetrics.push(...metricsResponse);
+
+    await this.writeToPresenters(clonedResults);
   }
 
   /**

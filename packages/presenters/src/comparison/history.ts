@@ -7,6 +7,7 @@ import {
   testCaseParent,
   type ResultAccumulator,
   type TargetMetric,
+  type TestPerformance,
   isResultAccumulator,
   unthrottledDescription,
   entityDurationMetric,
@@ -62,61 +63,82 @@ type RawEntity = {
 export type LoadedRun = {run: RunSummary} | {excluded: ExcludedRun};
 
 /**
+ * Record every metric of a measurement as an observation of the entity
+ *
+ * @param entity merged test or step
+ * @param metrics metrics of a measurement
+ * @param time time of the measurement
+ */
+function addObservations(entity: RawEntity, metrics: TargetMetric[] | undefined, time: number): void {
+  for (const targetMetric of metrics ?? []) {
+    if (targetMetric?.metric) {
+      entity.observations.push({time, target: targetMetric.id ?? 'default', metric: targetMetric.metric});
+    }
+  }
+}
+
+/**
+ * Keep every finite stop value of the entity.
+ * Budgets check every final value on its own, so they are kept apart from the condensed metrics.
+ *
+ * @param entity merged test or step
+ * @param metrics stop metrics of a chunk
+ */
+function addFinalMetrics(entity: RawEntity, metrics: TargetMetric[] | undefined): void {
+  for (const [metricName, value] of (metrics ?? []).flatMap(targetMetric => Object.entries(targetMetric?.metric ?? {}))) {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      entity.finalMetrics[metricName] = [...(entity.finalMetrics[metricName] ?? []), value];
+    }
+  }
+}
+
+/**
+ * Merge one chunk of a test or step into its entity
+ *
+ * @param entity merged test or step
+ * @param performance chunk of the test or step
+ */
+function addPerformance(entity: RawEntity, performance: TestPerformance): void {
+  entity.firstSeen = Math.min(entity.firstSeen, performance.startMeasurement);
+  if (performance.startMetrics?.length > 0 || performance.startMeasurementOffset !== undefined) {
+    entity.start = performance.startMeasurement;
+  }
+
+  if (performance.stopMetrics?.length > 0 || (performance.endMeasurementOffset !== undefined && performance.samplingMetrics?.length === 0)) {
+    entity.end = performance.endMeasurement;
+  }
+
+  addObservations(entity, performance.startMetrics, performance.startMeasurement);
+  addObservations(entity, performance.samplingMetrics, performance.endMeasurement);
+  addObservations(entity, performance.stopMetrics, performance.endMeasurement);
+  addFinalMetrics(entity, performance.stopMetrics);
+}
+
+/**
  * Merge all chunks of the same test or step
  *
  * @param chunks json chunks of a run
  */
 function mergeChunks(chunks: ResultAccumulator[]): RawEntity[] {
   const entities = new Map<string, RawEntity>();
+  const performances = chunks.flatMap(chunk => Object.entries(chunk)
+    .flatMap(([caseId, steps]) => Object.entries(steps ?? {}).map(([stepId, performance]) => ({caseId, stepId, performance}))));
 
-  const addObservations = (entity: RawEntity, metrics: TargetMetric[] | undefined, time: number) => {
-    for (const targetMetric of metrics ?? []) {
-      if (targetMetric?.metric) {
-        entity.observations.push({time, target: targetMetric.id ?? 'default', metric: targetMetric.metric});
-      }
-    }
-  };
+  for (const {caseId, stepId, performance} of performances) {
+    const key = `${caseId}|${stepId}`;
+    const entity = entities.get(key) ?? {
+      caseId,
+      stepId,
+      name: performance.name,
+      start: undefined,
+      end: undefined,
+      firstSeen: performance.startMeasurement,
+      observations: [],
+      finalMetrics: {},
+    };
 
-  // Budgets check every final value on its own, so they are kept apart from the condensed metrics
-  const addFinalMetrics = (entity: RawEntity, metrics: TargetMetric[] | undefined) => {
-    for (const [metricName, value] of (metrics ?? []).flatMap(targetMetric => Object.entries(targetMetric?.metric ?? {}))) {
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        entity.finalMetrics[metricName] = [...(entity.finalMetrics[metricName] ?? []), value];
-      }
-    }
-  };
-
-  for (const chunk of chunks) {
-    for (const [caseId, steps] of Object.entries(chunk)) {
-      for (const [stepId, performance] of Object.entries(steps ?? {})) {
-        const key = `${caseId}|${stepId}`;
-        const entity = entities.get(key) ?? {
-          caseId,
-          stepId,
-          name: performance.name,
-          start: undefined,
-          end: undefined,
-          firstSeen: performance.startMeasurement,
-          observations: [],
-          finalMetrics: {},
-        };
-
-        entity.firstSeen = Math.min(entity.firstSeen, performance.startMeasurement);
-        if (performance.startMetrics?.length > 0 || performance.startMeasurementOffset !== undefined) {
-          entity.start = performance.startMeasurement;
-        }
-
-        if (performance.stopMetrics?.length > 0 || (performance.endMeasurementOffset !== undefined && performance.samplingMetrics?.length === 0)) {
-          entity.end = performance.endMeasurement;
-        }
-
-        addObservations(entity, performance.startMetrics, performance.startMeasurement);
-        addObservations(entity, performance.samplingMetrics, performance.endMeasurement);
-        addObservations(entity, performance.stopMetrics, performance.endMeasurement);
-        addFinalMetrics(entity, performance.stopMetrics);
-        entities.set(key, entity);
-      }
-    }
+    addPerformance(entity, performance);
+    entities.set(key, entity);
   }
 
   return [...entities.values()];
@@ -381,6 +403,68 @@ function summarizeDetails(raw: RawEntity): Pick<EntitySummary, 'attribution' | '
 }
 
 /**
+ * Timelines of every metric across all entities, one list of points per target and entity
+ *
+ * @param rawEntities merged tests and steps
+ */
+function metricTimelinesOf(rawEntities: RawEntity[]): Map<string, Point[][]> {
+  const metricTimelines = new Map<string, Point[][]>();
+  for (const [metricName, points] of [...buildTimelines(rawEntities).values()].flatMap(metrics => [...metrics])) {
+    metricTimelines.set(metricName, [...(metricTimelines.get(metricName) ?? []), points]);
+  }
+
+  return metricTimelines;
+}
+
+/**
+ * Duration, metrics within the time window and totals of a test or step
+ *
+ * @param raw merged test or step
+ * @param metricTimelines timelines of every metric
+ * @param bandPercentile percentile of the lower band
+ */
+function summarizeEntityMetrics(raw: RawEntity, metricTimelines: Map<string, Point[][]>, bandPercentile: number): {duration: number; metrics: Record<string, MetricSummary>} {
+  const {start, end} = timeWindowOf(raw);
+  const duration = end - start;
+  const metrics: Record<string, MetricSummary> = {
+    [entityDurationMetric]: {
+      kind: 'cumulative', value: duration, lower: duration, upper: duration, median: duration, observations: 1,
+    },
+  };
+  for (const [metricName, pointsPerTarget] of metricTimelines) {
+    const summary = summarizeMetric(metricName, pointsPerTarget, {start, end}, bandPercentile);
+    if (summary) {
+      metrics[metricName] = summary;
+    }
+  }
+
+  return {duration, metrics: Object.assign(metrics, summarizeTotals(raw.observations))};
+}
+
+/**
+ * Position of every entity within its test: the occurrence of its name and the order of the step.
+ * The same step name can occur multiple times within a test.
+ *
+ * @param rawEntities merged tests and steps, sorted by their start
+ */
+function positionsOf(rawEntities: RawEntity[]): Map<RawEntity, {occurrence: number; order: number}> {
+  const occurrences = new Map<string, number>();
+  const stepCounts = new Map<string, number>();
+  return new Map(rawEntities.map(raw => {
+    const occurrenceKey = `${raw.caseId}|${raw.name}`;
+    const occurrence = occurrences.get(occurrenceKey) ?? 0;
+    occurrences.set(occurrenceKey, occurrence + 1);
+    if (raw.stepId === testCaseParent) {
+      return [raw, {occurrence, order: 0}];
+    }
+
+    const order = (stepCounts.get(raw.caseId) ?? 0) + 1;
+    stepCounts.set(raw.caseId, order);
+    return [raw, {occurrence, order}];
+  }));
+}
+
+/**
  * Condense the chunks of a run into comparable entities
  *
  * @param chunks json chunks of a run
@@ -388,48 +472,18 @@ function summarizeDetails(raw: RawEntity): Pick<EntitySummary, 'attribution' | '
  */
 export function summarizeEntities(chunks: ResultAccumulator[], bandPercentile: number): Record<string, EntitySummary> {
   const rawEntities = mergeChunks(chunks);
-  const metricTimelines = new Map<string, Point[][]>();
-  for (const metrics of buildTimelines(rawEntities).values()) {
-    for (const [metricName, points] of metrics) {
-      metricTimelines.set(metricName, [...(metricTimelines.get(metricName) ?? []), points]);
-    }
-  }
-
+  const metricTimelines = metricTimelinesOf(rawEntities);
   const testNames = new Map(rawEntities
     .filter(entity => entity.stepId === testCaseParent)
     .map(entity => [entity.caseId, entity.name]));
 
-  // Same step name can occur multiple times within a test
-  const occurrences = new Map<string, number>();
-  const stepCounts = new Map<string, number>();
+  const sorted = rawEntities.toSorted((a, b) => (a.start ?? a.firstSeen) - (b.start ?? b.firstSeen));
+  const positions = positionsOf(sorted);
   const entities: Record<string, EntitySummary> = {};
-  for (const raw of rawEntities.toSorted((a, b) => (a.start ?? a.firstSeen) - (b.start ?? b.firstSeen))) {
+  for (const raw of sorted) {
     const isTest = raw.stepId === testCaseParent;
-    const occurrenceKey = `${raw.caseId}|${raw.name}`;
-    const occurrence = occurrences.get(occurrenceKey) ?? 0;
-    occurrences.set(occurrenceKey, occurrence + 1);
-    const order = isTest ? 0 : (stepCounts.get(raw.caseId) ?? 0) + 1;
-    if (!isTest) {
-      stepCounts.set(raw.caseId, order);
-    }
-
-    const {start, end} = timeWindowOf(raw);
-    const duration = end - start;
-
-    const metrics: Record<string, MetricSummary> = {
-      [entityDurationMetric]: {
-        kind: 'cumulative', value: duration, lower: duration, upper: duration, median: duration, observations: 1,
-      },
-    };
-    for (const [metricName, pointsPerTarget] of metricTimelines) {
-      const summary = summarizeMetric(metricName, pointsPerTarget, {start, end}, bandPercentile);
-      if (summary) {
-        metrics[metricName] = summary;
-      }
-    }
-
-    Object.assign(metrics, summarizeTotals(raw.observations));
-
+    const {occurrence, order} = positions.get(raw) ?? {occurrence: 0, order: 0};
+    const {duration, metrics} = summarizeEntityMetrics(raw, metricTimelines, bandPercentile);
     const key = isTest ? raw.caseId : `${raw.caseId}|${raw.name}|${occurrence}`;
     entities[key] = {
       key,
@@ -486,6 +540,62 @@ function repeatsOf(chunks: ResultAccumulator[]): Map<string, number> {
 }
 
 /**
+ * Group the entities of repeated tests by the name of the test and the step
+ *
+ * @param entities entities of a run
+ * @param repeats repeat index per test id
+ */
+function groupRepeats(entities: Record<string, EntitySummary>, repeats: Map<string, number>): EntitySummary[][] {
+  const groups = new Map<string, EntitySummary[]>();
+  for (const entity of Object.values(entities).filter(candidate => repeats.has(candidate.testId))) {
+    const key = [entity.testName, entity.kind, entity.stepName ?? '', entity.occurrence ?? 0].join('|');
+    groups.set(key, [...(groups.get(key) ?? []), entity]);
+  }
+
+  return [...groups.values()];
+}
+
+/**
+ * Condense every metric of the repeats to the median, with the band across the repeats
+ *
+ * @param group entities of the same test or step across the repeats
+ * @param bandPercentile percentile of the lower band
+ */
+function mergeRepeatMetrics(group: EntitySummary[], bandPercentile: number): Record<string, MetricSummary> {
+  const metrics: Record<string, MetricSummary> = {};
+  for (const metricName of new Set(group.flatMap(entity => Object.keys(entity.metrics)))) {
+    const summaries = group.map(entity => entity.metrics[metricName]).filter(summary => summary !== undefined);
+    const values = summaries.map(summary => summary.value);
+    const rates = summaries.map(summary => summary.rate).filter(rate => rate !== undefined);
+    metrics[metricName] = {
+      kind: summaries[0].kind,
+      value: median(values),
+      rate: rates.length > 0 ? median(rates) : undefined,
+      lower: percentile(values, bandPercentile),
+      upper: percentile(values, 1 - bandPercentile),
+      median: median(values),
+      observations: summaries.reduce((total, summary) => total + summary.observations, 0),
+    };
+  }
+
+  return metrics;
+}
+
+/**
+ * Every final value of the repeats
+ *
+ * @param group entities of the same test or step across the repeats
+ */
+function mergeRepeatFinalMetrics(group: EntitySummary[]): Record<string, number[]> {
+  const finalMetrics: Record<string, number[]> = {};
+  for (const [metricName, values] of group.flatMap(entity => Object.entries(entity.finalMetrics ?? {}))) {
+    finalMetrics[metricName] = [...(finalMetrics[metricName] ?? []), ...values];
+  }
+
+  return finalMetrics;
+}
+
+/**
  * Merge the repeats of a test, e.g. with `repeatEach`, into the entities of its first repeat.
  * Every repeat has its own test id, so they are matched by the name of the test and the step.
  * A metric is condensed to the median across the repeats, with the band across the repeats.
@@ -495,47 +605,15 @@ function repeatsOf(chunks: ResultAccumulator[]): Map<string, number> {
  * @param bandPercentile percentile of the lower band
  */
 export function mergeRepeats(entities: Record<string, EntitySummary>, repeats: Map<string, number>, bandPercentile: number): Record<string, EntitySummary> {
-  const groups = new Map<string, EntitySummary[]>();
-  for (const entity of Object.values(entities)) {
-    if (!repeats.has(entity.testId)) {
-      continue;
-    }
-
-    const key = [entity.testName, entity.kind, entity.stepName ?? '', entity.occurrence ?? 0].join('|');
-    groups.set(key, [...(groups.get(key) ?? []), entity]);
-  }
-
   const merged = {...entities};
-  for (const group of groups.values()) {
-    if (group.length < 2) {
-      continue;
-    }
-
+  for (const group of groupRepeats(entities, repeats).filter(candidate => candidate.length >= 2)) {
     const [first, ...others] = [...group].toSorted((a, b) => (repeats.get(a.testId) ?? 0) - (repeats.get(b.testId) ?? 0));
-    const metricNames = new Set(group.flatMap(entity => Object.keys(entity.metrics)));
-    const metrics: Record<string, MetricSummary> = {};
-    for (const metricName of metricNames) {
-      const summaries = group.map(entity => entity.metrics[metricName]).filter(summary => summary !== undefined);
-      const values = summaries.map(summary => summary.value);
-      const rates = summaries.map(summary => summary.rate).filter(rate => rate !== undefined);
-      metrics[metricName] = {
-        kind: summaries[0].kind,
-        value: median(values),
-        rate: rates.length > 0 ? median(rates) : undefined,
-        lower: percentile(values, bandPercentile),
-        upper: percentile(values, 1 - bandPercentile),
-        median: median(values),
-        observations: summaries.reduce((total, summary) => total + summary.observations, 0),
-      };
-    }
-
-    const finalMetrics: Record<string, number[]> = {};
-    for (const [metricName, values] of group.flatMap(entity => Object.entries(entity.finalMetrics ?? {}))) {
-      finalMetrics[metricName] = [...(finalMetrics[metricName] ?? []), ...values];
-    }
-
+    const finalMetrics = mergeRepeatFinalMetrics(group);
     merged[first.key] = {
-      ...first, duration: median(group.map(entity => entity.duration)), metrics, ...(Object.keys(finalMetrics).length > 0 ? {finalMetrics} : {}),
+      ...first,
+      duration: median(group.map(entity => entity.duration)),
+      metrics: mergeRepeatMetrics(group, bandPercentile),
+      ...(Object.keys(finalMetrics).length > 0 ? {finalMetrics} : {}),
     };
     for (const other of others) {
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete

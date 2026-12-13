@@ -84,6 +84,23 @@ function compare(a, b) {
 }
 
 /**
+ * Newest `v<semver>` tag, undefined if there is none
+ *
+ * @param {string[]} tags git tags of the repository
+ */
+function newestTag(tags) {
+  let newest;
+  for (const tag of tags) {
+    const tagVersion = tag.startsWith('v') ? parse(tag.slice(1)) : undefined;
+    if (tagVersion && (!newest || compare(tagVersion, newest.version) > 0)) {
+      newest = {tag, version: tagVersion};
+    }
+  }
+
+  return newest;
+}
+
+/**
  * Problems that forbid releasing the candidate
  *
  * @param {string} candidate version to release, without leading `v`
@@ -96,14 +113,7 @@ export function checkVersion(candidate, {tags, published}) {
     return [`${candidate} is not a valid semantic version`];
   }
 
-  let newest;
-  for (const tag of tags) {
-    const tagVersion = tag.startsWith('v') ? parse(tag.slice(1)) : undefined;
-    if (tagVersion && (!newest || compare(tagVersion, newest.version) > 0)) {
-      newest = {tag, version: tagVersion};
-    }
-  }
-
+  const newest = newestTag(tags);
   if (newest && compare(version, newest.version) <= 0) {
     return [`${candidate} is not greater than the newest tag ${newest.tag}`];
   }

@@ -37,7 +37,6 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  # Advisory: not required by branch protection until the full scan passes on main
   fallow:
     name: Fallow
     runs-on: ubuntu-latest
@@ -54,14 +53,15 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      # Exit 1 means findings, exit 2 a tool, configuration or execution failure; the step keeps the status
-      - name: Fallow dead code
+      - name: Unit test coverage
+        run: pnpm exec vitest run --coverage --coverage.reporter=json
+      - name: Fallow
         run: |
           status=0
-          pnpm exec fallow dead-code --fail-on-issues || status=$?
+          pnpm exec fallow --config .fallowrc.json || status=$?
           case "$status" in
             0) ;;
-            1) echo "::error title=Fallow findings::Fallow reported findings, see the log of this step" ;;
+            1) echo "::error title=Fallow findings::Fallow reported findings of a rule set to error, see the log of this step" ;;
             *) echo "::error title=Fallow failed::Fallow exited with $status: a tool, configuration or execution failure, not a finding" ;;
           esac
           exit "$status"

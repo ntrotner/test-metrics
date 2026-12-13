@@ -1,32 +1,23 @@
-// Fallow's correctness gate, see "Fallow" under Development in README.md.
-// Generated output (lib/, coverage/, .turbo/, the reports, history, traces and HAR files of example/, example/.e2e/)
-// is gitignored, which Fallow honors, so it needs no ignorePatterns.
 {
   "$schema": "./node_modules/fallow/schema.json",
   "resolve": {
-    // The workspace packages export their sources only under this condition, like tsconfig.json and vitest.config.ts
     "conditions": ["@test-metrics/source"]
   },
-  // The published package: users import its exports and extend or call the members of its exported classes
   "publicPackages": ["playwright-performance-reporter"],
-  // The private workspace packages are only imported inside the repository, so the exports of their entries
-  // (src/index.ts, src/fixtures.ts) need an importer as well
   "includeEntryExports": true,
-  // Tooling config that no plugin of Fallow discovers: xo loads it by name, and its default export
   "supportEntry": ["xo.config.ts"],
   "ignoreExports": [{"file": "xo.config.ts", "exports": ["default"]}],
-  // The chart presenter resolves chart.js with createRequire(...).resolve('chart.js') and inlines its UMD bundle,
-  // which no static import shows
   "ignoreDependencies": ["chart.js"],
+  "health": {
+    "coverage": "coverage/coverage-final.json"
+  },
   "usedClassMembers": [
     {
-      // The metrics engine calls the observers through the ChromiumMetricObserver contract
       "implements": "ChromiumMetricObserver",
       "members": ["name", "capabilities", "onStart", "onSampling", "onStop"]
     }
   ],
   "rules": {
-    // The gate: these findings fail `fallow dead-code --fail-on-issues`
     "unresolved-imports": "error",
     "unlisted-dependencies": "error",
     "unlisted-binaries": "error",
@@ -42,10 +33,8 @@
     "circular-dependencies": "error",
     "re-export-cycle": "error",
     "package-cycle": "error",
-    // Every fallow-ignore comment explains itself (`-- <reason>`) and is removed once it matches nothing
     "require-suppression-reason": "error",
     "stale-suppressions": "error",
-    // Outside of the gate. Off rather than warn: --fail-on-issues fails on warnings as well
     "duplicate-exports": "off",
     "duplicate-export-aliases": "off",
     "type-only-dependencies": "off",
@@ -56,11 +45,10 @@
     "unresolved-catalog-references": "off",
     "unused-dependency-overrides": "off",
     "misconfigured-dependency-overrides": "off",
-    // Never evaluated by fallow dead-code; advisory in fallow health, fallow audit and bare fallow
-    "complexity-cyclomatic": "warn",
-    "complexity-cognitive": "warn",
-    "complexity-crap": "warn",
-    "complexity-file-lines": "warn",
+    "complexity-cyclomatic": "error",
+    "complexity-cognitive": "error",
+    "complexity-crap": "error",
+    "complexity-file-lines": "error",
     "boundary-violation": "warn",
     "route-collision": "warn",
     "dynamic-segment-name-conflict": "warn"
