@@ -9,8 +9,12 @@
   },
   // The published package: users import its exports and extend or call the members of its exported classes
   "publicPackages": ["playwright-performance-reporter"],
-  // Tooling config that no plugin of Fallow discovers: xo loads it by name
+  // The private workspace packages are only imported inside the repository, so the exports of their entries
+  // (src/index.ts, src/fixtures.ts) need an importer as well
+  "includeEntryExports": true,
+  // Tooling config that no plugin of Fallow discovers: xo loads it by name, and its default export
   "supportEntry": ["xo.config.ts"],
+  "ignoreExports": [{"file": "xo.config.ts", "exports": ["default"]}],
   // The chart presenter resolves chart.js with createRequire(...).resolve('chart.js') and inlines its UMD bundle,
   // which no static import shows
   "ignoreDependencies": ["chart.js"],
