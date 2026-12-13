@@ -9,6 +9,7 @@ import {
 } from 'vitest';
 import {
   type BudgetRule,
+  type BudgetRuleResolution,
   type BudgetSample,
 } from '../../../types';
 import {
@@ -16,7 +17,9 @@ import {
 } from '../../platform/logger';
 import {
   aggregateValues,
+  evaluateBudgetRules,
   evaluateBudgets,
+  formatBudgetSkip,
   formatBudgetViolation,
   globToRegExp,
   validateBudgetRules,
@@ -77,6 +80,41 @@ describe('Budget helpers', () => {
       expect(() => {
         validateBudgetRules([rule]);
       }).toThrow(message);
+    });
+
+    it('should accept valid relative rules', () => {
+      expect(() => {
+        validateBudgetRules([
+          {metric: 'a', relative: {max: 0.1}},
+          {metric: 'b', relative: {min: 0}},
+          {metric: 'c', relative: {max: 2, min: 0.5}, aggregate: 'p95'},
+        ]);
+      }).not.toThrow();
+    });
+
+    it.each<[string, BudgetRule, string]>([
+      ['missing relative bounds', {metric: 'a', relative: {}}, '"relative" requires at least one of "max" or "min"'],
+      ['negative relative bound', {metric: 'a', relative: {max: -0.1}}, '"relative.max" and "relative.min" must be finite, non-negative fractions'],
+      ['NaN relative bound', {metric: 'a', relative: {min: Number.NaN}}, '"relative.max" and "relative.min" must be finite, non-negative fractions'],
+      ['infinite relative bound', {metric: 'a', relative: {max: Number.POSITIVE_INFINITY}}, '"relative.max" and "relative.min" must be finite, non-negative fractions'],
+    ])('should throw on %s', (_, rule, message) => {
+      expect(() => {
+        validateBudgetRules([rule]);
+      }).toThrow(message);
+    });
+
+    it('should throw on a relative bound that is no object', () => {
+      expect(() => {
+        // @ts-expect-error -- relative bounds that are no object are rejected at runtime
+        validateBudgetRules([{metric: 'a', relative: 0.1}]);
+      }).toThrow('"relative" must be an object with "max" and/or "min"');
+    });
+
+    it('should throw on static and relative bounds in one rule', () => {
+      expect(() => {
+        // @ts-expect-error -- static and relative bounds are separate rules, which is also rejected at runtime
+        validateBudgetRules([{metric: 'a', max: 1, relative: {max: 0.1}}]);
+      }).toThrow('static "max"/"min" and "relative" are separate rules');
     });
 
     it('should throw if rules are not an array', () => {
@@ -222,6 +260,162 @@ describe('Budget helpers', () => {
       expect(formatBudgetViolation({
         metric: 'lcp', name: 'Open', actual: 3000, limit: 2500, direction: 'max', aggregate: 'median', executions: 3,
       })).toEqual('Budget violation: metric "lcp" median of 3 execution(s) = 3000 > 2500 (test: "Open")');
+    });
+  });
+  describe('relative rules', () => {
+    const samples: BudgetSample[] = [
+      {name: 'Open', testName: 'Profile', metric: {lcp: 2000}},
+      {name: 'Open', testName: 'Profile', metric: {lcp: 2400}},
+      {name: 'Save', testName: 'Profile', metric: {lcp: 900}},
+      // Same step title in another test
+      {name: 'Open', testName: 'Settings', metric: {lcp: 3000}},
+    ];
+    const resolved = (baselines: BudgetRuleResolution['baselines']): BudgetRuleResolution => ({condition: 'unthrottled', minBaselineRuns: 3, baselines});
+
+    it('should check every execution against the baseline of its test or step', () => {
+      const rules: BudgetRule[] = [{metric: 'lcp', relative: {max: 0.1}}];
+      const {violations, skipped} = evaluateBudgetRules(samples, rules, [resolved([
+        {identity: {name: 'Open', testName: 'Profile'}, value: 2000, runs: 5},
+        {identity: {name: 'Save', testName: 'Profile'}, value: 1000, runs: 4},
+        {identity: {name: 'Open', testName: 'Settings'}, value: undefined, runs: 2},
+      ])]);
+
+      expect(violations).toEqual([{
+        metric: 'lcp',
+        name: 'Open',
+        actual: 2400,
+        limit: 2200,
+        direction: 'max',
+        unit: 'count',
+        relative: {
+          baseline: 2000, allowed: 0.1, change: 0.2, condition: 'unthrottled', baselineRuns: 5,
+        },
+      }]);
+      expect(skipped).toEqual([{
+        metric: 'lcp',
+        namePattern: '*',
+        relative: {max: 0.1},
+        name: 'Open',
+        testName: 'Settings',
+        condition: 'unthrottled',
+        baselineRuns: 2,
+        minBaselineRuns: 3,
+      }]);
+    });
+
+    it('should skip a test or step the resolution does not know', () => {
+      const {violations, skipped} = evaluateBudgetRules(samples, [{metric: 'lcp', relative: {max: 0.1}, namePattern: 'Save'}], [resolved([])]);
+
+      expect(violations).toEqual([]);
+      expect(skipped).toEqual([expect.objectContaining({name: 'Save', testName: 'Profile', baselineRuns: 0})]);
+    });
+
+    it('should check both relative bounds', () => {
+      const rules: BudgetRule[] = [{metric: 'lcp', relative: {max: 0.5, min: 0.25}, aggregate: 'max'}];
+      const check = (value: number) => evaluateBudgetRules(samples, rules, [resolved([{value, runs: 3}])]).violations
+        .map(violation => [violation.name, violation.direction, violation.limit, violation.actual]);
+
+      // Limits 3000 and 1500
+      expect(check(2000)).toEqual([['Save', 'min', 1500, 900]]);
+      // Limits 1500 and 750
+      expect(check(1000)).toEqual([['Open', 'max', 1500, 2400], ['Open', 'max', 1500, 3000]]);
+    });
+
+    it.each<[BudgetRule['aggregate'], number]>([
+      ['median', 2200],
+      ['mean', 2200],
+      ['min', 2000],
+      ['max', 2400],
+      ['p90', 2360],
+    ])('should check the %s of the executions against the baseline of the rule', (aggregate, actual) => {
+      const {violations} = evaluateBudgetRules(samples, [{
+        metric: 'lcp', relative: {max: 0}, aggregate, namePattern: 'Open',
+      }], [resolved([{value: 1000, runs: 3}])]);
+
+      expect(violations.map(violation => [violation.actual, violation.aggregate, violation.executions, violation.relative?.baseline])).toEqual([
+        [actual, aggregate, 2, 1000],
+        [3000, aggregate, 1, 1000],
+      ]);
+    });
+
+    it('should skip the whole rule without a baseline of the rule', () => {
+      const {violations, skipped} = evaluateBudgetRules(samples, [{metric: 'lcp', relative: {min: 0.1}, aggregate: 'median'}], [resolved([{value: undefined, runs: 1}])]);
+
+      expect(violations).toEqual([]);
+      expect(skipped).toEqual([{
+        metric: 'lcp', namePattern: '*', aggregate: 'median', relative: {min: 0.1}, condition: 'unthrottled', baselineRuns: 1, minBaselineRuns: 3,
+      }]);
+    });
+
+    it('should skip relative rules without a resolution and still check static rules', () => {
+      const {violations, skipped} = evaluateBudgetRules(samples, [{metric: 'lcp', relative: {max: 0.1}, aggregate: 'max'}, {metric: 'lcp', max: 2900}], []);
+
+      expect(violations).toEqual([expect.objectContaining({actual: 3000, limit: 2900})]);
+      expect(skipped).toEqual([expect.objectContaining({metric: 'lcp', baselineRuns: 0, reason: 'No baseline was resolved'})]);
+      expect(evaluateBudgets(samples, [{metric: 'lcp', relative: {max: 0.1}}])).toEqual([]);
+    });
+
+    it('should warn without skip if the metric was never measured', () => {
+      const {skipped} = evaluateBudgetRules(samples, [{metric: 'cls', relative: {max: 0.1}}], [resolved([])]);
+
+      expect(skipped).toEqual([]);
+      expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('never measured'));
+    });
+
+    it('should enforce the direction of a baseline of 0 without a percentage change', () => {
+      const zero: BudgetSample[] = [
+        {name: 'A', metric: {shift: 0}},
+        {name: 'B', metric: {shift: 0.2}},
+        {name: 'C', metric: {shift: -0.1}},
+      ];
+      const evaluate = (rule: BudgetRule) => evaluateBudgetRules(zero, [rule], [resolved([{value: 0, runs: 3}])]).violations;
+
+      expect(evaluate({metric: 'shift', relative: {max: 0.5}, aggregate: 'max'})).toEqual([expect.objectContaining({
+        name: 'B',
+        actual: 0.2,
+        limit: 0,
+        direction: 'max',
+        relative: {
+          baseline: 0, allowed: 0.5, change: undefined, condition: 'unthrottled', baselineRuns: 3,
+        },
+      })]);
+      expect(evaluate({metric: 'shift', relative: {min: 0.5}, aggregate: 'max'}).map(violation => [violation.name, violation.limit])).toEqual([['C', 0]]);
+    });
+
+    it('should describe a relative violation', () => {
+      expect(formatBudgetViolation({
+        metric: 'largestContentfulPaint',
+        name: 'Open',
+        actual: 2400,
+        limit: 2200,
+        direction: 'max',
+        unit: 'ms',
+        aggregate: 'median',
+        executions: 3,
+        relative: {
+          baseline: 2000, allowed: 0.1, change: 0.2, condition: 'unthrottled', baselineRuns: 5,
+        },
+      })).toEqual('Budget violation: metric "largestContentfulPaint" median of 3 execution(s) = 2400 > 2200 (ms) '
+        + '(baseline 2000 + 10% allowed, change +20%, median of 5 run(s) under "unthrottled") (test: "Open")');
+      expect(formatBudgetViolation({
+        metric: 'shift',
+        name: 'C',
+        actual: -0.1,
+        limit: 0,
+        direction: 'min',
+        relative: {
+          baseline: 0, allowed: 0.07, condition: 'CPU 4x slowdown', baselineRuns: 3,
+        },
+      })).toEqual('Budget violation: metric "shift" = -0.1 < 0 (baseline 0 - 7% allowed, change undefined for a baseline of 0, median of 3 run(s) under "CPU 4x slowdown") (test: "C")');
+    });
+
+    it('should describe a skipped rule', () => {
+      expect(formatBudgetSkip({
+        metric: 'lcp', namePattern: '*', relative: {max: 0.1}, name: 'Open', testName: 'Settings', condition: 'unthrottled', baselineRuns: 2, minBaselineRuns: 3,
+      })).toEqual('Budget rule skipped: metric "lcp" relative to the baseline has 2 of 3 required baseline run(s) under "unthrottled" (test: "Settings > Open")');
+      expect(formatBudgetSkip({
+        metric: 'lcp', namePattern: 'Open*', aggregate: 'p95', relative: {min: 0.1}, condition: 'unthrottled', baselineRuns: 0, reason: 'No presenter resolves baselines',
+      })).toEqual('Budget rule skipped: metric "lcp" p95 relative to the baseline has no baseline under "unthrottled": No presenter resolves baselines (tests: "Open*")');
     });
   });
 });

@@ -6,7 +6,7 @@
 
 - **No test instrumentation.** Metrics are collected per `test()` and per `test.step()`.
 - **Built-in observers.** JS heap, CDP performance counters, CPU profiles, Web Vitals, navigation timing, long tasks, long animation frames, User Timing, network activity with HAR export, Chrome traces, heap snapshots and memory leak detection.
-- **Budgets, sampling and presenters.** Fail the run on a threshold, poll metrics during long steps, and write streamed JSON, aggregated JSON, Chart.js HTML reports or a comparison against previous runs.
+- **Budgets, sampling and presenters.** Fail the run on a threshold or on a regression relative to previous runs, poll metrics during long steps, and write streamed JSON, aggregated JSON, Chart.js HTML reports or a comparison against previous runs.
 
 The full documentation (observers, presenters, output format, multiple workers, fixture mode, extending, FAQ) is in the [repository README](https://github.com/ntrotner/test-metrics#playwright-performance-reporter).
 
@@ -88,13 +88,40 @@ The options are typed as `Options`, exported by the package.
 | `browsers`        | `BrowserOptions`    | yes      | none                                                             | Observers per browser and hook. See below.                                                                                                                                                  |
 | `deleteOnFailure` | `boolean`           | yes      | none                                                             | If the Playwright run status is not `passed`, call `delete()` on every presenter. This removes the generated files.                                                                         |
 | `presenters`      | `PresenterWriter[]` | no       | one `jsonChunkPresenter` writing `./performance-report-<epochMs>.json` | Output writers. Every chunk is sent to every presenter.                                                                                                                                     |
-| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics. A violation fails the run by default. See [Budgets](https://github.com/ntrotner/test-metrics#budgets).                                                           |
+| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics, with static `max`/`min` limits or `relative` to the baseline of previous runs. A violation fails the run by default. See [Budgets](https://github.com/ntrotner/test-metrics#budgets).                                                           |
 | `maxListeners`    | `number`            | no       | Node default (`10`)                                              | Sets `EventEmitter.setMaxListeners()` globally. Raise it if many presenters cause a `MaxListenersExceededWarning`. `0` removes the limit.                                                  |
 | `debuggingPort`   | `{perWorker: boolean; base?: number}` | no | one port from `launchOptions.args` | With `perWorker: true`, each test is measured on port `base + parallelIndex` of its worker. `base` defaults to the port in `launchOptions.args`, or `9222`. See [Multiple workers](https://github.com/ntrotner/test-metrics#multiple-workers). |
 | `mode`            | `'port' \| 'fixture'` | no | `'port'` | `fixture`: tests are measured inside their worker by `withPerformance` of `playwright-performance-reporter/worker`, and the reporter only writes the attached measurements. See [Fixture mode](https://github.com/ntrotner/test-metrics#fixture-mode). |
 | `steps`           | `{categories?: StepCategory[]; titlePattern?: string; nested?: boolean}` | no | every `test.step()` | Steps measured by `onTestStep` and sampling. See [Measuring without `test.step()`](https://github.com/ntrotner/test-metrics#measuring-without-teststep). |
 | `metadata`        | `Record<string, string> \| () => Record<string, string>` | no | detected | Information about the run, written to the `metadata` field of every test entry. Merged over the detected values: `ci`, `commit`, `branch`, `ciRunId`, `ciRunUrl` (GitHub Actions, GitLab CI, else git), `platform`, `cpu`, `memory`, `node`. |
 | `scoring`         | `{device?: 'mobile' \| 'desktop'} \| false` | no | `{device: 'desktop'}` | Lighthouse-like `performanceScore` of every page at the stop of a test or step. See [Performance score](https://github.com/ntrotner/test-metrics#performance-score). |
+
+### Relative budgets
+
+A budget rule with `relative` fails a test or step that is more than a fraction above (`max`) or below (`min`) the median of previous runs under the same conditions. The baseline comes from the compact history of `comparisonPresenter`, which has to be one of the `presenters`:
+
+```ts
+const comparison = new nativePresenters.comparisonPresenter({
+  historyDir: './performance-history', // one compact record per run, kept between runs, e.g. in the CI cache
+  outputDir: './',
+  baselineWindow: 20,                  // at most 20 previous runs form a baseline
+  minBaselineRuns: 3,                  // with fewer runs, relative rules are skipped
+  maxHistoryRuns: 200,                 // compact records kept in historyDir
+});
+
+const performanceReporterOptions: Options = {
+  // ...
+  presenters: [comparison],
+  budgets: {
+    rules: [
+      {metric: 'largestContentfulPaint', max: 4000},             // static limit
+      {metric: 'largestContentfulPaint', relative: {max: 0.1}},  // at most 10% above the baseline
+    ],
+  },
+};
+```
+
+A rule without enough previous runs is skipped and logged, never failed. The history starts empty: files of earlier versions are not read. Details, including the history format, are under [Relative budgets](https://github.com/ntrotner/test-metrics#relative-budgets) and [`comparisonPresenter`](https://github.com/ntrotner/test-metrics#comparisonpresenter).
 
 `defaultOptions` is exported as a ready-made starting point (`allPerformanceMetrics` on `onTest`, `usedJsHeapSize` sampled every 1000 ms). Pass it yourself: `['playwright-performance-reporter', defaultOptions]`.
 
@@ -123,6 +150,15 @@ type BrowserOptions = {
 | `sampling`   | `onSampling` every `samplingTimeoutInMilliseconds`, while a test or step is running   | `samplingMetrics` of the step (or test) that is active at that moment         |
 
 Only `chromium` collects data today. The observers (`nativeChromiumObservers`), presenters (`nativePresenters`) and their options are listed in the [repository README](https://github.com/ntrotner/test-metrics#chromium-observers).
+
+## Agent skill
+
+The package ships an [Agent Skill](https://agentskills.io) for coding agents in `skills/playwright-performance-reporter/`: what the reporter can measure, gate and report, every observer and presenter, how to read the reports and the history, and how to trace a budget violation or regression to its commit and cause. It matches the installed version. Link it into the skills folder of your agent, e.g. for Claude Code:
+
+```bash
+mkdir -p .claude/skills
+ln -s ../../node_modules/playwright-performance-reporter/skills/playwright-performance-reporter .claude/skills/playwright-performance-reporter
+```
 
 ## License
 

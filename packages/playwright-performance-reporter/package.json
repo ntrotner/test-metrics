@@ -19,7 +19,8 @@
   },
   "types": "./lib/index.d.ts",
   "files": [
-    "lib/**/*"
+    "lib/**/*",
+    "skills/**/*"
   ],
   "scripts": {
     "build": "tsdown"

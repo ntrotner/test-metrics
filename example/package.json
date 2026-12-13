@@ -5,7 +5,9 @@
   "scripts": {
     "test": "pnpm --dir .. run build && playwright test",
     "test:multi-worker": "pnpm --dir .. run build && playwright test --config playwright.multi-worker.config.ts",
-    "test:fixture-mode": "pnpm --dir .. run build && playwright test --config playwright.fixture-mode.config.ts"
+    "test:fixture-mode": "pnpm --dir .. run build && playwright test --config playwright.fixture-mode.config.ts",
+    "test:budget-failure": "pnpm --dir .. run build && playwright test --config playwright.budget-failure.config.ts",
+    "record:budget-failure": "pnpm --dir .. run build && RECORD_BASELINE=1 playwright test --config playwright.budget-failure.config.ts"
   },
   "author": {
     "name": "Nikita Trotner",

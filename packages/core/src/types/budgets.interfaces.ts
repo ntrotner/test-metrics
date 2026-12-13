@@ -3,10 +3,9 @@ import {
 } from '.';
 
 /**
- * A single budget rule checked against the final ("onStop") metrics.
- * Values are compared in the native unit of the metric, as emitted in `stopMetrics[].metric`.
+ * Metric and tests or steps a budget rule applies to
  */
-export type BudgetRule = {
+type BudgetRuleScope = {
   /**
    * Metric key to evaluate, e.g. 'largestContentfulPaint' or 'JSHeapUsedSize'
    */
@@ -19,6 +18,18 @@ export type BudgetRule = {
   namePattern?: string;
 
   /**
+   * - `each` (default): every execution of a test or step is checked
+   * - `median`, `mean`, `min`, `max` or a percentile from `p0` to `p100`, e.g. `p75`, `p95` or `p99.9`: the values of all
+   *   executions of the same test or step, e.g. with `repeatEach`, are condensed first, so a single noisy execution doesn't fail the run
+   */
+  aggregate?: BudgetAggregate;
+};
+
+/**
+ * Budget rule with fixed limits
+ */
+export type StaticBudgetRule = BudgetRuleScope & {
+  /**
    * Fail if any matching value is greater than this. At least one of `max`/`min` is required.
    */
   max?: number;
@@ -29,12 +40,48 @@ export type BudgetRule = {
   min?: number;
 
   /**
-   * - `each` (default): every execution of a test or step is checked
-   * - `median`, `mean`, `min`, `max` or a percentile from `p0` to `p100`, e.g. `p75`, `p95` or `p99.9`: the values of all
-   *   executions of the same test or step, e.g. with `repeatEach`, are condensed first, so a single noisy execution doesn't fail the run
+   * Static and relative limits are separate rules
    */
-  aggregate?: BudgetAggregate;
+  relative?: never;
 };
+
+/**
+ * Allowed relative difference from the baseline, as fractions, e.g. `0.1` for 10%
+ */
+export type RelativeBudgetLimits = {
+  /**
+   * Fail if a value is greater than the baseline by more than this fraction. At least one of `max`/`min` is required.
+   */
+  max?: number;
+
+  /**
+   * Fail if a value is less than the baseline by more than this fraction. At least one of `max`/`min` is required.
+   */
+  min?: number;
+};
+
+/**
+ * Budget rule with limits relative to the baseline of previous runs, which the comparison presenter resolves
+ */
+export type RelativeBudgetRule = BudgetRuleScope & {
+  relative: RelativeBudgetLimits;
+
+  /**
+   * Static and relative limits are separate rules
+   */
+  max?: never;
+
+  /**
+   * Static and relative limits are separate rules
+   */
+  min?: never;
+};
+
+/**
+ * A single budget rule checked against the final ("onStop") metrics.
+ * Values are compared in the native unit of the metric, as emitted in `stopMetrics[].metric`.
+ */
+export type BudgetRule = StaticBudgetRule | RelativeBudgetRule;
 
 /**
  * Percentile from `p0` to `p100` of the executions of a test or step, e.g. `p95` or `p99.9`
@@ -72,6 +119,119 @@ export type BudgetSample = {
 };
 
 /**
+ * Test or step that budgets are checked for, shared by all its executions
+ */
+export type BudgetIdentity = Pick<BudgetSample, 'name' | 'testName'>;
+
+/**
+ * Baseline of a relative budget rule, for the whole rule or for a single test or step with `aggregate: 'each'`
+ */
+export type BudgetBaseline = {
+  /**
+   * Test or step of the baseline with `aggregate: 'each'`, absent for the whole rule
+   */
+  identity?: BudgetIdentity;
+
+  /**
+   * Median of the baseline runs, undefined with less usable runs than required
+   */
+  value?: number;
+
+  /**
+   * Amount of previous runs with a usable value
+   */
+  runs: number;
+};
+
+/**
+ * Baselines of a relative budget rule, resolved from the history of previous runs
+ */
+export type BudgetRuleResolution = {
+  /**
+   * Measurement conditions of the current run, which the baselines were selected for
+   */
+  condition: string;
+
+  /**
+   * Amount of usable runs a baseline requires, undefined if no presenter resolved baselines
+   */
+  minBaselineRuns?: number;
+  baselines: BudgetBaseline[];
+
+  /**
+   * Why no baseline was resolved at all, e.g. without a presenter that resolves baselines
+   */
+  reason?: string;
+};
+
+/**
+ * What a presenter needs to resolve the baselines of relative budget rules
+ */
+export type BudgetResolutionInput = {
+  rules: BudgetRule[];
+
+  /**
+   * Final metrics of the current run, which the rules are checked against
+   */
+  samples: BudgetSample[];
+
+  /**
+   * Measurement conditions of the current run, `unthrottled` without throttling
+   */
+  condition: string;
+};
+
+/**
+ * Relative budget rule, or a test or step of it, that was not checked for lack of a baseline
+ */
+export type BudgetSkip = {
+  metric: string;
+  namePattern: string;
+  aggregate?: BudgetAggregate;
+  relative: RelativeBudgetLimits;
+
+  /**
+   * Test or step without a baseline with `aggregate: 'each'`, absent if the whole rule was skipped
+   */
+  name?: string;
+  testName?: string;
+  condition: string;
+
+  /**
+   * Amount of previous runs with a usable value
+   */
+  baselineRuns: number;
+
+  /**
+   * Amount of usable runs a baseline requires, undefined if no presenter resolved baselines
+   */
+  minBaselineRuns?: number;
+  reason?: string;
+};
+
+/**
+ * Baseline a relative budget violation was checked against
+ */
+export type RelativeBudgetDetails = {
+  /**
+   * Median of the baseline runs
+   */
+  baseline: number;
+
+  /**
+   * Allowed relative difference from the baseline, as a fraction
+   */
+  allowed: number;
+
+  /**
+   * Relative difference of the actual value from the baseline, undefined for a baseline of 0
+   */
+  change?: number;
+  condition: string;
+  baselineRuns: number;
+};
+
+/**
  * Rule violation found during budget evaluation
  */
 export type BudgetViolation = {
@@ -95,4 +255,21 @@ export type BudgetViolation = {
    * Amount of executions the aggregate is based on
    */
   executions?: number;
+
+  /**
+   * Baseline of a relative rule, absent for static rules
+   */
+  relative?: RelativeBudgetDetails;
+};
+
+/**
+ * Result of checking the budget rules
+ */
+export type BudgetEvaluation = {
+  violations: BudgetViolation[];
+
+  /**
+   * Relative rules, or their tests and steps, that were not checked for lack of a baseline
+   */
+  skipped: BudgetSkip[];
 };

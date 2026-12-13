@@ -1,6 +1,9 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import {
+  type BudgetResolutionInput,
+  type BudgetRuleResolution,
   type PresenterWriter,
   type ResultAccumulator,
   assignConfig,
@@ -17,9 +20,15 @@ import {
   splitRuns,
 } from './compare-runs';
 import {
+  type LoadedRun,
   loadHistory,
-  loadRun,
+  missingMetricsOf,
+  readStagedRun,
+  toRunRecord,
 } from './history';
+import {
+  resolveBudgetBaselines,
+} from './comparison-baseline';
 import {
   renderComparisonHtml,
 } from './html';
@@ -50,13 +59,27 @@ function describeRun(run: RunSummary) {
 }
 
 /**
+ * Escape a text for a regular expression
+ *
+ * @param text literal text
+ */
+function escapeRegExp(text: string): string {
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+}
+
+/**
  * Compare the current run against previous runs and write a json and html report
  */
 export class ComparisonPresenter implements PresenterWriter {
   /**
-   * Writer of the current run into the history, created on the first write
+   * Writer of the json chunks of the current run into the staging directory, created on the first write
    */
   private jsonChunkPresenter: JsonChunkPresenter | undefined;
+
+  /**
+   * Temporary directory outside of the history, where the current run is staged until it's condensed
+   */
+  private stagingDir: string | undefined;
 
   /**
    * Previous runs, loaded while the tests are running
@@ -108,12 +131,17 @@ export class ComparisonPresenter implements PresenterWriter {
     inlineAssets: true,
     jsonReportOutputFile: 'performance-comparison.json',
     runFilePrefix: 'performance-run',
+    maxHistoryRuns: 200,
     runSortValue: ((run: RunSummary) => run.startedAt),
     runLabel: ((run: RunSummary) => new Date(run.startedAt).toLocaleString()),
   };
 
   constructor(options: ComparisonPresenterOptions) {
     assignConfig(this.options, options);
+    if (!Number.isInteger(this.options.maxHistoryRuns) || this.options.maxHistoryRuns < 1) {
+      throw new Error('Invalid comparison presenter: "maxHistoryRuns" must be a positive integer');
+    }
+
     this.runFile = `${this.options.runFilePrefix}-${new Date().toISOString().replaceAll(':', '-')}.json`;
 
     fs.mkdirSync(this.options.historyDir, {recursive: true});
@@ -147,6 +175,17 @@ export class ComparisonPresenter implements PresenterWriter {
   }
 
   /**
+   * Resolve the baselines of relative budget rules from the compact records of previous runs.
+   * The current run is never part of its own baseline, and the required metrics of the comparison don't apply.
+   *
+   * @param input rules, final metrics and conditions of the current run
+   */
+  public async resolveBudgetRules(input: BudgetResolutionInput): Promise<Array<BudgetRuleResolution | undefined>> {
+    const {runs} = await this.loadHistory();
+    return resolveBudgetBaselines(runs.filter(run => run.file !== this.runFile), input, this.settings);
+  }
+
+  /**
    * Remove current run from the history and the generated reports
    */
   public async delete(): Promise<boolean> {
@@ -176,11 +215,20 @@ export class ComparisonPresenter implements PresenterWriter {
   }
 
   /**
-   * Read the history and create the json chunk file of the current run
+   * Read the compact records of previous runs once, while the tests are running
+   */
+  private async loadHistory(): Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> {
+    this.history ??= loadHistory(this.options.historyDir, [this.getRunPath(), this.getVisualReportPath(), this.getJsonReportPath()]);
+    return this.history;
+  }
+
+  /**
+   * Read the history and create the staged json chunk file of the current run
    */
   private initialize(): JsonChunkPresenter {
-    this.history ??= loadHistory(this.options.historyDir, this.settings.requiredMetrics, [this.getRunPath(), this.getVisualReportPath(), this.getJsonReportPath()], this.settings.bandPercentile);
-    this.jsonChunkPresenter ??= new JsonChunkPresenter({outputDir: this.options.historyDir, outputFile: this.runFile});
+    void this.loadHistory();
+    this.stagingDir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'comparison-staging-'));
+    this.jsonChunkPresenter ??= new JsonChunkPresenter({outputDir: this.stagingDir, outputFile: this.runFile});
     return this.jsonChunkPresenter;
   }
 
@@ -188,17 +236,23 @@ export class ComparisonPresenter implements PresenterWriter {
    * Close the current run and write the reports
    */
   private async finish(): Promise<boolean> {
-    if (!this.jsonChunkPresenter) {
+    if (!this.jsonChunkPresenter || !this.stagingDir) {
       // Nothing was measured, so there is nothing to compare
       return true;
     }
 
-    if (!await this.jsonChunkPresenter.close()) {
-      return false;
-    }
-
     try {
-      const {report, runs} = await this.compare();
+      if (!await this.jsonChunkPresenter.close()) {
+        return false;
+      }
+
+      const loaded = await readStagedRun(path.join(this.stagingDir, this.runFile), this.runFile, this.settings.bandPercentile);
+      if ('run' in loaded) {
+        await fs.promises.writeFile(this.getRunPath(), JSON.stringify(toRunRecord(loaded.run)));
+        await this.pruneHistory(loaded.run);
+      }
+
+      const {report, runs} = await this.compare(loaded);
       this.report = report;
       await fs.promises.writeFile(this.getJsonReportPath(), JSON.stringify(report, null, 2));
       await fs.promises.writeFile(this.getVisualReportPath(), renderComparisonHtml(report, runs, {sortValue: this.options.runSortValue, label: this.options.runLabel, inlineAssets: this.options.inlineAssets}));
@@ -207,15 +261,36 @@ export class ComparisonPresenter implements PresenterWriter {
     } catch (error) {
       Logger.error(`Failed to compare runs: ${String(error)}`);
       return false;
+    } finally {
+      fs.rmSync(this.stagingDir, {recursive: true, force: true});
     }
   }
 
   /**
-   * Compare current run against the history
+   * Delete the oldest compact records of this presenter beyond `maxHistoryRuns`, once the current run was written.
+   * Records of other prefixes, legacy json chunks and unreadable files are never deleted.
+   * Failures are ignored, as the next run cleans up again.
+   *
+   * @param current summary of the current run
    */
-  private async compare(): Promise<{report: ComparisonReport; runs: RunSummary[]}> {
-    const history = await this.history!;
-    const loaded = await loadRun(this.getRunPath(), this.settings.requiredMetrics, this.settings.bandPercentile);
+  private async pruneHistory(current: RunSummary): Promise<void> {
+    try {
+      const pattern = new RegExp(`^${escapeRegExp(this.options.runFilePrefix)}-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}\\.\\d{3}Z\\.json$`);
+      const {runs} = await this.loadHistory();
+      const previous = runs
+        .filter(run => run.file !== current.file && pattern.test(run.file))
+        .toSorted((a, b) => b.startedAt - a.startedAt);
+      await Promise.all(previous.slice(this.options.maxHistoryRuns - 1).map(async run => fs.promises.rm(path.join(this.options.historyDir, run.file), {force: true})));
+    } catch {}
+  }
+
+  /**
+   * Compare current run against the history
+   *
+   * @param loaded current run, condensed from its staged json chunks
+   */
+  private async compare(loaded: LoadedRun): Promise<{report: ComparisonReport; runs: RunSummary[]}> {
+    const history = await this.loadHistory();
 
     const report: ComparisonReport = {
       schemaVersion: 1,
@@ -229,20 +304,27 @@ export class ComparisonPresenter implements PresenterWriter {
       steps: [],
     };
 
-    if ('excluded' in loaded) {
-      const missing = loaded.excluded.missingMetrics ? ` (${loaded.excluded.missingMetrics.join(', ')})` : '';
+    const missingMetrics = 'run' in loaded ? missingMetricsOf(loaded.run, this.settings.requiredMetrics) : [];
+    if ('excluded' in loaded || missingMetrics.length > 0) {
+      const reason = 'excluded' in loaded ? loaded.excluded.reason : `Missing required metrics (${missingMetrics.join(', ')})`;
       report.status = 'invalid-current-run';
-      report.message = `Current run can't be compared: ${loaded.excluded.reason}${missing}. Make sure the observers of these metrics are configured.`;
+      report.message = `Current run can't be compared: ${reason}. Make sure the observers of these metrics are configured.`;
       return {report, runs: []};
     }
 
     const current = loaded.run;
     report.conditions = conditionsOf(current);
+    // Budgets use every previous run, the comparison only the ones with the required metrics
+    const completeRuns = history.runs.filter(run => missingMetricsOf(run, this.settings.requiredMetrics).length === 0);
     // Runs under other throttling are not comparable, e.g. a CPU slowdown would look like a regression
-    const comparableRuns = history.runs.filter(run => conditionsOf(run) === report.conditions);
+    const comparableRuns = completeRuns.filter(run => conditionsOf(run) === report.conditions);
     report.excludedRuns = [
       ...history.excluded,
       ...history.runs
+        .map(run => ({run, missing: missingMetricsOf(run, this.settings.requiredMetrics)}))
+        .filter(({missing}) => missing.length > 0)
+        .map(({run, missing}) => ({file: run.file, reason: 'Missing required metrics', missingMetrics: missing})),
+      ...completeRuns
         .filter(run => conditionsOf(run) !== report.conditions)
         .map(run => ({file: run.file, reason: `Different measurement conditions: ${conditionsOf(run)}`})),
     ];

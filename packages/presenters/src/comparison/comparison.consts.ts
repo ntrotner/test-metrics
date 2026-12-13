@@ -10,6 +10,11 @@ import {
 } from './comparison.interfaces';
 
 /**
+ * Version of the compact run records in the history, records of other versions are not read
+ */
+export const runRecordVersion = 1;
+
+/**
  * Metrics where a higher value is an improvement, unlike durations, sizes and counts
  */
 export const higherIsBetterMetrics = new Set(['performanceScore']);

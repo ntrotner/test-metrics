@@ -1,0 +1,808 @@
+{
+  "version": 1,
+  "id": "performance-run-2026-12-13T17-55-14.861Z",
+  "file": "performance-run-2026-12-13T17-55-14.861Z.json",
+  "startedAt": 1797184516669,
+  "conditions": "unthrottled",
+  "metadata": {
+    "platform": "linux x64",
+    "cpu": "Intel(R) Core(TM) i7-8550U CPU @ 1.80GHz x 8",
+    "memory": "23 GiB",
+    "node": "v24.16.0",
+    "commit": "b246537941da4804ccef1268f9efd5c669fb0823",
+    "branch": "feat/agent-integration"
+  },
+  "entities": {
+    "6376654da043294ea487-4869f1aa297ba25d75f6": {
+      "key": "6376654da043294ea487-4869f1aa297ba25d75f6",
+      "kind": "test",
+      "testId": "6376654da043294ea487-4869f1aa297ba25d75f6",
+      "testName": " > chromium > budget-failure.spec.ts > Render a page that exceeds the budget",
+      "order": 0,
+      "duration": 176,
+      "metrics": {
+        "entityDuration": {
+          "kind": "cumulative",
+          "value": 176,
+          "lower": 176,
+          "upper": 176,
+          "median": 176,
+          "observations": 1
+        },
+        "AudioHandlers": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "AudioWorkletProcessors": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "Documents": {
+          "kind": "gauge",
+          "value": 2,
+          "lower": 2,
+          "median": 2,
+          "upper": 2,
+          "observations": 3
+        },
+        "Frames": {
+          "kind": "gauge",
+          "value": 1,
+          "lower": 1,
+          "median": 1,
+          "upper": 1,
+          "observations": 3
+        },
+        "JSEventListeners": {
+          "kind": "gauge",
+          "value": 3.65625,
+          "lower": 0,
+          "median": 0,
+          "upper": 13,
+          "observations": 3
+        },
+        "LayoutObjects": {
+          "kind": "gauge",
+          "value": 5.40625,
+          "lower": 4,
+          "median": 4,
+          "upper": 9,
+          "observations": 3
+        },
+        "MediaKeySessions": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "MediaKeys": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "Nodes": {
+          "kind": "gauge",
+          "value": 9.6875,
+          "lower": 8,
+          "median": 8,
+          "upper": 14,
+          "observations": 3
+        },
+        "Resources": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "ContextLifecycleStateObservers": {
+          "kind": "gauge",
+          "value": 2.28125,
+          "lower": 2,
+          "median": 2,
+          "upper": 3,
+          "observations": 3
+        },
+        "V8PerContextDatas": {
+          "kind": "gauge",
+          "value": 2,
+          "lower": 2,
+          "median": 2,
+          "upper": 2,
+          "observations": 3
+        },
+        "WorkerGlobalScopes": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "UACSSResources": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "RTCPeerConnections": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "ResourceFetchers": {
+          "kind": "gauge",
+          "value": 2,
+          "lower": 2,
+          "median": 2,
+          "upper": 2,
+          "observations": 3
+        },
+        "AdSubframes": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "DetachedScriptStates": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "ArrayBufferContents": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "LayoutCount": {
+          "kind": "cumulative",
+          "value": 1,
+          "rate": 5.6818181818181825,
+          "lower": 1,
+          "median": 1,
+          "upper": 1,
+          "observations": 3
+        },
+        "RecalcStyleCount": {
+          "kind": "cumulative",
+          "value": 1,
+          "rate": 5.6818181818181825,
+          "lower": 1,
+          "median": 1,
+          "upper": 1,
+          "observations": 3
+        },
+        "LayoutDuration": {
+          "kind": "cumulative",
+          "value": 0.005347,
+          "rate": 0.03038068181818182,
+          "lower": 0.005347,
+          "median": 0.005347,
+          "upper": 0.005347,
+          "observations": 3
+        },
+        "RecalcStyleDuration": {
+          "kind": "cumulative",
+          "value": 0.000122,
+          "rate": 0.0006931818181818182,
+          "lower": 0.000122,
+          "median": 0.000122,
+          "upper": 0.000122,
+          "observations": 3
+        },
+        "DevToolsCommandDuration": {
+          "kind": "cumulative",
+          "value": 0.017295,
+          "rate": 0.09826704545454547,
+          "lower": 0.017295,
+          "median": 0.017295,
+          "upper": 0.017295,
+          "observations": 3
+        },
+        "ScriptDuration": {
+          "kind": "cumulative",
+          "value": 0,
+          "rate": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "V8CompileDuration": {
+          "kind": "cumulative",
+          "value": 0,
+          "rate": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 3
+        },
+        "TaskDuration": {
+          "kind": "cumulative",
+          "value": 0.023867,
+          "rate": 0.13560795454545455,
+          "lower": 0.023867,
+          "median": 0.023867,
+          "upper": 0.023867,
+          "observations": 3
+        },
+        "TaskOtherDuration": {
+          "kind": "cumulative",
+          "value": 0.001103,
+          "rate": 0.006267045454545455,
+          "lower": 0.001103,
+          "median": 0.001103,
+          "upper": 0.001103,
+          "observations": 3
+        },
+        "ThreadTime": {
+          "kind": "cumulative",
+          "value": 0.01948,
+          "rate": 0.11068181818181819,
+          "lower": 0.01948,
+          "median": 0.01948,
+          "upper": 0.01948,
+          "observations": 3
+        },
+        "ProcessTime": {
+          "kind": "cumulative",
+          "value": 0.02,
+          "rate": 0.11363636363636365,
+          "lower": 0.02,
+          "median": 0.02,
+          "upper": 0.02,
+          "observations": 3
+        },
+        "JSHeapUsedSize": {
+          "kind": "gauge",
+          "value": 755295.5,
+          "lower": 527168,
+          "median": 527168,
+          "upper": 1338288,
+          "observations": 3
+        },
+        "JSHeapTotalSize": {
+          "kind": "gauge",
+          "value": 1429888,
+          "lower": 1048576,
+          "median": 1048576,
+          "upper": 2404352,
+          "observations": 3
+        }
+      },
+      "finalMetrics": {
+        "Timestamp": [
+          23759.578526
+        ],
+        "AudioHandlers": [
+          0
+        ],
+        "AudioWorkletProcessors": [
+          0
+        ],
+        "Documents": [
+          2
+        ],
+        "Frames": [
+          1
+        ],
+        "JSEventListeners": [
+          13
+        ],
+        "LayoutObjects": [
+          9
+        ],
+        "MediaKeySessions": [
+          0
+        ],
+        "MediaKeys": [
+          0
+        ],
+        "Nodes": [
+          14
+        ],
+        "Resources": [
+          0
+        ],
+        "ContextLifecycleStateObservers": [
+          3
+        ],
+        "V8PerContextDatas": [
+          2
+        ],
+        "WorkerGlobalScopes": [
+          0
+        ],
+        "UACSSResources": [
+          0
+        ],
+        "RTCPeerConnections": [
+          0
+        ],
+        "ResourceFetchers": [
+          2
+        ],
+        "AdSubframes": [
+          0
+        ],
+        "DetachedScriptStates": [
+          0
+        ],
+        "ArrayBufferContents": [
+          0
+        ],
+        "LayoutCount": [
+          1
+        ],
+        "RecalcStyleCount": [
+          1
+        ],
+        "LayoutDuration": [
+          0.005347
+        ],
+        "RecalcStyleDuration": [
+          0.000122
+        ],
+        "DevToolsCommandDuration": [
+          0.017305
+        ],
+        "ScriptDuration": [
+          0
+        ],
+        "V8CompileDuration": [
+          0
+        ],
+        "TaskDuration": [
+          0.02388
+        ],
+        "TaskOtherDuration": [
+          0.001106
+        ],
+        "ThreadTime": [
+          0.019549
+        ],
+        "ProcessTime": [
+          0.04
+        ],
+        "JSHeapUsedSize": [
+          1338288
+        ],
+        "JSHeapTotalSize": [
+          2404352
+        ],
+        "FirstMeaningfulPaint": [
+          0
+        ],
+        "DomContentLoaded": [
+          23759.435631
+        ],
+        "NavigationStart": [
+          23759.408857
+        ]
+      }
+    },
+    "6376654da043294ea487-4869f1aa297ba25d75f6|Render the page|0": {
+      "key": "6376654da043294ea487-4869f1aa297ba25d75f6|Render the page|0",
+      "kind": "step",
+      "testId": "6376654da043294ea487-4869f1aa297ba25d75f6",
+      "testName": " > chromium > budget-failure.spec.ts > Render a page that exceeds the budget",
+      "stepName": "Render the page",
+      "order": 1,
+      "duration": 53,
+      "metrics": {
+        "entityDuration": {
+          "kind": "cumulative",
+          "value": 53,
+          "lower": 53,
+          "upper": 53,
+          "median": 53,
+          "observations": 1
+        },
+        "AudioHandlers": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "AudioWorkletProcessors": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "Documents": {
+          "kind": "gauge",
+          "value": 2,
+          "lower": 2,
+          "median": 2,
+          "upper": 2,
+          "observations": 2
+        },
+        "Frames": {
+          "kind": "gauge",
+          "value": 1,
+          "lower": 1,
+          "median": 1,
+          "upper": 1,
+          "observations": 2
+        },
+        "JSEventListeners": {
+          "kind": "gauge",
+          "value": 6.5,
+          "lower": 0,
+          "median": 0,
+          "upper": 13,
+          "observations": 2
+        },
+        "LayoutObjects": {
+          "kind": "gauge",
+          "value": 6.5,
+          "lower": 4,
+          "median": 4,
+          "upper": 9,
+          "observations": 2
+        },
+        "MediaKeySessions": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "MediaKeys": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "Nodes": {
+          "kind": "gauge",
+          "value": 11,
+          "lower": 8,
+          "median": 8,
+          "upper": 14,
+          "observations": 2
+        },
+        "Resources": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "ContextLifecycleStateObservers": {
+          "kind": "gauge",
+          "value": 2.5,
+          "lower": 2,
+          "median": 2,
+          "upper": 3,
+          "observations": 2
+        },
+        "V8PerContextDatas": {
+          "kind": "gauge",
+          "value": 2,
+          "lower": 2,
+          "median": 2,
+          "upper": 2,
+          "observations": 2
+        },
+        "WorkerGlobalScopes": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "UACSSResources": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "RTCPeerConnections": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "ResourceFetchers": {
+          "kind": "gauge",
+          "value": 2,
+          "lower": 2,
+          "median": 2,
+          "upper": 2,
+          "observations": 2
+        },
+        "AdSubframes": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "DetachedScriptStates": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "ArrayBufferContents": {
+          "kind": "gauge",
+          "value": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "LayoutCount": {
+          "kind": "cumulative",
+          "value": 1,
+          "rate": 18.867924528301888,
+          "lower": 1,
+          "median": 1,
+          "upper": 1,
+          "observations": 2
+        },
+        "RecalcStyleCount": {
+          "kind": "cumulative",
+          "value": 1,
+          "rate": 18.867924528301888,
+          "lower": 1,
+          "median": 1,
+          "upper": 1,
+          "observations": 2
+        },
+        "LayoutDuration": {
+          "kind": "cumulative",
+          "value": 0.005347,
+          "rate": 0.10088679245283019,
+          "lower": 0.005347,
+          "median": 0.005347,
+          "upper": 0.005347,
+          "observations": 2
+        },
+        "RecalcStyleDuration": {
+          "kind": "cumulative",
+          "value": 0.000122,
+          "rate": 0.0023018867924528303,
+          "lower": 0.000122,
+          "median": 0.000122,
+          "upper": 0.000122,
+          "observations": 2
+        },
+        "DevToolsCommandDuration": {
+          "kind": "cumulative",
+          "value": 0.017156,
+          "rate": 0.3236981132075472,
+          "lower": 0.017156,
+          "median": 0.017156,
+          "upper": 0.017156,
+          "observations": 2
+        },
+        "ScriptDuration": {
+          "kind": "cumulative",
+          "value": 0,
+          "rate": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "V8CompileDuration": {
+          "kind": "cumulative",
+          "value": 0,
+          "rate": 0,
+          "lower": 0,
+          "median": 0,
+          "upper": 0,
+          "observations": 2
+        },
+        "TaskDuration": {
+          "kind": "cumulative",
+          "value": 0.023702,
+          "rate": 0.44720754716981137,
+          "lower": 0.023702,
+          "median": 0.023702,
+          "upper": 0.023702,
+          "observations": 2
+        },
+        "TaskOtherDuration": {
+          "kind": "cumulative",
+          "value": 0.001077,
+          "rate": 0.020320754716981134,
+          "lower": 0.001077,
+          "median": 0.001077,
+          "upper": 0.001077,
+          "observations": 2
+        },
+        "ThreadTime": {
+          "kind": "cumulative",
+          "value": 0.019271,
+          "rate": 0.36360377358490564,
+          "lower": 0.019271,
+          "median": 0.019271,
+          "upper": 0.019271,
+          "observations": 2
+        },
+        "ProcessTime": {
+          "kind": "cumulative",
+          "value": 0.02,
+          "rate": 0.37735849056603776,
+          "lower": 0.02,
+          "median": 0.02,
+          "upper": 0.02,
+          "observations": 2
+        },
+        "JSHeapUsedSize": {
+          "kind": "gauge",
+          "value": 932728,
+          "lower": 527168,
+          "median": 527168,
+          "upper": 1338288,
+          "observations": 2
+        },
+        "JSHeapTotalSize": {
+          "kind": "gauge",
+          "value": 1726464,
+          "lower": 1048576,
+          "median": 1048576,
+          "upper": 2404352,
+          "observations": 2
+        }
+      },
+      "finalMetrics": {
+        "Timestamp": [
+          23759.555809
+        ],
+        "AudioHandlers": [
+          0
+        ],
+        "AudioWorkletProcessors": [
+          0
+        ],
+        "Documents": [
+          2
+        ],
+        "Frames": [
+          1
+        ],
+        "JSEventListeners": [
+          13
+        ],
+        "LayoutObjects": [
+          9
+        ],
+        "MediaKeySessions": [
+          0
+        ],
+        "MediaKeys": [
+          0
+        ],
+        "Nodes": [
+          14
+        ],
+        "Resources": [
+          0
+        ],
+        "ContextLifecycleStateObservers": [
+          3
+        ],
+        "V8PerContextDatas": [
+          2
+        ],
+        "WorkerGlobalScopes": [
+          0
+        ],
+        "UACSSResources": [
+          0
+        ],
+        "RTCPeerConnections": [
+          0
+        ],
+        "ResourceFetchers": [
+          2
+        ],
+        "AdSubframes": [
+          0
+        ],
+        "DetachedScriptStates": [
+          0
+        ],
+        "ArrayBufferContents": [
+          0
+        ],
+        "LayoutCount": [
+          1
+        ],
+        "RecalcStyleCount": [
+          1
+        ],
+        "LayoutDuration": [
+          0.005347
+        ],
+        "RecalcStyleDuration": [
+          0.000122
+        ],
+        "DevToolsCommandDuration": [
+          0.017166
+        ],
+        "ScriptDuration": [
+          0
+        ],
+        "V8CompileDuration": [
+          0
+        ],
+        "TaskDuration": [
+          0.023715
+        ],
+        "TaskOtherDuration": [
+          0.00108
+        ],
+        "ThreadTime": [
+          0.01934
+        ],
+        "ProcessTime": [
+          0.04
+        ],
+        "JSHeapUsedSize": [
+          1338288
+        ],
+        "JSHeapTotalSize": [
+          2404352
+        ],
+        "FirstMeaningfulPaint": [
+          0
+        ],
+        "DomContentLoaded": [
+          23759.435631
+        ],
+        "NavigationStart": [
+          23759.408857
+        ]
+      }
+    }
+  }
+}

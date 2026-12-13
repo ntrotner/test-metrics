@@ -25,7 +25,9 @@ import {
 } from '@playwright/test/reporter';
 import {
   type PresenterWriter,
+  type BudgetResolutionInput,
   type BudgetRule,
+  type BudgetRuleResolution,
   Logger,
 } from '@test-metrics/core';
 import {
@@ -702,6 +704,150 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onEnd(buildResult('passed'));
 
       expect(presenter.delete).toHaveBeenCalled();
+    });
+
+    describe('relative rules', () => {
+      const relativeRule: BudgetRule = {metric: 'value', relative: {max: 0.1}};
+      const resolution = (value: number | undefined, runs = 5): BudgetRuleResolution => ({
+        condition: 'unthrottled', minBaselineRuns: 3, baselines: [{identity: {name: 'X', testName: 'T'}, value, runs}],
+      });
+
+      const createResolvingReporter = (resolveBudgetRules: NonNullable<PresenterWriter['resolveBudgetRules']>, onViolation?: 'fail' | 'warn') => {
+        const calls: string[] = [];
+        const resolver = {
+          ...presenter,
+          close: vi.fn(async () => {
+            calls.push('close');
+            return true;
+          }),
+          resolveBudgetRules: vi.fn(async (input: BudgetResolutionInput) => {
+            calls.push('resolve');
+            return resolveBudgetRules(input);
+          }),
+          onBudgetViolations: vi.fn(async () => {
+            calls.push('violations');
+          }),
+          onBudgetSkipped: vi.fn(async () => {
+            calls.push('skipped');
+          }),
+        } satisfies PresenterWriter;
+        const reporter = new PlaywrightPerformanceReporter({
+          ...options, presenters: [resolver], budgets: {rules: [relativeRule, {metric: 'value', max: 100}], onViolation},
+        });
+        reporter['budgetStore'].push({name: 'X', testName: 'T', metric: {value: 12}});
+        return {reporter, resolver, calls};
+      };
+
+      it('should resolve the baselines before evaluating and fail on a relative violation', async () => {
+        const {reporter, resolver, calls} = createResolvingReporter(async () => [resolution(10), undefined]);
+        const result = buildResult('passed');
+
+        expect(await reporter.onEnd(result)).toEqual({status: 'failed'});
+        expect(calls).toEqual(['resolve', 'violations', 'skipped', 'close']);
+        expect(resolver.resolveBudgetRules).toHaveBeenCalledWith({
+          rules: [relativeRule, {metric: 'value', max: 100}],
+          samples: [{name: 'X', testName: 'T', metric: {value: 12}}],
+          condition: 'unthrottled',
+        });
+        expect(resolver.onBudgetViolations).toHaveBeenCalledWith([{
+          metric: 'value',
+          name: 'X',
+          actual: 12,
+          limit: 11,
+          direction: 'max',
+          unit: 'count',
+          relative: {
+            baseline: 10, allowed: 0.1, change: 0.2, condition: 'unthrottled', baselineRuns: 5,
+          },
+        }]);
+        expect(resolver.onBudgetSkipped).toHaveBeenCalledWith([]);
+        expect(errorSpy).toHaveBeenCalledWith('Budget violation: metric "value" = 12 > 11 (count) (baseline 10 + 10% allowed, change +20%, median of 5 run(s) under "unthrottled") (test: "X")');
+      });
+
+      it('should only warn on a relative violation with onViolation warn', async () => {
+        const {reporter} = createResolvingReporter(async () => [resolution(10), undefined], 'warn');
+        const result = buildResult('passed');
+
+        expect(await reporter.onEnd(result)).toEqual({status: 'passed'});
+        expect(warningSpy).toHaveBeenCalledWith(expect.stringMatching(/^Budget violation: .* \(baseline 10 \+ 10% allowed/));
+      });
+
+      it('should fail a positive value against a baseline of 0 without a percentage change', async () => {
+        const {reporter, resolver} = createResolvingReporter(async () => [resolution(0), undefined]);
+
+        expect(await reporter.onEnd(buildResult('passed'))).toEqual({status: 'failed'});
+        expect(resolver.onBudgetViolations).toHaveBeenCalledWith([expect.objectContaining({
+          actual: 12,
+          limit: 0,
+          relative: {
+            baseline: 0, allowed: 0.1, change: undefined, condition: 'unthrottled', baselineRuns: 5,
+          },
+        })]);
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('change undefined for a baseline of 0'));
+      });
+
+      it('should skip a test or step without baseline visibly and keep the run passing', async () => {
+        const {reporter, resolver} = createResolvingReporter(async () => [resolution(undefined, 2), undefined]);
+
+        expect(await reporter.onEnd(buildResult('passed'))).toEqual({status: 'passed'});
+        expect(resolver.onBudgetViolations).toHaveBeenCalledWith([]);
+        expect(resolver.onBudgetSkipped).toHaveBeenCalledWith([expect.objectContaining({
+          metric: 'value', name: 'X', testName: 'T', condition: 'unthrottled', baselineRuns: 2, minBaselineRuns: 3,
+        })]);
+        expect(warningSpy).toHaveBeenCalledWith('Budget rule skipped: metric "value" relative to the baseline has 2 of 3 required baseline run(s) under "unthrottled" (test: "T > X")');
+      });
+
+      it('should skip relative rules visibly without a presenter that resolves baselines', async () => {
+        const onBudgetSkipped = vi.fn(async () => {});
+        const reporter = createReporter({rules: [relativeRule, {metric: 'value', max: 5}]});
+        Object.assign(presenter, {onBudgetSkipped});
+        reporter['budgetStore'].push({name: 'X', testName: 'T', metric: {value: 12}});
+
+        expect(await reporter.onEnd(buildResult('passed'))).toEqual({status: 'failed'});
+        expect(onBudgetSkipped).toHaveBeenCalledWith([expect.objectContaining({
+          metric: 'value', condition: 'unthrottled', baselineRuns: 0, reason: 'No presenter resolves baselines, configure the comparisonPresenter',
+        })]);
+        expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('Budget rule skipped: metric "value"'));
+      });
+
+      it('should enforce static rules and report skips when resolving fails', async () => {
+        const {reporter, resolver, calls} = createResolvingReporter(async () => {
+          throw new Error('history unreadable');
+        });
+        reporter['budgetStore'].push({name: 'Y', metric: {value: 200}});
+
+        expect(await reporter.onEnd(buildResult('passed'))).toEqual({status: 'failed'});
+        expect(calls).toEqual(['resolve', 'violations', 'skipped', 'close']);
+        expect(resolver.onBudgetViolations).toHaveBeenCalledWith([expect.objectContaining({name: 'Y', limit: 100})]);
+        const reason = 'Resolving the baselines failed: Error: history unreadable';
+        expect(resolver.onBudgetSkipped).toHaveBeenCalledWith([expect.objectContaining({name: 'X', reason}), expect.objectContaining({name: 'Y', reason})]);
+      });
+
+      it('should not resolve baselines without relative rules', async () => {
+        const resolveBudgetRules = vi.fn();
+        Object.assign(presenter, {resolveBudgetRules});
+        const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
+
+        await reporter.onEnd(buildResult('passed'));
+
+        expect(resolveBudgetRules).not.toHaveBeenCalled();
+      });
+
+      it('should resolve under the conditions of the first measured test', async () => {
+        const resolveBudgetRules = vi.fn<NonNullable<PresenterWriter['resolveBudgetRules']>>().mockResolvedValue([]);
+        Object.assign(presenter, {resolveBudgetRules});
+        const reporter = new PlaywrightPerformanceReporter({
+          ...options, presenters: [presenter], budgets: {rules: [relativeRule]}, browsers: {chromium: {conditions: {cpuSlowdown: 4}}},
+        });
+        Object.assign(reporter, {metricsEngine: mockMetricsEngine});
+        mockMetricsEngine.getBrowser.mockReturnValue('chromium');
+        mockMetricsEngine.getMetric.mockResolvedValue([]);
+
+        await reporter.onTestBegin({...mockTestCase, parent: {project: () => ({use: {defaultBrowserType: 'chromium'}})}}, mockTestResult);
+        await reporter.onEnd(buildResult('passed'));
+
+        expect(resolveBudgetRules).toHaveBeenCalledWith(expect.objectContaining({condition: 'CPU 4x slowdown'}));
+      });
     });
 
     it('should close presenters when evaluation fails', async () => {
