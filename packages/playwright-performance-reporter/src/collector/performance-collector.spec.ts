@@ -1,65 +1,21 @@
-/* eslint-disable unicorn/prefer-event-target -- mirrors Playwright's pages, contexts and sessions, which are EventEmitters */
 import {
-  EventEmitter,
-} from 'node:events';
-import type {
-  BrowserContext,
-  TestInfo,
-} from '@playwright/test';
+  describe,
+  expect,
+  it,
+} from 'vitest';
 import {
   nativeChromiumObservers,
   type Options,
   type ResultAccumulator,
-} from '../index.js';
+} from '..';
 import {
   PerformanceCollector,
-} from './performance-collector.js';
-
-class PageFixture extends EventEmitter {
-  public readonly frame = {url: () => this.currentUrl};
-
-  constructor(private currentUrl: string) {
-    super();
-  }
-
-  url() {
-    return this.currentUrl;
-  }
-
-  mainFrame() {
-    return this.frame;
-  }
-
-  navigate(url: string) {
-    this.currentUrl = url;
-    this.emit('framenavigated', this.frame);
-  }
-}
-
-class ContextFixture extends EventEmitter {
-  public readonly session = Object.assign(new EventEmitter(), {
-    send: jest.fn(async () => ({metrics: [{name: 'JSHeapUsedSize', value: 42}]})),
-  });
-
-  // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors the Playwright API
-  public newCDPSession = jest.fn(async () => this.session);
-
-  constructor(private readonly openPages: PageFixture[]) {
-    super();
-  }
-
-  pages() {
-    return this.openPages;
-  }
-}
-
-const testInfo = {
-  testId: 'test-1',
-  titlePath: ['example.spec.ts', 'suite', 'test'],
-  project: {name: 'chromium'},
-  repeatEachIndex: 2,
-  retry: 1,
-};
+} from './performance-collector';
+import {
+  BrowserContextFixture,
+  PageFixture,
+  TestInfoFixture,
+} from './playwright.fixture';
 
 const options: Options = {
   deleteOnFailure: false,
@@ -75,10 +31,10 @@ const options: Options = {
 describe('Performance collector', () => {
   it('should measure the test and its nested steps on the pages of the context', async () => {
     const page = new PageFixture('about:blank');
-    const context = new ContextFixture([page]);
-    const collector = new PerformanceCollector(options, testInfo as unknown as TestInfo);
+    const context = new BrowserContextFixture([page]);
+    const collector = new PerformanceCollector(options, new TestInfoFixture().testInfo);
 
-    collector.observeContext(context as unknown as BrowserContext);
+    collector.observeContext(context.context);
     await collector.testBegin();
     page.navigate('https://example.com');
     await collector.stepBegin('outer');
@@ -105,9 +61,9 @@ describe('Performance collector', () => {
   });
 
   it('should measure pages opened later and skip pages without session', async () => {
-    const context = new ContextFixture([]);
-    const collector = new PerformanceCollector(options, testInfo as unknown as TestInfo);
-    collector.observeContext(context as unknown as BrowserContext);
+    const context = new BrowserContextFixture([]);
+    const collector = new PerformanceCollector(options, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
 
     context.newCDPSession.mockRejectedValueOnce(new Error('Target closed'));
     context.emit('page', new PageFixture('https://closed.com'));
@@ -121,9 +77,9 @@ describe('Performance collector', () => {
   });
 
   it('should apply the title pattern of the step selection to test.step()', async () => {
-    const context = new ContextFixture([new PageFixture('https://example.com')]);
-    const collector = new PerformanceCollector({...options, steps: {categories: ['test.step', 'pw:api'], titlePattern: 'Open *'}}, testInfo as unknown as TestInfo);
-    collector.observeContext(context as unknown as BrowserContext);
+    const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector({...options, steps: {categories: ['test.step', 'pw:api'], titlePattern: 'Open *'}}, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
 
     await collector.stepBegin('Open profile');
     await collector.stepBegin('Open nested');

@@ -10,10 +10,10 @@ import {
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
-} from '../../../types/observers.interfaces.js';
+} from '../../../types/observers.interfaces';
 import {
   nativeChromiumPlugins,
-} from '../plugins/index.js';
+} from '../plugins';
 
 /**
  * Options for the CpuProfilerObserver
@@ -82,7 +82,7 @@ export class CpuProfilerObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     const unlock = this.startLock.lock();
     if (!unlock) {
       throw new Error('CpuProfilerObserver.onStart command failed: Start already running');
@@ -92,13 +92,13 @@ export class CpuProfilerObserver implements ChromiumMetricObserver {
       await developmentTools.Profiler.setSamplingInterval({interval: this.options.samplingIntervalInMicroseconds});
     } catch (error: unknown) {
       unlock();
-      throw new Error(`CpuProfilerObserver.onStart command failed: ${String(error)}`);
+      throw new Error(`CpuProfilerObserver.onStart command failed: ${String(error)}`, {cause: error});
     }
 
     try {
       await developmentTools.Profiler.start();
     } catch (error: unknown) {
-      throw new Error(`CpuProfilerObserver.onStart command failed: ${String(error)}`);
+      throw new Error(`CpuProfilerObserver.onStart command failed: ${String(error)}`, {cause: error});
     } finally {
       unlock();
     }
@@ -107,17 +107,17 @@ export class CpuProfilerObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {}
+  public async onSampling(_accumulator: Metric, _developmentTools: CDP.Client): Promise<void> {}
 
   /**
    * @inheritdoc
    */
-  async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     try {
       const {profile} = await developmentTools.Profiler.stop();
       Object.assign(accumulator, this.summarizeCpuProfile(profile));
     } catch (error: unknown) {
-      throw new Error(`CpuProfilerObserver.onStop command failed: ${String(error)}`);
+      throw new Error(`CpuProfilerObserver.onStop command failed: ${String(error)}`, {cause: error});
     }
   }
 

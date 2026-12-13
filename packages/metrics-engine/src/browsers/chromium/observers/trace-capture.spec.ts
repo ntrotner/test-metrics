@@ -3,21 +3,29 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import {
   type CDP,
-} from '../../../types/clients.interfaces.js';
+} from '../../../types/clients.interfaces';
 import {
   nativeChromiumPlugins,
-} from '../plugins/index.js';
+} from '../plugins';
 import {
   ChromiumCDPFixture,
-} from '../chromium-cdp.fixture.js';
+} from '../chromium-cdp.fixture';
 import {
   defaultTraceCategories,
   screenshotTraceCategory,
-} from './trace-capture.js';
+} from './trace-capture';
 import {
   nativeChromiumObservers,
-} from './index.js';
+} from '.';
 
 type TracingCompleteHandler = (event: {stream?: string; dataLossOccurred: boolean}) => void;
 
@@ -49,7 +57,7 @@ describe('Trace capture observer', () => {
   beforeEach(() => {
     outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trace-capture-'));
     mockClient = new ChromiumCDPFixture();
-    client = mockClient as unknown as CDP.Client;
+    client = mockClient.client;
   });
 
   afterEach(() => {
@@ -125,7 +133,7 @@ describe('Trace capture observer', () => {
     await observer.onStart({}, client);
     await expect(observer.onStart({}, client)).rejects.toThrow('Trace already running');
 
-    const otherClient = new ChromiumCDPFixture() as unknown as CDP.Client;
+    const otherClient = new ChromiumCDPFixture().client;
     await expect(observer.onStart({}, otherClient)).resolves.toBeUndefined();
   });
 
@@ -153,18 +161,19 @@ describe('Trace capture observer', () => {
   });
 
   it('should fail the stop if Chrome never completes the trace', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const observer = new nativeChromiumObservers.traceCapture({outputDir});
       await observer.onStart({}, client);
 
-      const stop = observer.onStop({}, client);
-      const assertion = expect(stop).rejects.toThrow('Trace was not completed in time');
-      await jest.advanceTimersByTimeAsync(30_000);
-      await assertion;
+      // The rejection is awaited while the timers run, so it never goes unhandled
+      await Promise.all([
+        expect(observer.onStop({}, client)).rejects.toThrow('Trace was not completed in time'),
+        vi.advanceTimersByTimeAsync(30_000),
+      ]);
       expect(mockClient.IO.read).not.toHaveBeenCalled();
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 

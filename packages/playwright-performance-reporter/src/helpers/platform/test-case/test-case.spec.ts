@@ -1,10 +1,15 @@
-import type {
-  TestCase,
-} from '@playwright/test/reporter';
+import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  TestCaseFixture,
+} from './test-case.fixture';
 import {
   buildTestCaseIdentifier,
   buildTestPerformance,
-} from './index.js';
+} from '.';
 
 describe('TestCase helpers', () => {
   describe('buildTestPerformance', () => {
@@ -20,22 +25,16 @@ describe('TestCase helpers', () => {
 
   describe('buildTestCaseIdentifier', () => {
     it('should pass id and combine titlePath', () => {
-      const input = {
-        id: '123',
-        titlePath: () => (['some', 'path']),
-      };
-      const result = buildTestCaseIdentifier(input as unknown as TestCase);
+      const input = new TestCaseFixture('123', ['some', 'path']);
+      const result = buildTestCaseIdentifier(input);
 
       expect(result.id).toEqual(input.id);
       expect(result.name).toEqual('some > path');
     });
 
     it('should pass id and return empty string for empty titlePath', () => {
-      const input = {
-        id: '123',
-        titlePath: () => ([]),
-      };
-      const result = buildTestCaseIdentifier(input as unknown as TestCase);
+      const input = new TestCaseFixture('123', []);
+      const result = buildTestCaseIdentifier(input);
 
       expect(result.id).toEqual(input.id);
       expect(result.name).toEqual('');

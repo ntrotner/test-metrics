@@ -4,21 +4,25 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
   type BudgetViolation,
   type ResultAccumulator,
 } from '@test-metrics/core';
 import {
   nativePresenters,
-} from '../index.js';
+} from '..';
 import {
-  type ComparisonPresenter,
-} from '../comparison/index.js';
-import {
-  type ComparisonReport,
-} from '../comparison/comparison.interfaces.js';
+  ComparisonPresenterFixture,
+} from '../comparison/comparison.fixture';
 import {
   formatMetricValue,
-} from './index.js';
+} from '.';
 
 const entry = (name: string, start: number, end: number, stopMetrics: Array<{type?: string; metric: Record<string, string | number>}>, extra: Record<string, unknown> = {}) => ({
   [name === 'test' ? 'TEST_CASE_PARENT' : `id-${name}`]: {
@@ -38,7 +42,7 @@ const chunks: ResultAccumulator[] = [
   {case: entry('Open | profile', 1100, 2360, [{type: 'worker', metric: {JSHeapUsedSize: 1}}, {type: 'page', metric: {largestContentfulPaint: 1380, JSHeapUsedSize: 8_311_228, totalNetworkTransferSize: 421_888}}])},
   {case: entry('Open tab', 2400, 2500, [{type: 'page', metric: {largestContentfulPaint: 640, totalBlockingTime: 48}}])},
   {case: entry('test', 1000, 2600, [])},
-] as unknown as ResultAccumulator[];
+];
 
 const report = {
   status: 'ok',
@@ -54,7 +58,7 @@ const report = {
       key: 'case|Open tab|0', kind: 'step', status: 'improved', changes: [{metric: 'TaskDuration', relativeChange: -0.1}],
     },
   ],
-} as unknown as ComparisonReport;
+};
 
 describe('Markdown summary presenter', () => {
   let outputDir: string;
@@ -108,8 +112,9 @@ describe('Markdown summary presenter', () => {
   });
 
   it('should add the verdicts of the comparison and the budget violations', async () => {
-    const comparison = {getReport: jest.fn().mockResolvedValue(report)};
-    const {markdown} = await render({comparison: comparison as unknown as ComparisonPresenter, metrics: ['largestContentfulPaint'], title: 'Perf'}, [{
+    const comparison = new ComparisonPresenterFixture();
+    comparison.getReport.mockResolvedValue(report);
+    const {markdown} = await render({comparison: comparison.presenter, metrics: ['largestContentfulPaint'], title: 'Perf'}, [{
       metric: 'largestContentfulPaint', name: 'Open | profile', actual: 3120, limit: 2500, direction: 'max', unit: 'ms',
     }]);
 
@@ -122,8 +127,10 @@ describe('Markdown summary presenter', () => {
   });
 
   it('should label the repeats of a test and give them the verdict of the merged first repeat', async () => {
+    const comparison = new ComparisonPresenterFixture();
+    comparison.getReport.mockResolvedValue(report);
     const presenter = new nativePresenters.markdownSummaryPresenter({
-      outputDir, outputFile: 'summary.md', metrics: ['largestContentfulPaint'], comparison: {getReport: jest.fn().mockResolvedValue(report)} as unknown as ComparisonPresenter,
+      outputDir, outputFile: 'summary.md', metrics: ['largestContentfulPaint'], comparison: comparison.presenter,
     });
     for (const [caseId, offset] of [['case', 0], ['case-repeat-1', 5000]] as const) {
       // eslint-disable-next-line no-await-in-loop
@@ -132,7 +139,7 @@ describe('Markdown summary presenter', () => {
           ...entry('test', 1000 + offset, 2600 + offset, [], {execution: {repeatEachIndex: offset / 5000, retry: 0}}),
           ...entry('Open tab', 2400 + offset, 2500 + offset, [{type: 'page', metric: {largestContentfulPaint: 640 + offset}}]),
         },
-      } as unknown as ResultAccumulator);
+      });
     }
 
     await presenter.close();

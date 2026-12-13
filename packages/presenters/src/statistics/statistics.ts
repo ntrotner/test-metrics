@@ -12,14 +12,14 @@ import {
 } from '@test-metrics/core';
 import {
   scaledMedianAbsoluteDeviation,
-} from '../comparison/compare-runs.js';
+} from '../comparison/compare-runs';
 import {
   type MetricStatistics,
   type StatisticsPresenterOptions,
   type StatisticsReport,
   type StepStatistics,
   type TestStatistics,
-} from './statistics.interfaces.js';
+} from './statistics.interfaces';
 
 /**
  * Merged measurements of a test or step in one execution
@@ -90,7 +90,7 @@ export class StatisticsPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async write(content: ResultAccumulator): Promise<boolean> {
+  public async write(content: ResultAccumulator): Promise<boolean> {
     for (const [caseId, steps] of Object.entries(content)) {
       // The start of a test carries its execution, so a retry begins a new execution
       const isStart = steps?.[testCaseParent]?.execution !== undefined;
@@ -123,7 +123,7 @@ export class StatisticsPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async close(): Promise<boolean> {
+  public async close(): Promise<boolean> {
     try {
       const report = this.buildReport();
       await fs.promises.writeFile(this.filePath, JSON.stringify(report, null, this.options.pretty ? 2 : undefined));
@@ -137,7 +137,7 @@ export class StatisticsPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async delete(): Promise<boolean> {
+  public async delete(): Promise<boolean> {
     fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
     return true;
   }
@@ -173,7 +173,7 @@ export class StatisticsPresenter implements PresenterWriter {
     const groups = new Map<string, StepGroup>();
     for (const execution of executions) {
       const occurrences = new Map<string, number>();
-      const ordered = [...execution.entries.values()].filter(entry => entry.stepId !== testCaseParent).sort((a, b) => a.start - b.start);
+      const ordered = [...execution.entries.values()].filter(entry => entry.stepId !== testCaseParent).toSorted((a, b) => a.start - b.start);
       for (const [order, entry] of ordered.entries()) {
         const occurrence = occurrences.get(entry.name) ?? 0;
         occurrences.set(entry.name, occurrence + 1);
@@ -192,7 +192,7 @@ export class StatisticsPresenter implements PresenterWriter {
       executions: executions.length,
       test: this.summarizeEntries(name, 0, testEntries),
       steps: [...groups.values()]
-        .sort((a, b) => a.order - b.order)
+        .toSorted((a, b) => a.order - b.order)
         .map(group => this.summarizeEntries(group.name, group.occurrence, group.entries)),
     };
   }

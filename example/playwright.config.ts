@@ -18,8 +18,8 @@ const PlaywrightPerformanceReporterOptions: Options = {
     new nativePresenters.jsonAggregatePresenter({outputDir: './', outputFile: 'example-json-aggregate.json'}),
     new nativePresenters.chartPresenter({outputDir: './', outputFile: 'example-chart-presenter.html'}),
     comparisonPresenter,
-    // Verdicts of the comparison as markdown, also appended to the GitHub Actions job summary
-    new nativePresenters.markdownSummaryPresenter({outputDir: './', outputFile: 'example-summary.md', comparison: comparisonPresenter})
+    new nativePresenters.markdownSummaryPresenter({outputDir: './', outputFile: 'example-summary.md', comparison: comparisonPresenter}),
+    new nativePresenters.waterfallPresenter({outputDir: './', outputFile: 'example-waterfall.html'})
   ],
   budgets: {
     // Fails the run if any test or step exceeds the threshold, which is set high to keep the example green
@@ -46,7 +46,8 @@ const PlaywrightPerformanceReporterOptions: Options = {
           new nativeChromiumObservers.resourceTiming(),
           new nativeChromiumObservers.longTasks(),
           new nativeChromiumObservers.traceCapture({outputDir: './traces'}),
-          new nativeChromiumObservers.longAnimationFrames()
+          new nativeChromiumObservers.longAnimationFrames(),
+          new nativeChromiumObservers.networkActivity({har: {outputDir: './har', filePrefix: 'step'}})
         ],
       },
       sampling: {

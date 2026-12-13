@@ -1,4 +1,10 @@
 import {
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
   classifyMetric,
 } from '@test-metrics/presenters';
 import {
@@ -6,13 +12,13 @@ import {
 } from '@test-metrics/core';
 import {
   type CDP,
-} from '../../../types/clients.interfaces.js';
+} from '../../../types/clients.interfaces';
 import {
   ChromiumCDPFixture,
-} from '../chromium-cdp.fixture.js';
+} from '../chromium-cdp.fixture';
 import {
   nativeChromiumObservers,
-} from './index.js';
+} from '.';
 
 const navigationTiming = {
   timeToFirstByte: 212.4,
@@ -47,7 +53,7 @@ describe('Navigation timing observer', () => {
 
   beforeEach(() => {
     mockClient = new ChromiumCDPFixture();
-    client = mockClient as unknown as CDP.Client;
+    client = mockClient.client;
     executedCommands = [];
     expressions = [];
   });

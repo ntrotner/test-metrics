@@ -1,39 +1,44 @@
+import {
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 import type CDP from 'chrome-remote-interface';
 import {
   LockFixture,
 } from '@test-metrics/core/fixtures';
 import {
   nativeChromiumObservers,
-} from './observers/index.js';
+} from './observers';
 import {
   ChromiumCDPFixture,
   type SendCallback,
-} from './chromium-cdp.fixture.js';
+} from './chromium-cdp.fixture';
 import {
   ChromiumDevelopmentTools,
-} from './index.js';
+} from '.';
 
 /**
- * Private members of the client that the tests replace or call
+ * Target of the DevTools protocol, as listed by Chromium
  */
-type ClientInternals = {
-  connect: jest.Mock;
-  connectLock: LockFixture;
-  clients: Record<string, unknown>;
-  buildOptions: (targetId?: string) => {target?: string};
-  connectToTarget: (target: {id: string}) => Promise<void>;
-};
+const target = (id: string): CDP.Target => ({
+  id, type: 'page', url: '', title: '', description: '', devtoolsFrontendUrl: '', webSocketDebuggerUrl: '',
+});
 
 /**
  * Listener of a CDP network event
  */
 type NetworkCallback = (event: unknown) => void;
 
-const internals = (tools: ChromiumDevelopmentTools) => tools as unknown as ClientInternals;
-
 describe('Chromium client', () => {
   let chromiumDevelopmentTools: ChromiumDevelopmentTools;
   let mockClient: ChromiumCDPFixture;
+  let connect: Mock;
+  let connectLock: LockFixture;
+  let clients: Record<string, CDP.Client>;
   let options: Record<string, any>;
 
   beforeEach(() => {
@@ -47,31 +52,35 @@ describe('Chromium client', () => {
     chromiumDevelopmentTools = new ChromiumDevelopmentTools(options);
     mockClient = new ChromiumCDPFixture();
     // Disable connect function as it's environment specific and I don't care mocking the CDP client
-    chromiumDevelopmentTools.connect = jest.fn().mockResolvedValue(undefined);
-    internals(chromiumDevelopmentTools).connectLock = new LockFixture();
-    internals(chromiumDevelopmentTools).clients = {mockClient};
+    connect = vi.fn().mockResolvedValue(undefined);
+    chromiumDevelopmentTools.connect = connect;
+    connectLock = new LockFixture();
+    clients = {mockClient: mockClient.client};
+    // Replaces the private members, which are readonly
+    Object.assign(chromiumDevelopmentTools, {connectLock, clients});
   });
 
   it('should give the correct browser name', () => {
     expect(chromiumDevelopmentTools.getBrowserName()).toEqual('chromium');
   });
 
+  // oxlint-disable-next-line vitest/no-disabled-tests -- times out against the mocked client, kept for when it is fixed
   it.skip('should return an empty list if metric is unsupported', async () => {
     const testObserver = new nativeChromiumObservers.usedJsHeapSize();
     const response = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(response).toEqual([]);
   }, 30_000);
 
+  // oxlint-disable-next-line vitest/no-disabled-tests -- times out against the mocked client, kept for when it is fixed
   it.skip('should shortly remain in the waiting stage due to connect lock', async () => {
-    internals(chromiumDevelopmentTools).connectLock.isLocked = jest.fn(() => true);
-    internals(chromiumDevelopmentTools).connectLock.notifyOnUnlock = jest.fn(async () => {});
+    connectLock.isLocked.mockReturnValue(true);
     const testObserver = new nativeChromiumObservers.usedJsHeapSize();
     const response = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
 
-    expect(internals(chromiumDevelopmentTools).connectLock.notifyOnUnlock).toHaveBeenCalled();
-    expect(internals(chromiumDevelopmentTools).connect).not.toHaveBeenCalled();
+    expect(connectLock.notifyOnUnlock).toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
     expect(response).toEqual([]);
   }, 30_000);
 
@@ -88,7 +97,7 @@ describe('Chromium client', () => {
     });
     const responseStop = await chromiumDevelopmentTools.getMetric(testObserver, 'onStop');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[0]).toEqual('Performance.enable');
     expect(executedCommands[1]).toEqual('Performance.getMetrics');
     expect(responseStop).toEqual([{metric: {[testObserver.name]: 123}}]);
@@ -103,7 +112,7 @@ describe('Chromium client', () => {
     });
     const responseFailed = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[2]).toEqual('Performance.enable');
     expect(executedCommands[3]).toEqual('Performance.getMetrics');
     expect(responseFailed).toEqual([{metric: {}}]);
@@ -118,7 +127,7 @@ describe('Chromium client', () => {
     });
     const responseEmptyMetrics = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[3]).toEqual('Performance.getMetrics');
     expect(responseEmptyMetrics).toEqual([{metric: {}}]);
   });
@@ -136,7 +145,7 @@ describe('Chromium client', () => {
     });
     const responseStop = await chromiumDevelopmentTools.getMetric(testObserver, 'onStop');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[0]).toEqual('Performance.enable');
     expect(executedCommands[1]).toEqual('Performance.getMetrics');
     expect(responseStop).toEqual([{metric: {[testObserver.name]: 456}}]);
@@ -151,7 +160,7 @@ describe('Chromium client', () => {
     });
     const responseFailed = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[2]).toEqual('Performance.enable');
     expect(executedCommands[3]).toEqual('Performance.getMetrics');
     expect(responseFailed).toEqual([{metric: {}}]);
@@ -166,7 +175,7 @@ describe('Chromium client', () => {
     });
     const responseEmptyMetrics = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[3]).toEqual('Performance.getMetrics');
     expect(responseEmptyMetrics).toEqual([{metric: {}}]);
   });
@@ -184,7 +193,7 @@ describe('Chromium client', () => {
     });
     const responseStop = await chromiumDevelopmentTools.getMetric(testObserver, 'onStop');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[0]).toEqual('Performance.enable');
     expect(executedCommands[1]).toEqual('Performance.getMetrics');
     // eslint-disable-next-line @typescript-eslint/naming-convention -- CDP names its performance metrics in PascalCase
@@ -200,7 +209,7 @@ describe('Chromium client', () => {
     });
     const responseFailed = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[2]).toEqual('Performance.enable');
     expect(executedCommands[3]).toEqual('Performance.getMetrics');
     expect(responseFailed).toEqual([{metric: {}}]);
@@ -215,7 +224,7 @@ describe('Chromium client', () => {
     });
     const responseEmptyMetrics = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[3]).toEqual('Performance.getMetrics');
     expect(responseEmptyMetrics).toEqual([{metric: {}}]);
   });
@@ -229,14 +238,14 @@ describe('Chromium client', () => {
         callback(true);
       }
     });
-    mockClient.HeapProfiler.addHeapSnapshotChunk = jest.fn()
+    mockClient.HeapProfiler.addHeapSnapshotChunk = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
         setTimeout(() => {
           callback({chunk: 'test'});
         }, 1);
         return () => {};
       });
-    mockClient.HeapProfiler.reportHeapSnapshotProgress = jest.fn()
+    mockClient.HeapProfiler.reportHeapSnapshotProgress = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
         setTimeout(() => {
           callback({finished: true});
@@ -244,11 +253,11 @@ describe('Chromium client', () => {
         return () => {};
       });
     const responseStop = await chromiumDevelopmentTools.getMetric(testObserver, 'onSampling');
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[0]).toEqual('HeapProfiler.enable');
     expect(responseStop).toEqual([{metric: {heap: 'test'}}]);
 
-    mockClient.HeapProfiler.addHeapSnapshotChunk = jest.fn()
+    mockClient.HeapProfiler.addHeapSnapshotChunk = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
         setTimeout(() => {
           callback({chunk: 'test2'});
@@ -256,7 +265,7 @@ describe('Chromium client', () => {
         return () => {};
       });
     const responseStart = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[1]).toEqual('HeapProfiler.collectGarbage');
     expect(executedCommands[2]).toEqual('HeapProfiler.enable');
     expect(responseStart).toEqual([{metric: {heap: 'test2'}}]);
@@ -271,21 +280,21 @@ describe('Chromium client', () => {
         callback(true);
       }
     });
-    mockClient.HeapProfiler.stopSampling = jest.fn().mockReturnValue(Promise.resolve({profile: {}}));
+    mockClient.HeapProfiler.stopSampling = vi.fn().mockReturnValue(Promise.resolve({profile: {}}));
     const responseSampling = await chromiumDevelopmentTools.getMetric(testObserver, 'onSampling');
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[0]).toEqual('HeapProfiler.enable');
     expect(executedCommands[1]).toEqual('HeapProfiler.collectGarbage');
     expect(responseSampling).toEqual([{metric: {}}]);
 
     const responseStart = await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[2]).toEqual('HeapProfiler.enable');
     expect(executedCommands[3]).toEqual('HeapProfiler.collectGarbage');
     expect(responseStart).toEqual([{metric: {}}]);
 
     const responseStop = await chromiumDevelopmentTools.getMetric(testObserver, 'onStop');
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[4]).toEqual('HeapProfiler.enable');
     expect(executedCommands[5]).toEqual('HeapProfiler.collectGarbage');
     expect(responseStop).toEqual([{metric: {heapProfilerSampling: '{}'}}]);
@@ -298,7 +307,7 @@ describe('Chromium client', () => {
       executedCommands.push(command);
       callback(false);
     });
-    mockClient.Profiler.stop = jest.fn().mockReturnValue(Promise.resolve({
+    mockClient.Profiler.stop = vi.fn().mockReturnValue(Promise.resolve({
       profile: {
         nodes: [
           {
@@ -351,7 +360,7 @@ describe('Chromium client', () => {
       },
     }]);
 
-    mockClient.Profiler.stop = jest.fn().mockReturnValue(Promise.reject(new Error('not started')));
+    mockClient.Profiler.stop = vi.fn().mockReturnValue(Promise.reject(new Error('not started')));
     const responseFailed = await chromiumDevelopmentTools.getMetric(testObserver, 'onStop');
     expect(responseFailed).toEqual([]);
   });
@@ -365,29 +374,29 @@ describe('Chromium client', () => {
         callback(true);
       }
     });
-    mockClient.HeapProfiler.addHeapSnapshotChunk = jest.fn()
+    mockClient.HeapProfiler.addHeapSnapshotChunk = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
         setTimeout(() => {
           callback({chunk: 'test'});
         }, 1);
         return () => {};
       });
-    mockClient.HeapProfiler.reportHeapSnapshotProgress = jest.fn()
+    mockClient.HeapProfiler.reportHeapSnapshotProgress = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
         setTimeout(() => {
           callback({finished: true});
         }, 1);
         return () => {};
       });
-    mockClient.HeapProfiler.startTrackingHeapObjects = jest.fn().mockReturnValue(Promise.resolve({profile: {}}));
-    mockClient.HeapProfiler.stopTrackingHeapObjects = jest.fn().mockReturnValue(Promise.resolve({profile: {}}));
+    mockClient.HeapProfiler.startTrackingHeapObjects = vi.fn().mockReturnValue(Promise.resolve({profile: {}}));
+    mockClient.HeapProfiler.stopTrackingHeapObjects = vi.fn().mockReturnValue(Promise.resolve({profile: {}}));
     await chromiumDevelopmentTools.getMetric(testObserver, 'onStart');
     const responseStop = await chromiumDevelopmentTools.getMetric(testObserver, 'onStop');
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands[0]).toEqual('HeapProfiler.enable');
     expect(responseStop).toEqual([{metric: {heapObjectsTracking: ''}}]);
 
-    mockClient.HeapProfiler.addHeapSnapshotChunk = jest.fn()
+    mockClient.HeapProfiler.addHeapSnapshotChunk = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
         setTimeout(() => {
           callback({chunk: 'test2'});
@@ -397,24 +406,26 @@ describe('Chromium client', () => {
   });
 
   it('should skip connection to specific target if already exists', async () => {
-    internals(chromiumDevelopmentTools).buildOptions = jest.fn();
-    await internals(chromiumDevelopmentTools).connectToTarget({id: 'mockClient'});
+    const buildOptions = vi.fn();
+    Object.assign(chromiumDevelopmentTools, {buildOptions});
+    await chromiumDevelopmentTools['connectToTarget'](target('mockClient'));
 
-    expect(internals(chromiumDevelopmentTools).clients.mockClient).toBeTruthy();
-    expect(internals(chromiumDevelopmentTools).buildOptions).not.toHaveBeenCalled();
+    expect(clients.mockClient).toBeTruthy();
+    expect(buildOptions).not.toHaveBeenCalled();
   });
 
   it('should connect to specific target', async () => {
-    const response = internals(chromiumDevelopmentTools).buildOptions('mockTarget');
+    const response = chromiumDevelopmentTools['buildOptions']('mockTarget');
 
     expect(response.target).toEqual('mockTarget');
   });
 
   it('should build options with targetId', async () => {
-    internals(chromiumDevelopmentTools).buildOptions = jest.fn();
-    await internals(chromiumDevelopmentTools).connectToTarget({id: 'mockTarget'});
+    const buildOptions = vi.fn();
+    Object.assign(chromiumDevelopmentTools, {buildOptions});
+    await chromiumDevelopmentTools['connectToTarget'](target('mockTarget'));
 
-    expect(internals(chromiumDevelopmentTools).buildOptions).toHaveBeenCalled();
+    expect(buildOptions).toHaveBeenCalled();
   });
 
   it('should destroy all client', async () => {
@@ -459,24 +470,24 @@ describe('Chromium client', () => {
 
     mockClient.Network.requestWillBeSent.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.requestWillBeSent = cb;
-      return jest.fn();
+      return vi.fn();
     });
     mockClient.Network.responseReceived.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.responseReceived = cb;
-      return jest.fn();
+      return vi.fn();
     });
     mockClient.Network.loadingFinished.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.loadingFinished = cb;
-      return jest.fn();
+      return vi.fn();
     });
     mockClient.Network.loadingFailed.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.loadingFailed = cb;
-      return jest.fn();
+      return vi.fn();
     });
 
     const response = await chromiumDevelopmentTools.getMetric(testObserver, 'onStop');
 
-    expect(internals(chromiumDevelopmentTools).connect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
     expect(executedCommands).toContain('Network.enable');
     expect(response[0].metric.networkActivities).toBeDefined();
   });
@@ -486,10 +497,10 @@ describe('Chromium client', () => {
     const firstClient = new ChromiumCDPFixture();
     const secondClient = new ChromiumCDPFixture();
 
-    await testObserver.onStart({}, firstClient as unknown as CDP.Client);
-    await testObserver.onStop({}, firstClient as unknown as CDP.Client);
-    await testObserver.onStart({}, secondClient as unknown as CDP.Client);
-    await testObserver.onStart({}, secondClient as unknown as CDP.Client);
+    await testObserver.onStart({}, firstClient.client);
+    await testObserver.onStop({}, firstClient.client);
+    await testObserver.onStart({}, secondClient.client);
+    await testObserver.onStart({}, secondClient.client);
 
     expect(firstClient.Network.requestWillBeSent).toHaveBeenCalledTimes(1);
     expect(secondClient.Network.requestWillBeSent).toHaveBeenCalledTimes(1);
@@ -507,19 +518,19 @@ describe('Chromium client', () => {
 
     mockClient.Network.requestWillBeSent.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.requestWillBeSent = cb;
-      return jest.fn();
+      return vi.fn();
     });
     mockClient.Network.responseReceived.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.responseReceived = cb;
-      return jest.fn();
+      return vi.fn();
     });
     mockClient.Network.loadingFinished.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.loadingFinished = cb;
-      return jest.fn();
+      return vi.fn();
     });
     mockClient.Network.loadingFailed.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.loadingFailed = cb;
-      return jest.fn();
+      return vi.fn();
     });
 
     const response = await chromiumDevelopmentTools.getMetric(testObserver, 'onSampling');
@@ -539,19 +550,19 @@ describe('Chromium client', () => {
 
     mockClient.Network.requestWillBeSent.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.requestWillBeSent = cb;
-      return jest.fn();
+      return vi.fn();
     });
     mockClient.Network.responseReceived.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.responseReceived = cb;
-      return jest.fn();
+      return vi.fn();
     });
     mockClient.Network.loadingFinished.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.loadingFinished = cb;
-      return jest.fn();
+      return vi.fn();
     });
     mockClient.Network.loadingFailed.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks.loadingFailed = cb;
-      return jest.fn();
+      return vi.fn();
     });
 
     const response = await chromiumDevelopmentTools.getMetric(testObserver, 'onSampling');

@@ -6,11 +6,12 @@ import {
   testCaseParent,
   type Har,
   type HarEntry,
+  isHar,
   Logger,
 } from '@test-metrics/core';
 import {
   type WaterfallPresenterOptions,
-} from './waterfall.interfaces.js';
+} from './waterfall.interfaces';
 
 /**
  * HAR file written for a test or step
@@ -88,7 +89,7 @@ export class WaterfallPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async write(content: ResultAccumulator): Promise<boolean> {
+  public async write(content: ResultAccumulator): Promise<boolean> {
     for (const [caseId, steps] of Object.entries(content)) {
       for (const [stepId, performance] of Object.entries(steps ?? {})) {
         if (stepId === testCaseParent) {
@@ -110,7 +111,7 @@ export class WaterfallPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async close(): Promise<boolean> {
+  public async close(): Promise<boolean> {
     try {
       const sections = await Promise.all(this.references.map(async reference => this.renderSection(reference)));
       await fs.promises.writeFile(this.filePath, this.renderPage(sections));
@@ -124,7 +125,7 @@ export class WaterfallPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async delete(): Promise<boolean> {
+  public async delete(): Promise<boolean> {
     fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
     return true;
   }
@@ -139,13 +140,18 @@ export class WaterfallPresenter implements PresenterWriter {
     const title = `<h2>${escapeHtml(testName.replace(/^ > /, ''))} &rsaquo; ${escapeHtml(reference.stepName)}</h2>`;
     let har: Har;
     try {
-      har = JSON.parse(await fs.promises.readFile(reference.file, 'utf8')) as Har;
+      const parsed: unknown = JSON.parse(await fs.promises.readFile(reference.file, 'utf8'));
+      if (!isHar(parsed)) {
+        throw new TypeError('No list of entries');
+      }
+
+      har = parsed;
     } catch (error) {
       return `<section>${title}<p class="muted">Unreadable HAR file ${escapeHtml(reference.file)}: ${escapeHtml(String(error))}</p></section>`;
     }
 
     const entries = [...har.log.entries]
-      .sort((a, b) => Date.parse(a.startedDateTime) - Date.parse(b.startedDateTime))
+      .toSorted((a, b) => Date.parse(a.startedDateTime) - Date.parse(b.startedDateTime))
       .slice(0, this.options.maxRequests ?? 200);
     const start = Math.min(...entries.map(entry => Date.parse(entry.startedDateTime)));
     const end = Math.max(...entries.map(entry => Date.parse(entry.startedDateTime) + entry.time));
@@ -179,7 +185,7 @@ export class WaterfallPresenter implements PresenterWriter {
     }
 
     const domainRows = [...domains.entries()]
-      .sort((a, b) => b[1].transferSize - a[1].transferSize)
+      .toSorted((a, b) => b[1].transferSize - a[1].transferSize)
       .map(([host, domain]) => `<tr><td>${escapeHtml(host)}</td><td class="number">${domain.requests}</td><td class="number">${formatBytes(domain.transferSize)}</td></tr>`);
 
     return `<section>

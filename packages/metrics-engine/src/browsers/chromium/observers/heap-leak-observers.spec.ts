@@ -2,13 +2,22 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type CDP from 'chrome-remote-interface';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  ChromiumCDPFixture,
+} from '../chromium-cdp.fixture';
 import {
   nativeChromiumPlugins,
-} from '../plugins/index.js';
+} from '../plugins';
 import {
   nativeChromiumObservers,
-} from './index.js';
+} from '.';
 
 const snapshotOf = (ids: number[], className = 'Cart') => JSON.stringify({
   snapshot: {meta: {node_fields: ['type', 'name', 'id', 'self_size'], node_types: [['object']]}},
@@ -19,12 +28,12 @@ const snapshotOf = (ids: number[], className = 'Cart') => JSON.stringify({
 describe('Memory leak observers', () => {
   describe('heapGrowth', () => {
     const clientWith = (...values: Array<Record<string, number>>) => {
-      const getMetrics = jest.fn();
+      const cdp = new ChromiumCDPFixture();
       for (const metrics of values) {
-        getMetrics.mockResolvedValueOnce({metrics: Object.entries(metrics).map(([name, value]) => ({name, value}))});
+        cdp.Performance.getMetrics.mockResolvedValueOnce({metrics: Object.entries(metrics).map(([name, value]) => ({name, value}))});
       }
 
-      return {Performance: {getMetrics}} as unknown as CDP.Client;
+      return cdp.client;
     };
 
     it('should report the growth between start and stop after garbage collection', async () => {
@@ -74,9 +83,9 @@ describe('Memory leak observers', () => {
 
     const clientWith = (...snapshots: string[]) => {
       const chunks: {listener: (event: {chunk: string}) => void} = {listener() {}};
-      const takeHeapSnapshot = jest.fn();
+      const cdp = new ChromiumCDPFixture();
       for (const snapshot of snapshots) {
-        takeHeapSnapshot.mockImplementationOnce(async () => {
+        cdp.HeapProfiler.takeHeapSnapshot.mockImplementationOnce(async () => {
           // Chunks arrive before the command returns
           chunks.listener({chunk: snapshot.slice(0, 10)});
           chunks.listener({chunk: snapshot.slice(10)});
@@ -84,17 +93,14 @@ describe('Memory leak observers', () => {
         });
       }
 
-      return {
-        HeapProfiler: {
-          takeHeapSnapshot,
-          addHeapSnapshotChunk: jest.fn(listener => {
-            chunks.listener = listener as typeof chunks.listener;
-            return () => {
-              chunks.listener = () => {};
-            };
-          }),
-        },
-      } as unknown as CDP.Client;
+      cdp.HeapProfiler.addHeapSnapshotChunk.mockImplementation((listener: typeof chunks.listener) => {
+        chunks.listener = listener;
+        return () => {
+          chunks.listener = () => {};
+        };
+      });
+
+      return cdp.client;
     };
 
     it('should report the classes added between start and stop and write the snapshot on request', async () => {

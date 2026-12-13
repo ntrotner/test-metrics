@@ -1,21 +1,24 @@
 import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
   defaultDebuggingPort,
 } from '@test-metrics/core';
 import {
   perWorkerDebuggingPort,
-} from './per-worker-debugging-port.js';
-
-type LaunchOptions = {args?: string[]; headless?: boolean};
-type LaunchOptionsFixture = [
-  (fixtures: {launchOptions: LaunchOptions}, use: (value: LaunchOptions) => Promise<void>, workerInfo: {parallelIndex: number}) => Promise<void>,
-  {scope: string},
-];
+} from './per-worker-debugging-port';
+import {
+  DebuggingPortFixture,
+  type LaunchOptions,
+} from './worker.fixture';
 
 /**
  * Run the launch options fixture of a worker and return the launch options it provides
  */
 async function launchOptionsOf(fixtures: ReturnType<typeof perWorkerDebuggingPort>, launchOptions: LaunchOptions, parallelIndex: number): Promise<LaunchOptions> {
-  const [fixture, settings] = fixtures.launchOptions as unknown as LaunchOptionsFixture;
+  const [fixture, settings] = new DebuggingPortFixture(fixtures).launchOptions;
   expect(settings).toEqual({scope: 'worker'});
 
   let provided: LaunchOptions = {};

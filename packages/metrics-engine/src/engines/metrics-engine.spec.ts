@@ -1,19 +1,18 @@
 import {
-  type MetricObserver,
-  type SupportedBrowsers,
-} from '@test-metrics/core';
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 import {
   BrowserClientFixture,
-} from '../browsers/client.fixture.js';
-import {
-  type BrowserDeveloperToolsClient,
-} from '../types/clients.interfaces.js';
+} from '../browsers/client.fixture';
 import {
   nativeChromiumObservers,
-} from '../browsers/chromium/observers/index.js';
+} from '../browsers/chromium/observers';
 import {
   MetricsEngine,
-} from './metrics-engine.js';
+} from './metrics-engine';
 
 describe('Metrics engine', () => {
   let metricsEngine: MetricsEngine;
@@ -44,33 +43,33 @@ describe('Metrics engine', () => {
   });
 
   it('should invoke the destroy hook in the browser client', () => {
-    (metricsEngine as any).browser = mockBrowserClient;
+    metricsEngine['browser'] = mockBrowserClient.client;
     metricsEngine.destroy();
     expect(mockBrowserClient.destroy).toHaveBeenCalled();
   });
 
   it('should propagate metric to collect', async () => {
-    (metricsEngine as any).browser = mockBrowserClient;
-    const metricObserver = new nativeChromiumObservers.usedJsHeapSize() as MetricObserver<BrowserDeveloperToolsClient[SupportedBrowsers]>;
+    metricsEngine['browser'] = mockBrowserClient.client;
+    const metricObserver = new nativeChromiumObservers.usedJsHeapSize();
     await metricsEngine.getMetric(metricObserver, 'onStart');
     expect(mockBrowserClient.getMetric).toHaveBeenCalledWith(metricObserver, 'onStart');
   });
 
   it('should return undefined when getMetric failed in browser', async () => {
-    (metricsEngine as any).browser = mockBrowserClient;
-    (metricsEngine as any).browser.getMetric = () => {
+    metricsEngine['browser'] = mockBrowserClient.client;
+    mockBrowserClient.getMetric.mockImplementation(() => {
       throw new Error('error');
-    };
+    });
 
-    const metricObserver = new nativeChromiumObservers.usedJsHeapSize() as MetricObserver<BrowserDeveloperToolsClient[SupportedBrowsers]>;
+    const metricObserver = new nativeChromiumObservers.usedJsHeapSize();
     const response = await metricsEngine.getMetric(metricObserver, 'onStart');
     expect(response).toEqual(undefined);
   });
 
   it('should collect all metric by browser', async () => {
-    (metricsEngine as unknown as {browser: BrowserClientFixture}).browser = mockBrowserClient;
+    metricsEngine['browser'] = mockBrowserClient.client;
     mockBrowserClient.getMetric.mockResolvedValue(Promise.resolve([{metric1: 123}, {metric2: 456}]));
-    const metricObserver = new nativeChromiumObservers.usedJsHeapSize() as MetricObserver<BrowserDeveloperToolsClient[SupportedBrowsers]>;
+    const metricObserver = new nativeChromiumObservers.usedJsHeapSize();
     const metric = await metricsEngine.getMetric(metricObserver, 'onStop');
 
     expect(metric).toEqual([{metric1: 123}, {metric2: 456}]);

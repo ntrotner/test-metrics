@@ -1,21 +1,27 @@
 /* eslint-disable @typescript-eslint/naming-convention -- mirrors the CDP client and the heap snapshot format */
-import type CDP from 'chrome-remote-interface';
+import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  ChromiumCDPFixture,
+} from './chromium-cdp.fixture';
 import {
   diffHeapSnapshots,
   forEachHeapNode,
   heapSnapshotIds,
   takeHeapSnapshot,
-} from './heap-snapshot.js';
-
-type Node = [type: number, name: number, id: number, selfSize: number, detachedness: number];
+} from './heap-snapshot';
 
 const types = ['hidden', 'array', 'string', 'object', 'code', 'closure', 'regexp', 'number', 'native', 'synthetic'];
 const strings = ['', 'Cart', 'HTMLDivElement', 'Detached HTMLSpanElement', 'onclick', 'Window'];
 
 /**
- * Snapshot in the format of Chromium, with the fields of the nodes flattened into one list
+ * Snapshot in the format of Chromium, with the fields of the nodes (by default type, name, id, self size and detachedness)
+ * flattened into one list
  */
-const snapshot = (nodes: Node[], fields = ['type', 'name', 'id', 'self_size', 'detachedness']) => JSON.stringify({
+const snapshot = (nodes: number[][], fields = ['type', 'name', 'id', 'self_size', 'detachedness']) => JSON.stringify({
   snapshot: {meta: {node_fields: fields, node_types: [types, 'string', 'number']}},
   nodes: nodes.flat(),
   strings,
@@ -68,7 +74,7 @@ describe('Heap snapshot helpers', () => {
   });
 
   it('should support snapshots without detachedness and name closures and strings by type', () => {
-    const old = snapshot([[2, 0, 1, 16, 0], [5, 4, 2, 32, 0]].map(node => node.slice(0, 4)) as unknown as Node[], ['type', 'name', 'id', 'self_size']);
+    const old = snapshot([[2, 0, 1, 16], [5, 4, 2, 32]], ['type', 'name', 'id', 'self_size']);
 
     expect(diffHeapSnapshots(new Set(), old).topClasses).toEqual([
       {name: '(closure)', count: 1, selfSize: 32},
@@ -81,40 +87,37 @@ describe('Heap snapshot helpers', () => {
     ['missing meta', JSON.stringify({nodes: [], strings: []}), 'missing meta'],
     ['missing fields', JSON.stringify({snapshot: {meta: {node_fields: ['type'], node_types: [types]}}, nodes: [], strings: []}), 'missing node fields'],
   ])('should reject %s', (_, json, error) => {
-    expect(() => heapSnapshotIds(json)).toThrow(error as string);
+    expect(() => heapSnapshotIds(json)).toThrow(error);
   });
 
   it('should take concurrent snapshots of a target one after another, as their chunks share one event', async () => {
     const listeners = new Set<(event: {chunk: string}) => void>();
     let call = 0;
-    const client = {
-      HeapProfiler: {
-        addHeapSnapshotChunk: jest.fn(listener => {
-          listeners.add(listener as (event: {chunk: string}) => void);
-          return () => listeners.delete(listener as (event: {chunk: string}) => void);
-        }),
-        takeHeapSnapshot: jest.fn(async () => {
-          call++;
-          const name = call === 1 ? 'first' : 'second';
-          for (const listener of listeners) {
-            listener({chunk: `${name}-a|`});
-          }
+    const client = new ChromiumCDPFixture();
+    client.HeapProfiler.addHeapSnapshotChunk.mockImplementation((listener: (event: {chunk: string}) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    });
+    client.HeapProfiler.takeHeapSnapshot.mockImplementation(async () => {
+      call++;
+      const name = call === 1 ? 'first' : 'second';
+      for (const listener of listeners) {
+        listener({chunk: `${name}-a|`});
+      }
 
-          await new Promise(setImmediate);
-          for (const listener of listeners) {
-            listener({chunk: `${name}-b`});
-          }
+      await new Promise(setImmediate);
+      for (const listener of listeners) {
+        listener({chunk: `${name}-b`});
+      }
 
-          if (call === 1) {
-            throw new Error('Target closed');
-          }
+      if (call === 1) {
+        throw new Error('Target closed');
+      }
 
-          return {};
-        }),
-      },
-    } as unknown as CDP.Client;
+      return {};
+    });
 
-    const [first, second] = await Promise.allSettled([takeHeapSnapshot(client), takeHeapSnapshot(client)]);
+    const [first, second] = await Promise.allSettled([takeHeapSnapshot(client.client), takeHeapSnapshot(client.client)]);
 
     expect(first.status).toBe('rejected');
     expect(second).toEqual({status: 'fulfilled', value: 'second-a|second-b'});

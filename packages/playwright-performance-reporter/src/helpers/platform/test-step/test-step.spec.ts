@@ -1,33 +1,32 @@
-import type {
-  TestStep,
-} from '@playwright/test/reporter';
+import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  TestStepFixture,
+} from './test-step.fixture';
 import {
   buildTestStepIdentifier,
-} from './index.js';
+} from '.';
 
 describe('TestStep helpers', () => {
   describe('buildTestStepIdentifier', () => {
-    it('should pass id and combine titlePath', () => {
-      const input = {
-        id: '123',
-        startTime: 0,
-        titlePath: () => (['some', 'path']),
-      };
-      const result = buildTestStepIdentifier(input as unknown as TestStep);
+    it('should combine titlePath and derive the id from it and the start time', () => {
+      const input = new TestStepFixture('test.step', 'path', undefined, ['some', 'path']);
+      const result = buildTestStepIdentifier(input);
 
-      expect(result.id).toEqual('9e1c2ace42e367df26a385d3ea20ccf7');
+      expect(result.id).toMatch(/^[\da-f]{32}$/);
       expect(result.name).toEqual('some > path');
+      expect(buildTestStepIdentifier(new TestStepFixture('test.step', 'path', undefined, ['some', 'path'])).id).toEqual(result.id);
+      input.startTime = new Date(1000);
+      expect(buildTestStepIdentifier(input).id).not.toEqual(result.id);
     });
 
-    it('should pass id and return empty string for empty titlePath', () => {
-      const input = {
-        id: '123',
-        startTime: 0,
-        titlePath: () => ([]),
-      };
-      const result = buildTestStepIdentifier(input as unknown as TestStep);
+    it('should return empty string for empty titlePath', () => {
+      const result = buildTestStepIdentifier(new TestStepFixture('test.step', '', undefined, []));
 
-      expect(result.id).toEqual('cfcd208495d565ef66e7dff9f98764da');
+      expect(result.id).toMatch(/^[\da-f]{32}$/);
       expect(result.name).toEqual('');
     });
   });

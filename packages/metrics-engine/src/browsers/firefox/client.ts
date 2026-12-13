@@ -4,40 +4,35 @@ import {
 } from '@test-metrics/core';
 import {
   type FirefoxMetricObserver,
-} from '../../types/observers.interfaces.js';
+} from '../../types/observers.interfaces';
 import {
   type BrowserClient,
-} from '../client.js';
+} from '../client';
 
 export class FirefoxDevelopmentTools implements BrowserClient {
   /**
    * @inheritdoc
    */
-  constructor(private readonly options: Record<string, any>) {}
+  public async connect(): Promise<void> {}
 
   /**
    * @inheritdoc
    */
-  async connect(): Promise<void> {}
-
-  /**
-   * @inheritdoc
-   */
-  async getMetric(metric: FirefoxMetricObserver): Promise<TargetMetric[]> {
+  public async getMetric(_metric: FirefoxMetricObserver): Promise<TargetMetric[]> {
     return [];
   }
 
   /**
    * @inheritdoc
    */
-  destroy() {
+  public destroy() {
     return null;
   }
 
   /**
    * @inheritdoc
    */
-  getBrowserName(): SupportedBrowsers {
+  public getBrowserName(): SupportedBrowsers {
     return 'firefox';
   }
 }

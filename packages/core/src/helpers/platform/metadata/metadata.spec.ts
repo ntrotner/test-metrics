@@ -1,8 +1,13 @@
 /* eslint-disable @typescript-eslint/naming-convention -- environment variables of the CI providers */
 import process from 'node:process';
 import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
   collectRunMetadata,
-} from './index.js';
+} from '.';
 
 describe('Run metadata', () => {
   it('should detect commit, branch and run of GitHub Actions', () => {
@@ -27,9 +32,10 @@ describe('Run metadata', () => {
   it('should describe the machine and fall back to git outside of CI', () => {
     const metadata = collectRunMetadata(undefined, {});
 
-    expect(metadata).toEqual(expect.objectContaining({
-      platform: expect.any(String) as string, cpu: expect.stringContaining(' x ') as string, memory: expect.stringMatching(/GiB$/) as string, node: process.version,
-    }));
+    expect(metadata.platform).toBeTypeOf('string');
+    expect(metadata.cpu).toContain(' x ');
+    expect(metadata.memory).toMatch(/GiB$/);
+    expect(metadata.node).toBe(process.version);
     // The tests run inside the git repository
     expect(metadata.commit).toMatch(/^[\da-f]{40}$/);
     expect(metadata).not.toHaveProperty('ci');

@@ -3,6 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
   median,
   percentile,
   metricUnit,
@@ -11,26 +18,25 @@ import {
 } from '@test-metrics/core';
 import {
   nativePresenters,
-  type ComparisonReport,
-} from '../index.js';
+} from '..';
 import {
   loadHistory,
   mergeRepeats,
   summarizeEntities,
-} from './history.js';
+} from './history';
 import {
   buildStepComparisons,
   compareRuns,
   scaledMedianAbsoluteDeviation,
   splitRuns,
-} from './compare-runs.js';
+} from './compare-runs';
 import {
   classifyMetric,
-} from './comparison.consts.js';
+} from './comparison.consts';
 import {
   type MetricComparison,
   type RunSummary,
-} from './comparison.interfaces.js';
+} from './comparison.interfaces';
 
 type RunInput = {
   start: number;
@@ -155,7 +161,12 @@ describe('Comparison presenter', () => {
     }
 
     const closed = await presenter.close();
-    const report = JSON.parse(fs.readFileSync(path.join(outputDir, 'performance-comparison.json'), 'utf8')) as ComparisonReport;
+    const report = await presenter.getReport();
+    if (!report) {
+      throw new Error('The comparison has no report');
+    }
+
+    expect(JSON.parse(fs.readFileSync(path.join(outputDir, 'performance-comparison.json'), 'utf8'))).toEqual(report);
     const html = fs.readFileSync(path.join(outputDir, 'performance-comparison.html'), 'utf8');
     return {
       presenter, closed, report, html,
@@ -174,7 +185,9 @@ describe('Comparison presenter', () => {
   });
 
   describe('direction of metrics', () => {
-    const comparison = (metric: string, status: 'increased' | 'decreased') => ({entityKey: 'case', metric, status}) as unknown as MetricComparison;
+    const comparison = (metric: string, status: 'increased' | 'decreased'): MetricComparison => ({
+      entityKey: 'case', entityName: 'test', metric, kind: classifyMetric(metric), unit: metricUnit(metric), status, recentRuns: 1, baselineRuns: 1, series: [],
+    });
     const statusOf = (...comparisons: MetricComparison[]) => buildStepComparisons([{
       key: 'case', kind: 'test', testId: 'case', testName: 'test', order: 0,
     }], comparisons)[0].status;
@@ -421,6 +434,7 @@ describe('Comparison presenter', () => {
       writeHistory('a-valid.json', buildRun(baselineInputs[0]));
       writeHistory('missing.json', [{case: {step: performance('open page', {stopMetrics: [target({JSHeapUsedSize: 1})]})}}]);
       writeHistory('truncated.json', '[{"case":');
+      writeHistory('mixed.json', [{case: {}}, 1]);
       writeHistory('object.json', {not: 'chunks'});
       writeHistory('notes.txt', 'ignored');
 
@@ -429,6 +443,7 @@ describe('Comparison presenter', () => {
       expect(history.runs.map(run => run.id)).toEqual(['a-valid', 'b-valid']);
       expect(history.excluded).toEqual([
         {file: 'missing.json', reason: 'Missing required metrics', missingMetrics: ['totalNetworkRequests']},
+        {file: 'mixed.json', reason: 'Not a list of json chunks'},
         expect.objectContaining({file: 'truncated.json'}),
       ]);
     });
@@ -723,7 +738,7 @@ describe('Comparison presenter', () => {
 
     it('should escape data embedded into the html', async () => {
       const run = buildRun(baselineInputs[0]);
-      (run[0].case.TEST_CASE_PARENT as any).name = '</script><script>alert(1)</script>';
+      run[0].case.TEST_CASE_PARENT.name = '</script><script>alert(1)</script>';
       const {html} = await runPresenter(run);
 
       expect(html).not.toContain('</script><script>alert(1)');

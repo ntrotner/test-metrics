@@ -2,13 +2,19 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type CDP from 'chrome-remote-interface';
 import {
-  type Har,
-} from '@test-metrics/core';
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  ChromiumCDPFixture,
+} from '../chromium-cdp.fixture';
 import {
   nativeChromiumObservers,
-} from './index.js';
+} from '.';
 
 type Listener = (event: any) => void;
 
@@ -17,26 +23,23 @@ type Listener = (event: any) => void;
  */
 function createClient() {
   const listeners: Record<string, Listener> = {};
-  const subscribe = (event: string) => jest.fn((listener: Listener) => {
+  const subscribe = (event: string) => (listener: Listener) => {
     listeners[event] = listener;
     return () => {};
-  });
-  const client = {
-    send: jest.fn(),
-    Network: {
-      requestWillBeSent: subscribe('requestWillBeSent'),
-      responseReceived: subscribe('responseReceived'),
-      loadingFinished: subscribe('loadingFinished'),
-      loadingFailed: subscribe('loadingFailed'),
-    },
   };
+
+  const client = new ChromiumCDPFixture();
+  client.Network.requestWillBeSent.mockImplementation(subscribe('requestWillBeSent'));
+  client.Network.responseReceived.mockImplementation(subscribe('responseReceived'));
+  client.Network.loadingFinished.mockImplementation(subscribe('loadingFinished'));
+  client.Network.loadingFailed.mockImplementation(subscribe('loadingFailed'));
 
   const emit = (event: string, parameters: unknown) => {
     listeners[event](parameters);
   };
 
   return {
-    cdp: client as unknown as CDP.Client,
+    cdp: client.client,
     client,
     request(requestId: string, url: string, type: string, wallTime: number, extra: Record<string, unknown> = {}) {
       emit('requestWillBeSent', {
@@ -148,12 +151,15 @@ describe('Network activity observer', () => {
     await observer.onStop(accumulator, page.cdp);
 
     expect(String(accumulator.harFile)).toMatch(/har\/step-.*-1\.har$/);
-    const har = JSON.parse(fs.readFileSync(String(accumulator.harFile), 'utf8')) as Har;
-    expect(har.log.pages[0].title).toBe('https://shop.com/login');
-    expect(har.log.entries.map(entry => [entry.request.url, entry.response.status, entry.response.redirectURL])).toEqual([
-      ['https://shop.com/login', 302, 'https://shop.com/home'],
-      ['https://shop.com/home', 200, ''],
-    ]);
-    expect(har.log.entries[1]._transferSize).toBe(4000);
+    const har: unknown = JSON.parse(fs.readFileSync(String(accumulator.harFile), 'utf8'));
+    expect(har).toMatchObject({
+      log: {
+        pages: [{title: 'https://shop.com/login'}],
+        entries: [
+          {request: {url: 'https://shop.com/login'}, response: {status: 302, redirectURL: 'https://shop.com/home'}},
+          {request: {url: 'https://shop.com/home'}, response: {status: 200, redirectURL: ''}, _transferSize: 4000},
+        ],
+      },
+    });
   });
 });

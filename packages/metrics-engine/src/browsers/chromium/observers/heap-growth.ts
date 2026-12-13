@@ -4,10 +4,10 @@ import {
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
-} from '../../../types/observers.interfaces.js';
+} from '../../../types/observers.interfaces';
 import {
   nativeChromiumPlugins,
-} from '../plugins/index.js';
+} from '../plugins';
 
 /**
  * Counters of the Performance domain that grow with a leak
@@ -63,19 +63,19 @@ export class HeapGrowthObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     this.starts.set(developmentTools, {time: Date.now(), values: await this.readCounters(developmentTools)});
   }
 
   /**
    * @inheritdoc
    */
-  async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {}
+  public async onSampling(_accumulator: Metric, _developmentTools: CDP.Client): Promise<void> {}
 
   /**
    * @inheritdoc
    */
-  async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     const start = this.starts.get(developmentTools);
     if (!start) {
       return;

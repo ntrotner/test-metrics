@@ -9,7 +9,7 @@ import {
 import {
   type TimelineDataPoint,
   type ChartPresenterOptions,
-} from './timeline-data.interfaces.js';
+} from './timeline-data.interfaces';
 
 /**
  * Base presenter that collects timeline data points and writes to file
@@ -53,7 +53,7 @@ export class TimelineDataPresenter implements PresenterWriter {
   /**
    * Finish data collection and generate output
    */
-  async close(): Promise<boolean> {
+  public async close(): Promise<boolean> {
     this.isClosed = true;
 
     if (!this.fileStream || !this.filePath) {
@@ -79,7 +79,7 @@ export class TimelineDataPresenter implements PresenterWriter {
   /**
    * Delete created file
    */
-  async delete(): Promise<boolean> {
+  public async delete(): Promise<boolean> {
     const closeResult = await this.close();
     if (!closeResult) {
       return false;
@@ -98,7 +98,7 @@ export class TimelineDataPresenter implements PresenterWriter {
    *
    * @param content The result accumulator containing test performance data
    */
-  async write(content: ResultAccumulator): Promise<boolean> {
+  public async write(content: ResultAccumulator): Promise<boolean> {
     if (this.isClosed) {
       return false;
     }

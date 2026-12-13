@@ -54,6 +54,7 @@ describe('e2e', () => {
         'example-json-aggregate.json',
         'example-json-writer.json',
         'example-summary.md',
+        'example-waterfall.html',
       ]);
     });
 

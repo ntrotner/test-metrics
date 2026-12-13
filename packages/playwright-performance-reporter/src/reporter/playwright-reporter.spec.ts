@@ -6,6 +6,16 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  type MockInstance,
+  vi,
+} from 'vitest';
+import {
   type FullProject,
   type FullResult,
   type Suite,
@@ -16,13 +26,7 @@ import {
 import {
   type PresenterWriter,
   type BudgetRule,
-  type BudgetSample,
   Logger,
-  type AppliedConditions,
-  type HookOrder,
-  type Hooks,
-  type ResultAccumulator,
-  type SupportedBrowsers,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -31,10 +35,13 @@ import {
 import {
   MetricsEngineFixture,
 } from '@test-metrics/metrics-engine/fixtures';
+import {
+  type ReportedTestCase,
+} from '../types/reporter.interfaces';
 import PlaywrightPerformanceReporter, {
   nativeChromiumObservers,
   nativePresenters,
-} from '../index.js';
+} from '..';
 
 const mockSuite: Suite = {
   allTests(): TestCase[] {
@@ -152,43 +159,23 @@ const mockTestResult: TestResult = {
   workerIndex: 0,
 };
 
-jest.useFakeTimers();
-jest.spyOn(globalThis, 'setInterval');
-
-/**
- * Private members of the reporter that the tests call or replace
- */
-type ReporterInternals = {
-  options: Options;
-  presenters: PresenterWriter[];
-  // Not a member of the reporter: the tests assert that nothing of this name is called
-  buildIdentifier?: unknown;
-  metricsEngine: unknown;
-  workers: Map<number, {metricsEngine: unknown; latestCaseId?: string}>;
-  samplingRunner: Map<Hooks, Map<string, () => void>>;
-  budgetStore: Array<Pick<BudgetSample, 'name'> & {metric: Record<string, number>}>;
-  conditions: Partial<Record<SupportedBrowsers, AppliedConditions>>;
-  createTestPerformance(caseId: string, stepId: string, name: string): ResultAccumulator;
-  executeMetrics(results: ResultAccumulator, caseId: string, stepId: string, hook: Hooks, hookOrder: HookOrder, browser: SupportedBrowsers): Promise<void>;
-  executeSamplingMetrics(results: ResultAccumulator, caseId: string, stepId: string, hook: Hooks, browser: SupportedBrowsers): Promise<void>;
-  destroySamplingRunner(caseId: string, stepId: string, hook: Hooks): void;
-  getWorker(result: TestResult): unknown;
-  getWorkerOfCase(caseId: string): Record<string, unknown>;
-  withDebuggingPort(browserDetails: Record<string, unknown>, result: TestResult): Record<string, unknown>;
-};
-
-const internals = (reporter: PlaywrightPerformanceReporter) => reporter as unknown as ReporterInternals;
+vi.useFakeTimers();
+vi.spyOn(globalThis, 'setInterval');
 
 describe('Playwright Performance Reporter', () => {
   let options: Options;
   let playwrightPerformanceReporter: PlaywrightPerformanceReporter;
   let mockMetricsEngine: MetricsEngineFixture;
+  let presenterWrite: Mock<PresenterWriter['write']>;
+  let presenterClose: Mock<PresenterWriter['close']>;
 
   beforeEach(() => {
+    presenterWrite = vi.fn<PresenterWriter['write']>().mockResolvedValue(true);
+    presenterClose = vi.fn<PresenterWriter['close']>().mockResolvedValue(true);
     const presenter: PresenterWriter = {
-      write: jest.fn().mockResolvedValue(true),
-      close: jest.fn().mockResolvedValue(true),
-      delete: jest.fn().mockResolvedValue(true),
+      write: presenterWrite,
+      close: presenterClose,
+      delete: vi.fn().mockResolvedValue(true),
     };
     options = {
       deleteOnFailure: false,
@@ -203,11 +190,11 @@ describe('Playwright Performance Reporter', () => {
     };
     playwrightPerformanceReporter = new PlaywrightPerformanceReporter(options);
     mockMetricsEngine = new MetricsEngineFixture();
-    internals(playwrightPerformanceReporter).metricsEngine = mockMetricsEngine;
+    Object.assign(playwrightPerformanceReporter, {metricsEngine: mockMetricsEngine});
   });
 
   it('should create reporter with passed options', () => {
-    expect(internals(playwrightPerformanceReporter).options).toEqual(options);
+    expect(playwrightPerformanceReporter['options']).toEqual(options);
   });
 
   it('should fall back to json chunk presenter when no presenters are passed', async () => {
@@ -216,7 +203,7 @@ describe('Playwright Performance Reporter', () => {
     process.chdir(outputDir);
     try {
       const reporter = new PlaywrightPerformanceReporter({...options, presenters: undefined});
-      const [presenter] = internals(reporter).presenters;
+      const [presenter] = reporter['presenters'];
       await presenter.close();
 
       expect(presenter).toBeInstanceOf(nativePresenters.jsonChunkPresenter);
@@ -230,124 +217,136 @@ describe('Playwright Performance Reporter', () => {
   describe('browserName', () => {
     it('should ignore metrics fetch when browser client is not setup for onTestBegin', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue(undefined);
-      internals(playwrightPerformanceReporter).buildIdentifier = jest.fn();
-      internals(playwrightPerformanceReporter).createTestPerformance = jest.fn();
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const buildIdentifier = vi.fn();
+      const createTestPerformance = vi.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {buildIdentifier, createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onTestBegin(mockTestCase, mockTestResult);
 
-      expect(internals(playwrightPerformanceReporter).buildIdentifier).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).createTestPerformance).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).executeMetrics).not.toHaveBeenCalled();
+      expect(buildIdentifier).not.toHaveBeenCalled();
+      expect(createTestPerformance).not.toHaveBeenCalled();
+      expect(executeMetrics).not.toHaveBeenCalled();
     });
 
     it('should ignore metrics fetch when browser client is not setup for onTestEnd', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue(undefined);
-      internals(playwrightPerformanceReporter).buildIdentifier = jest.fn();
-      internals(playwrightPerformanceReporter).createTestPerformance = jest.fn();
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const buildIdentifier = vi.fn();
+      const createTestPerformance = vi.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {buildIdentifier, createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onTestEnd(mockTestCase, mockTestResult);
 
-      expect(internals(playwrightPerformanceReporter).buildIdentifier).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).createTestPerformance).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).executeMetrics).not.toHaveBeenCalled();
+      expect(buildIdentifier).not.toHaveBeenCalled();
+      expect(createTestPerformance).not.toHaveBeenCalled();
+      expect(executeMetrics).not.toHaveBeenCalled();
     });
 
     it('should ignore metrics fetch when browser client is not setup for onStepBegin', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue(undefined);
-      internals(playwrightPerformanceReporter).buildIdentifier = jest.fn();
-      internals(playwrightPerformanceReporter).createTestPerformance = jest.fn();
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const buildIdentifier = vi.fn();
+      const createTestPerformance = vi.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {buildIdentifier, createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onStepBegin(mockTestCase, mockTestResult, mockTestStep);
 
-      expect(internals(playwrightPerformanceReporter).buildIdentifier).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).createTestPerformance).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).executeMetrics).not.toHaveBeenCalled();
+      expect(buildIdentifier).not.toHaveBeenCalled();
+      expect(createTestPerformance).not.toHaveBeenCalled();
+      expect(executeMetrics).not.toHaveBeenCalled();
     });
 
     it('should ignore metrics fetch when browser client is not setup for onStepEnd', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue(undefined);
-      internals(playwrightPerformanceReporter).buildIdentifier = jest.fn();
-      internals(playwrightPerformanceReporter).createTestPerformance = jest.fn();
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const buildIdentifier = vi.fn();
+      const createTestPerformance = vi.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {buildIdentifier, createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onStepEnd(mockTestCase, mockTestResult, mockTestStep);
 
-      expect(internals(playwrightPerformanceReporter).buildIdentifier).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).createTestPerformance).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).executeMetrics).not.toHaveBeenCalled();
+      expect(buildIdentifier).not.toHaveBeenCalled();
+      expect(createTestPerformance).not.toHaveBeenCalled();
+      expect(executeMetrics).not.toHaveBeenCalled();
     });
   });
 
   describe('buildIdentifier', () => {
     it('should skip TestPerformance creation when identifier is empty in onTestBegin', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(playwrightPerformanceReporter).createTestPerformance = jest.fn();
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const createTestPerformance = vi.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onTestBegin(mockTestCaseRoot, mockTestResult);
 
-      expect(internals(playwrightPerformanceReporter).createTestPerformance).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).executeMetrics).not.toHaveBeenCalled();
+      expect(createTestPerformance).not.toHaveBeenCalled();
+      expect(executeMetrics).not.toHaveBeenCalled();
     });
 
     it('should create TestPerformance when identifier is filled in onTestBegin', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(playwrightPerformanceReporter).createTestPerformance = jest.fn();
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const createTestPerformance = vi.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onTestBegin(mockTestCase, mockTestResult);
 
-      expect(internals(playwrightPerformanceReporter).createTestPerformance).toHaveBeenCalledWith('1f', 'TEST_CASE_PARENT', 'title > path');
-      expect(internals(playwrightPerformanceReporter).executeMetrics).toHaveBeenCalledWith(undefined, '1f', 'TEST_CASE_PARENT', 'onTest', 'onStart', 'chromium');
+      expect(createTestPerformance).toHaveBeenCalledWith('1f', 'TEST_CASE_PARENT', 'title > path');
+      expect(executeMetrics).toHaveBeenCalledWith(undefined, '1f', 'TEST_CASE_PARENT', 'onTest', 'onStart', 'chromium');
     });
 
     it('should skip TestPerformance creation when identifier is empty in onTestEnd', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {executeMetrics});
       await playwrightPerformanceReporter.onTestEnd(mockTestCaseRoot, mockTestResult);
 
-      expect(internals(playwrightPerformanceReporter).executeMetrics).not.toHaveBeenCalled();
+      expect(executeMetrics).not.toHaveBeenCalled();
     });
 
     it('should create TestPerformance when identifier is filled in onTestEnd', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {executeMetrics});
       await playwrightPerformanceReporter.onTestEnd(mockTestCase, mockTestResult);
 
-      expect(internals(playwrightPerformanceReporter).executeMetrics).toHaveBeenCalledWith(expect.anything(), '1f', 'TEST_CASE_PARENT', 'onTest', 'onStop', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledWith(expect.anything(), '1f', 'TEST_CASE_PARENT', 'onTest', 'onStop', 'chromium');
     });
 
     it('should skip TestPerformance creation when identifier is empty in onStepBegin', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(playwrightPerformanceReporter).createTestPerformance = jest.fn();
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const createTestPerformance = vi.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onStepBegin(mockTestCaseRoot, mockTestResult, mockTestStepEmptyStepName);
 
-      expect(internals(playwrightPerformanceReporter).createTestPerformance).not.toHaveBeenCalled();
-      expect(internals(playwrightPerformanceReporter).executeMetrics).not.toHaveBeenCalled();
+      expect(createTestPerformance).not.toHaveBeenCalled();
+      expect(executeMetrics).not.toHaveBeenCalled();
     });
 
     it('should create TestPerformance when identifier is filled in onStepBegin', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(playwrightPerformanceReporter).createTestPerformance = jest.fn();
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const createTestPerformance = vi.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onStepBegin(mockTestCase, mockTestResult, mockTestStep);
 
-      expect(internals(playwrightPerformanceReporter).createTestPerformance).toHaveBeenCalledWith('1f', expect.anything(), 'file > path');
-      expect(internals(playwrightPerformanceReporter).executeMetrics).toHaveBeenCalledWith(undefined, '1f', expect.anything(), 'onTestStep', 'onStart', 'chromium');
+      expect(createTestPerformance).toHaveBeenCalledWith('1f', expect.anything(), 'file > path');
+      expect(executeMetrics).toHaveBeenCalledWith(undefined, '1f', expect.anything(), 'onTestStep', 'onStart', 'chromium');
     });
 
     it('should skip TestPerformance creation when identifier is empty in onStepEnd', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {executeMetrics});
       await playwrightPerformanceReporter.onStepEnd(mockTestCaseRoot, mockTestResult, mockTestStepEmptyStepName);
 
-      expect(internals(playwrightPerformanceReporter).executeMetrics).not.toHaveBeenCalled();
+      expect(executeMetrics).not.toHaveBeenCalled();
     });
 
     it('should create TestPerformance when identifier is filled in onStepEnd', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(playwrightPerformanceReporter, {executeMetrics});
       await playwrightPerformanceReporter.onStepEnd(mockTestCase, mockTestResult, mockTestStep);
 
-      expect(internals(playwrightPerformanceReporter).executeMetrics).toHaveBeenCalledWith(expect.anything(), '1f', expect.anything(), 'onTestStep', 'onStop', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledWith(expect.anything(), '1f', expect.anything(), 'onTestStep', 'onStop', 'chromium');
     });
   });
 
@@ -356,7 +355,7 @@ describe('Playwright Performance Reporter', () => {
       const pivot = 'Test';
       const customTest = 'Test - Case';
       const customName = 'customName';
-      const results = internals(playwrightPerformanceReporter).createTestPerformance(pivot, customTest, customName);
+      const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
 
       expect(results[pivot][customTest]).not.toBeUndefined();
     });
@@ -364,16 +363,16 @@ describe('Playwright Performance Reporter', () => {
 
   describe('executeMetrics', () => {
     afterEach(() => {
-      internals(playwrightPerformanceReporter).options = options;
+      Object.assign(playwrightPerformanceReporter, {options});
     });
 
     it('should propagate metrics to the metricsEngine', async () => {
       const pivot = 'Test';
       const customTest = 'Test - Case';
       const customName = 'customName';
-      const results = internals(playwrightPerformanceReporter).createTestPerformance(pivot, customTest, customName);
+      const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
       mockMetricsEngine.getMetric.mockReturnValue(Promise.resolve([{metric1: 123}]));
-      await internals(playwrightPerformanceReporter).executeMetrics(results, pivot, customTest, 'onTest', 'onStart', 'chromium');
+      await playwrightPerformanceReporter['executeMetrics'](results, pivot, customTest, 'onTest', 'onStart', 'chromium');
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledTimes(2);
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(options.browsers.chromium?.onTest?.metrics[0], 'onStart');
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(options.browsers.chromium?.onTest?.metrics[1], 'onStart');
@@ -384,9 +383,9 @@ describe('Playwright Performance Reporter', () => {
       const pivot = 'Test';
       const customTest = 'Test - Case';
       const customName = 'customName';
-      const results = internals(playwrightPerformanceReporter).createTestPerformance(pivot, customTest, customName);
-      await internals(playwrightPerformanceReporter).executeMetrics(results, pivot, customTest, 'onTest', 'onStart', 'chromium');
-      await internals(playwrightPerformanceReporter).executeMetrics(results, pivot, customTest, 'onTest', 'onStop', 'chromium');
+      const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
+      await playwrightPerformanceReporter['executeMetrics'](results, pivot, customTest, 'onTest', 'onStart', 'chromium');
+      await playwrightPerformanceReporter['executeMetrics'](results, pivot, customTest, 'onTest', 'onStop', 'chromium');
 
       expect(mockMetricsEngine.runCustomMetric).toHaveBeenCalledTimes(0);
     });
@@ -413,44 +412,46 @@ describe('Playwright Performance Reporter', () => {
           },
         },
       };
-      Object.assign(internals(playwrightPerformanceReporter).getWorkerOfCase('1f'), {latestStepId: 'Test', latestCaseId: 'Case', latestName: 'Test'});
-      internals(playwrightPerformanceReporter).options = optionsWithSamplingMetrics;
+      Object.assign(playwrightPerformanceReporter['getWorkerOfCase']('1f'), {latestStepId: 'Test', latestCaseId: 'Case', latestName: 'Test'});
+      Object.assign(playwrightPerformanceReporter, {options: optionsWithSamplingMetrics});
       mockMetricsEngine.getMetric.mockReturnValue(Promise.resolve([{metric1: 123}]));
-      const results = internals(playwrightPerformanceReporter).createTestPerformance(pivot, customTest, customName);
-      await internals(playwrightPerformanceReporter).executeSamplingMetrics(results, '1f', '2f', 'onTest', 'chromium');
+      const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
+      await playwrightPerformanceReporter['executeSamplingMetrics'](results, '1f', '2f', 'onTest', 'chromium');
 
-      expect(internals(playwrightPerformanceReporter).samplingRunner.get('onTest')?.size).toEqual(1);
+      expect(playwrightPerformanceReporter['samplingRunner'].get('onTest')?.size).toEqual(1);
 
-      internals(playwrightPerformanceReporter).destroySamplingRunner('1f', '2f', 'onTest');
+      playwrightPerformanceReporter['destroySamplingRunner']('1f', '2f', 'onTest');
 
-      expect(internals(playwrightPerformanceReporter).samplingRunner.get('onTest')?.size).toEqual(0);
+      expect(playwrightPerformanceReporter['samplingRunner'].get('onTest')?.size).toEqual(0);
 
       expect(setInterval).toHaveBeenLastCalledWith(expect.any(Function), 10);
-      jest.advanceTimersByTime(1000);
-      jest.runAllTimers();
+      vi.advanceTimersByTime(1000);
+      vi.runAllTimers();
     });
 
     it('should clear every sampling interval of a test', async () => {
-      const clearIntervalSpy = jest.spyOn(globalThis, 'clearInterval');
-      internals(playwrightPerformanceReporter).options = {
-        ...options,
-        browsers: {
-          chromium: {
-            ...options.browsers.chromium,
-            sampling: {
-              metrics: [
-                {samplingTimeoutInMilliseconds: 10, metric: new nativeChromiumObservers.usedJsHeapSize()},
-                {samplingTimeoutInMilliseconds: 20, metric: new nativeChromiumObservers.totalJsHeapSize()},
-              ],
+      const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
+      Object.assign(playwrightPerformanceReporter, {
+        options: {
+          ...options,
+          browsers: {
+            chromium: {
+              ...options.browsers.chromium,
+              sampling: {
+                metrics: [
+                  {samplingTimeoutInMilliseconds: 10, metric: new nativeChromiumObservers.usedJsHeapSize()},
+                  {samplingTimeoutInMilliseconds: 20, metric: new nativeChromiumObservers.totalJsHeapSize()},
+                ],
+              },
             },
           },
         },
-      };
-      const results = internals(playwrightPerformanceReporter).createTestPerformance('1f', '2f', 'name');
-      await internals(playwrightPerformanceReporter).executeSamplingMetrics(results, '1f', '2f', 'onTest', 'chromium');
+      });
+      const results = playwrightPerformanceReporter['createTestPerformance']('1f', '2f', 'name');
+      await playwrightPerformanceReporter['executeSamplingMetrics'](results, '1f', '2f', 'onTest', 'chromium');
       clearIntervalSpy.mockClear();
 
-      internals(playwrightPerformanceReporter).destroySamplingRunner('1f', '2f', 'onTest');
+      playwrightPerformanceReporter['destroySamplingRunner']('1f', '2f', 'onTest');
 
       expect(clearIntervalSpy).toHaveBeenCalledTimes(2);
       clearIntervalSpy.mockRestore();
@@ -460,8 +461,8 @@ describe('Playwright Performance Reporter', () => {
       const pivot = 'Test';
       const customTest = 'Test - Case';
       const customName = 'customName';
-      const results = internals(playwrightPerformanceReporter).createTestPerformance(pivot, customTest, customName);
-      void internals(playwrightPerformanceReporter).executeMetrics(results, pivot, customTest, 'onTest', 'onStart', 'firefox');
+      const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
+      void playwrightPerformanceReporter['executeMetrics'](results, pivot, customTest, 'onTest', 'onStart', 'firefox');
 
       expect(mockMetricsEngine.getMetric).not.toHaveBeenCalled();
       expect(mockMetricsEngine.runCustomMetric).not.toHaveBeenCalled();
@@ -473,7 +474,7 @@ describe('Playwright Performance Reporter', () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
       const calls: string[] = [];
       let finishStop = () => {};
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn(async (_results: unknown, _caseId: string, _stepId: string, _hook: string, hookOrder: string) => {
+      const executeMetrics = vi.fn(async (_results: unknown, _caseId: string, _stepId: string, _hook: string, hookOrder: string) => {
         calls.push(`${hookOrder}:begin`);
         if (hookOrder === 'onStop') {
           await new Promise<void>(resolve => {
@@ -483,6 +484,7 @@ describe('Playwright Performance Reporter', () => {
 
         calls.push(`${hookOrder}:end`);
       });
+      Object.assign(playwrightPerformanceReporter, {executeMetrics});
 
       const stepEnd = playwrightPerformanceReporter.onStepEnd(mockTestCase, mockTestResult, mockTestStep);
       const stepBegin = playwrightPerformanceReporter.onStepBegin(mockTestCase, mockTestResult, mockTestStep);
@@ -508,12 +510,13 @@ describe('Playwright Performance Reporter', () => {
 
       const calls: string[] = [];
       const pending: Array<() => void> = [];
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn(async (_results: unknown, _caseId: string, stepId: string, hook: string) => {
+      const executeMetrics = vi.fn(async (_results: unknown, _caseId: string, stepId: string, hook: string) => {
         calls.push(`${hook}:${stepId}`);
         await new Promise<void>(resolve => {
           pending.push(resolve);
         });
       });
+      Object.assign(playwrightPerformanceReporter, {executeMetrics});
       const outer: TestStep = {...mockTestStep, titlePath: () => ['outer']};
       const inner: TestStep = {...mockTestStep, titlePath: () => ['outer', 'inner']};
 
@@ -539,86 +542,86 @@ describe('Playwright Performance Reporter', () => {
 
     it('should run the next hook when a hook failed', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn()
+      const executeMetrics = vi.fn()
         .mockRejectedValueOnce(new Error('failed'))
         .mockResolvedValue(undefined);
+      Object.assign(playwrightPerformanceReporter, {executeMetrics});
 
       await expect(playwrightPerformanceReporter.onStepEnd(mockTestCase, mockTestResult, mockTestStep)).rejects.toThrow('failed');
       await playwrightPerformanceReporter.onStepEnd(mockTestCase, mockTestResult, mockTestStep);
 
-      expect(internals(playwrightPerformanceReporter).executeMetrics).toHaveBeenCalledTimes(2);
+      expect(executeMetrics).toHaveBeenCalledTimes(2);
     });
 
     it('should close the presenters after the running hooks finished', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      const presenter = options.presenters![0];
       let finishStop = () => {};
-      internals(playwrightPerformanceReporter).executeMetrics = jest.fn(async () => new Promise<void>(resolve => {
+      const executeMetrics = vi.fn(async () => new Promise<void>(resolve => {
         finishStop = resolve;
       }));
+      Object.assign(playwrightPerformanceReporter, {executeMetrics});
 
       void playwrightPerformanceReporter.onTestEnd(mockTestCase, mockTestResult);
-      const end = playwrightPerformanceReporter.onEnd({status: 'passed'} as FullResult);
+      const end = playwrightPerformanceReporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
       await Promise.resolve();
       await Promise.resolve();
 
-      expect(presenter.close).not.toHaveBeenCalled();
+      expect(presenterClose).not.toHaveBeenCalled();
 
       finishStop();
       await end;
 
-      expect(presenter.write).toHaveBeenCalled();
-      expect(presenter.close).toHaveBeenCalled();
+      expect(presenterWrite).toHaveBeenCalled();
+      expect(presenterClose).toHaveBeenCalled();
     });
   });
 
   describe('budgets', () => {
-    let presenter: {write: jest.Mock; close: jest.Mock; delete: jest.Mock};
-    let errorSpy: jest.SpyInstance;
-    let warningSpy: jest.SpyInstance;
+    let presenter: {write: Mock; close: Mock; delete: Mock};
+    let errorSpy: MockInstance;
+    let warningSpy: MockInstance;
 
     const createReporter = (budgets: Options['budgets']) => {
       const reporter = new PlaywrightPerformanceReporter({...options, presenters: [presenter], budgets});
-      internals(reporter).metricsEngine = mockMetricsEngine;
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
       return reporter;
     };
 
-    const getBudgetStore = (reporter: PlaywrightPerformanceReporter) => (reporter as unknown as {budgetStore: BudgetSample[]}).budgetStore;
     const buildResult = (status: FullResult['status']): FullResult => ({status, startTime: new Date(0), duration: 0});
 
     beforeEach(() => {
       presenter = {
-        write: jest.fn().mockResolvedValue(true),
-        close: jest.fn().mockResolvedValue(true),
-        delete: jest.fn().mockResolvedValue(true),
+        write: vi.fn().mockResolvedValue(true),
+        close: vi.fn().mockResolvedValue(true),
+        delete: vi.fn().mockResolvedValue(true),
       };
-      errorSpy = jest.spyOn(Logger, 'error').mockImplementation(() => {});
-      warningSpy = jest.spyOn(Logger, 'warning').mockImplementation(() => {});
-      jest.spyOn(Logger, 'info').mockImplementation(() => {});
+      errorSpy = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+      warningSpy = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+      vi.spyOn(Logger, 'info').mockImplementation(() => {});
     });
 
     afterEach(() => {
-      jest.restoreAllMocks();
+      vi.restoreAllMocks();
     });
 
-    it.each<[string, BudgetRule]>([
-      ['neither max nor min', {metric: 'value'}],
-      ['max less than min', {metric: 'value', max: 1, min: 2}],
-      ['empty metric', {metric: '', max: 1}],
-    ])('should throw on invalid rule with %s', (_, rule) => {
-      expect(() => createReporter({rules: [rule]})).toThrow();
+    it.each<[string, BudgetRule, string]>([
+      ['neither max nor min', {metric: 'value'}, 'at least one of "max" or "min" is required'],
+      ['max less than min', {metric: 'value', max: 1, min: 2}, '"max" must not be less than "min"'],
+      ['empty metric', {metric: '', max: 1}, '"metric" must be a non-empty string'],
+    ])('should throw on invalid rule with %s', (_, rule, message) => {
+      expect(() => createReporter({rules: [rule]})).toThrow(message);
     });
 
     it('should capture final metrics in onTestEnd and onStepEnd', async () => {
       const reporter = createReporter({rules: [{metric: 'largestContentfulPaint', max: 2500}]});
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
       mockMetricsEngine.getMetric.mockResolvedValue([{metric: {largestContentfulPaint: 3000, heap: 'large'}}]);
-      internals(reporter).options.browsers.chromium!.onTestStep = {metrics: [new nativeChromiumObservers.usedJsHeapSize()]};
+      reporter['options'].browsers.chromium!.onTestStep = {metrics: [new nativeChromiumObservers.usedJsHeapSize()]};
 
       await reporter.onTestEnd(mockTestCase, mockTestResult);
       await reporter.onStepEnd(mockTestCase, mockTestResult, mockTestStep);
 
-      expect(getBudgetStore(reporter)).toEqual([
+      expect(reporter['budgetStore']).toEqual([
         {name: 'title > path', metric: {largestContentfulPaint: 3000}},
         {name: 'title > path', metric: {largestContentfulPaint: 3000}},
         {name: 'file > path', metric: {largestContentfulPaint: 3000}},
@@ -632,12 +635,12 @@ describe('Playwright Performance Reporter', () => {
 
       await reporter.onTestEnd(mockTestCase, mockTestResult);
 
-      expect(getBudgetStore(reporter)).toHaveLength(0);
+      expect(reporter['budgetStore']).toHaveLength(0);
     });
 
     it('should fail the run on violation', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      getBudgetStore(reporter).push({name: 'X', metric: {value: 10}});
+      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
       expect(await reporter.onEnd(result)).toEqual({status: 'failed'});
@@ -647,7 +650,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should keep the run passing when budgets are satisfied', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 50}]});
-      getBudgetStore(reporter).push({name: 'X', metric: {value: 10}});
+      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
       expect(await reporter.onEnd(result)).toEqual({status: 'passed'});
@@ -662,7 +665,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should only warn on violation with onViolation warn', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}], onViolation: 'warn'});
-      getBudgetStore(reporter).push({name: 'X', metric: {value: 10}});
+      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
       await reporter.onEnd(result);
@@ -673,7 +676,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should not override an interrupted run', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      getBudgetStore(reporter).push({name: 'X', metric: {value: 10}});
+      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('interrupted');
 
       await reporter.onEnd(result);
@@ -684,7 +687,7 @@ describe('Playwright Performance Reporter', () => {
     it('should enforce budgets when closing presenters fails', async () => {
       presenter.close.mockRejectedValue(new Error('close failed'));
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      getBudgetStore(reporter).push({name: 'X', metric: {value: 10}});
+      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
       expect(await reporter.onEnd(result)).toEqual({status: 'failed'});
@@ -694,7 +697,7 @@ describe('Playwright Performance Reporter', () => {
     it('should delete reports on violation when deleteOnFailure is enabled', async () => {
       options.deleteOnFailure = true;
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      getBudgetStore(reporter).push({name: 'X', metric: {value: 10}});
+      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
 
       await reporter.onEnd(buildResult('passed'));
 
@@ -703,7 +706,8 @@ describe('Playwright Performance Reporter', () => {
 
     it('should close presenters when evaluation fails', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      getBudgetStore(reporter).push(null as unknown as BudgetSample);
+      // @ts-expect-error -- a broken sample, which fails the evaluation
+      reporter['budgetStore'].push(null);
       const result = buildResult('passed');
 
       await reporter.onEnd(result);
@@ -716,22 +720,22 @@ describe('Playwright Performance Reporter', () => {
 
   describe('workers', () => {
     const resultOf = (parallelIndex: number): TestResult => ({...mockTestResult, parallelIndex});
-    const projectTest = (id: string, args: string[]) => ({
+    const projectTest = (id: string, args: string[]): ReportedTestCase => ({
       ...mockTestCase,
       id,
-      parent: {...mockSuite, project: () => ({use: {defaultBrowserType: 'chromium', launchOptions: {args: ['--headless', ...args]}}})},
-    }) as unknown as TestCase;
+      parent: {project: () => ({use: {defaultBrowserType: 'chromium', launchOptions: {args: ['--headless', ...args]}}})},
+    });
 
     afterEach(() => {
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
 
     it('should measure every worker with its own browser connection and port', async () => {
       const reporter = new PlaywrightPerformanceReporter({...options, debuggingPort: {perWorker: true}});
       const firstEngine = new MetricsEngineFixture();
       const secondEngine = new MetricsEngineFixture();
-      internals(reporter).metricsEngine = firstEngine;
-      internals(reporter).workers.set(1, {metricsEngine: secondEngine});
+      Object.assign(reporter, {metricsEngine: firstEngine});
+      Object.assign(reporter['getWorker'](resultOf(1)), {metricsEngine: secondEngine});
       for (const engine of [firstEngine, secondEngine]) {
         engine.getBrowser.mockReturnValue('chromium');
         engine.getMetric.mockResolvedValue([{metric: {}}]);
@@ -748,28 +752,28 @@ describe('Playwright Performance Reporter', () => {
       // Steps of the second test are measured in the browser of the second worker
       firstEngine.getMetric.mockClear();
       secondEngine.getMetric.mockClear();
-      await reporter.onStepBegin(projectTest('second', []), resultOf(1), {...mockTestStep, category: 'test.step'} as TestStep);
+      await reporter.onStepBegin(projectTest('second', []), resultOf(1), {...mockTestStep, category: 'test.step'});
       expect(firstEngine.getMetric).not.toHaveBeenCalled();
-      expect(internals(reporter).workers.get(1)?.latestCaseId).toBe('second');
+      expect(reporter['workers'].get(1)?.latestCaseId).toBe('second');
     });
 
     it('should use the configured base port', () => {
       const reporter = new PlaywrightPerformanceReporter({...options, debuggingPort: {perWorker: true, base: 10_000}});
 
-      expect(internals(reporter).withDebuggingPort({launchOptions: {args: []}}, resultOf(2))).toEqual({launchOptions: {args: ['--remote-debugging-port=10002']}});
-      expect(internals(reporter).withDebuggingPort({}, resultOf(0))).toEqual({launchOptions: {args: ['--remote-debugging-port=10000']}});
+      expect(reporter['withDebuggingPort']({launchOptions: {args: []}}, resultOf(2))).toEqual({launchOptions: {args: ['--remote-debugging-port=10002']}});
+      expect(reporter['withDebuggingPort']({}, resultOf(0))).toEqual({launchOptions: {args: ['--remote-debugging-port=10000']}});
     });
 
     it('should share the connection of the first worker without perWorker', () => {
       const reporter = new PlaywrightPerformanceReporter(options);
       const details = {launchOptions: {args: ['--remote-debugging-port=9222']}};
 
-      expect(internals(reporter).getWorker(resultOf(3))).toBe(internals(reporter).getWorker(resultOf(0)));
-      expect(internals(reporter).withDebuggingPort(details, resultOf(3))).toBe(details);
+      expect(reporter['getWorker'](resultOf(3))).toBe(reporter['getWorker'](resultOf(0)));
+      expect(reporter['withDebuggingPort'](details, resultOf(3))).toBe(details);
     });
 
     it('should stop every sampling interval of a step', async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const reporter = new PlaywrightPerformanceReporter({
         ...options,
         browsers: {
@@ -783,13 +787,13 @@ describe('Playwright Performance Reporter', () => {
           },
         },
       });
-      internals(reporter).metricsEngine = mockMetricsEngine;
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
       mockMetricsEngine.getMetric.mockResolvedValue([]);
-      const results = internals(reporter).createTestPerformance('1f', '2f', 'step');
+      const results = reporter['createTestPerformance']('1f', '2f', 'step');
 
-      await internals(reporter).executeSamplingMetrics(results, '1f', '2f', 'onTestStep', 'chromium');
-      internals(reporter).destroySamplingRunner('1f', '2f', 'onTestStep');
-      await jest.advanceTimersByTimeAsync(100);
+      await reporter['executeSamplingMetrics'](results, '1f', '2f', 'onTestStep', 'chromium');
+      reporter['destroySamplingRunner']('1f', '2f', 'onTestStep');
+      await vi.advanceTimersByTimeAsync(100);
 
       expect(mockMetricsEngine.getMetric).not.toHaveBeenCalled();
     });
@@ -809,28 +813,28 @@ describe('Playwright Performance Reporter', () => {
       attachments: [{name: 'playwright-performance-reporter', contentType: 'application/json', body: body === undefined ? undefined : Buffer.from(body)}],
     });
 
-    let presenter: {write: jest.Mock; close: jest.Mock; delete: jest.Mock};
+    let presenter: {write: Mock; close: Mock; delete: Mock};
     let reporter: PlaywrightPerformanceReporter;
 
     beforeEach(() => {
       presenter = {
-        write: jest.fn().mockResolvedValue(true),
-        close: jest.fn().mockResolvedValue(true),
-        delete: jest.fn().mockResolvedValue(true),
+        write: vi.fn().mockResolvedValue(true),
+        close: vi.fn().mockResolvedValue(true),
+        delete: vi.fn().mockResolvedValue(true),
       };
       reporter = new PlaywrightPerformanceReporter({
         ...options, mode: 'fixture', presenters: [presenter], budgets: {rules: [{metric: 'largestContentfulPaint', max: 2500}]},
       });
-      internals(reporter).metricsEngine = mockMetricsEngine;
-      jest.spyOn(Logger, 'info').mockImplementation(() => {});
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
+      vi.spyOn(Logger, 'info').mockImplementation(() => {});
     });
 
     afterEach(() => {
-      jest.restoreAllMocks();
+      vi.restoreAllMocks();
     });
 
     it('should not measure in the test runner', async () => {
-      const testCase = {...mockTestCase, parent: {...mockSuite, project: () => ({use: {defaultBrowserType: 'chromium'}})}} as unknown as TestCase;
+      const testCase: ReportedTestCase = {...mockTestCase, parent: {project: () => ({use: {defaultBrowserType: 'chromium'}})}};
 
       await reporter.onTestBegin(testCase, mockTestResult);
       await reporter.onStepBegin(testCase, mockTestResult, mockTestStep);
@@ -855,11 +859,11 @@ describe('Playwright Performance Reporter', () => {
     it('should group the budget samples of the attached chunks by the test name', async () => {
       await reporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify([chunk('a', 1000)])));
 
-      expect(internals(reporter).budgetStore).toEqual([{name: 'a', testName: 'title > path', metric: {largestContentfulPaint: 1000}}]);
+      expect(reporter['budgetStore']).toEqual([{name: 'a', testName: 'title > path', metric: {largestContentfulPaint: 1000}}]);
     });
 
     it('should ignore tests without measurements and log invalid ones', async () => {
-      const errorSpy = jest.spyOn(Logger, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(Logger, 'error').mockImplementation(() => {});
 
       await reporter.onTestEnd(mockTestCase, mockTestResult);
       await reporter.onTestEnd(mockTestCase, withAttachment(undefined));
@@ -892,12 +896,12 @@ describe('Playwright Performance Reporter', () => {
 
   describe('conditions', () => {
     afterEach(() => {
-      jest.restoreAllMocks();
+      vi.restoreAllMocks();
     });
 
     const createReporter = (browsers: Options['browsers']) => {
       const reporter = new PlaywrightPerformanceReporter({...options, browsers});
-      internals(reporter).metricsEngine = mockMetricsEngine;
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
       return reporter;
     };
 
@@ -906,38 +910,39 @@ describe('Playwright Performance Reporter', () => {
     });
 
     it('should ignore conditions for other browsers than chromium', () => {
-      const warningSpy = jest.spyOn(Logger, 'warning').mockImplementation(() => {});
+      const warningSpy = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
       const reporter = createReporter({webkit: {conditions: {cpuSlowdown: 4}}});
 
-      expect(internals(reporter).conditions).toEqual({});
+      expect(reporter['conditions']).toEqual({});
       expect(warningSpy).toHaveBeenCalledWith('Conditions are only supported for chromium and are ignored for webkit');
     });
 
     it('should pass the conditions to the browser and record them on the test', async () => {
       const reporter = createReporter({chromium: {conditions: {cpuSlowdown: 4}}});
-      const testCase = {...mockTestCase, parent: {...mockSuite, project: () => ({use: {defaultBrowserType: 'chromium'}})}} as unknown as TestCase;
+      const testCase: ReportedTestCase = {...mockTestCase, parent: {project: () => ({use: {defaultBrowserType: 'chromium'}})}};
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
       mockMetricsEngine.getMetric.mockResolvedValue([]);
 
       await reporter.onTestBegin(testCase, mockTestResult);
 
-      const conditions = internals(reporter).conditions.chromium;
+      const conditions = reporter['conditions'].chromium;
       expect(conditions).toEqual(expect.objectContaining({cpuSlowdown: 4, description: 'CPU 4x slowdown'}));
       expect(mockMetricsEngine.setupBrowser).toHaveBeenCalledWith('chromium', {defaultBrowserType: 'chromium'}, conditions);
-      const [[chunk]] = (options.presenters![0].write as jest.Mock).mock.calls as Array<[Record<string, Record<string, {conditions?: unknown}>>]>;
+      const [[chunk]] = presenterWrite.mock.calls;
       expect(chunk['1f'].TEST_CASE_PARENT.conditions).toBe(conditions);
     });
   });
 
   describe('step selection', () => {
     it('should throw on invalid steps', () => {
-      expect(() => new PlaywrightPerformanceReporter({...options, steps: {categories: ['unknown' as 'hook']}})).toThrow('Invalid steps');
+      // @ts-expect-error -- an unknown category, which is rejected at runtime
+      expect(() => new PlaywrightPerformanceReporter({...options, steps: {categories: ['unknown']}})).toThrow('Invalid steps');
     });
 
     it('should warn about categories the fixture mode does not measure', () => {
-      const warningSpy = jest.spyOn(Logger, 'warning').mockImplementation(() => {});
+      const warningSpy = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
 
-      // eslint-disable-next-line no-new -- the constructor warns, which is what is tested
+      // oxlint-disable-next-line no-new -- the constructor warns, which is what is tested
       new PlaywrightPerformanceReporter({...options, mode: 'fixture', steps: {categories: ['test.step', 'pw:api']}});
 
       expect(warningSpy).toHaveBeenCalledWith('The fixture mode only measures test.step(), the step categories pw:api are ignored');
@@ -946,9 +951,10 @@ describe('Playwright Performance Reporter', () => {
 
     it('should measure the selected Playwright API steps', async () => {
       const reporter = new PlaywrightPerformanceReporter({...options, steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}});
-      internals(reporter).metricsEngine = mockMetricsEngine;
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      internals(reporter).executeMetrics = jest.fn();
+      const executeMetrics = vi.fn();
+      Object.assign(reporter, {executeMetrics});
       const navigation: TestStep = {
         ...mockTestStep, category: 'pw:api', title: 'Navigate to "/"', titlePath: () => ['Navigate to "/"'],
       };
@@ -958,66 +964,66 @@ describe('Playwright Performance Reporter', () => {
 
       await reporter.onStepBegin(mockTestCase, mockTestResult, navigation);
       await reporter.onStepBegin(mockTestCase, mockTestResult, click);
-      await reporter.onStepBegin(mockTestCase, mockTestResult, {...mockTestStep, category: 'test.step'} as TestStep);
+      await reporter.onStepBegin(mockTestCase, mockTestResult, {...mockTestStep, category: 'test.step'});
 
-      expect(internals(reporter).executeMetrics).toHaveBeenCalledTimes(2);
-      expect(internals(reporter).executeMetrics).toHaveBeenCalledWith(expect.anything(), '1f', expect.any(String), 'onTestStep', 'onStart', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledTimes(2);
+      expect(executeMetrics).toHaveBeenCalledWith(expect.anything(), '1f', expect.any(String), 'onTestStep', 'onStart', 'chromium');
     });
   });
 
   describe('executions', () => {
     it('should record the execution of a test and group its budget samples by the test name', async () => {
       const reporter = new PlaywrightPerformanceReporter({...options, budgets: {rules: [{metric: 'value', max: 1}]}});
-      internals(reporter).metricsEngine = mockMetricsEngine;
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
       mockMetricsEngine.getMetric.mockResolvedValue([{metric: {value: 2}}]);
 
-      await reporter.onTestBegin({...mockTestCase, repeatEachIndex: 2} as TestCase, {...mockTestResult, retry: 1});
+      await reporter.onTestBegin({...mockTestCase, repeatEachIndex: 2}, {...mockTestResult, retry: 1});
       await reporter.onTestEnd(mockTestCase, mockTestResult);
 
-      const [[chunk]] = (options.presenters![0].write as jest.Mock).mock.calls as Array<[Record<string, Record<string, {execution?: unknown}>>]>;
+      const [[chunk]] = presenterWrite.mock.calls;
       expect(chunk['1f'].TEST_CASE_PARENT.execution).toEqual({repeatEachIndex: 2, retry: 1});
-      expect(internals(reporter).budgetStore).toContainEqual({name: 'title > path', testName: 'title > path', metric: {value: 2}});
+      expect(reporter['budgetStore']).toContainEqual({name: 'title > path', testName: 'title > path', metric: {value: 2}});
     });
   });
 
   describe('metadata and budget violations', () => {
     afterEach(() => {
-      jest.restoreAllMocks();
+      vi.restoreAllMocks();
     });
 
     it('should write the metadata to the test', async () => {
       const reporter = new PlaywrightPerformanceReporter({...options, metadata: {release: '1.2.3'}});
-      internals(reporter).metricsEngine = mockMetricsEngine;
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
       mockMetricsEngine.getMetric.mockResolvedValue([]);
 
       await reporter.onTestBegin(mockTestCase, mockTestResult);
 
-      const [[chunk]] = (options.presenters![0].write as jest.Mock).mock.calls as Array<[Record<string, Record<string, {metadata?: Record<string, string>}>>]>;
+      const [[chunk]] = presenterWrite.mock.calls;
       expect(chunk['1f'].TEST_CASE_PARENT.metadata).toEqual(expect.objectContaining({release: '1.2.3', node: process.version}));
     });
 
     it('should pass the budget violations to the presenters before closing them', async () => {
-      jest.spyOn(Logger, 'error').mockImplementation(() => {});
-      jest.spyOn(Logger, 'info').mockImplementation(() => {});
+      vi.spyOn(Logger, 'error').mockImplementation(() => {});
+      vi.spyOn(Logger, 'info').mockImplementation(() => {});
       const calls: string[] = [];
-      const presenter: PresenterWriter = {
-        write: jest.fn().mockResolvedValue(true),
-        close: jest.fn(async () => {
+      const presenter = {
+        write: vi.fn().mockResolvedValue(true),
+        close: vi.fn(async () => {
           calls.push('close');
           return true;
         }),
-        delete: jest.fn().mockResolvedValue(true),
-        onBudgetViolations: jest.fn(async () => {
+        delete: vi.fn().mockResolvedValue(true),
+        onBudgetViolations: vi.fn(async () => {
           calls.push('violations');
         }),
-      };
-      const withoutHook: PresenterWriter = {write: jest.fn(), close: jest.fn().mockResolvedValue(true), delete: jest.fn()};
+      } satisfies PresenterWriter;
+      const withoutHook: PresenterWriter = {write: vi.fn(), close: vi.fn().mockResolvedValue(true), delete: vi.fn()};
       const reporter = new PlaywrightPerformanceReporter({
         ...options, presenters: [presenter, withoutHook], budgets: {rules: [{metric: 'value', max: 1}]},
       });
-      internals(reporter).budgetStore.push({name: 'step', metric: {value: 2}});
+      reporter['budgetStore'].push({name: 'step', metric: {value: 2}});
 
       await reporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
 
@@ -1026,11 +1032,11 @@ describe('Playwright Performance Reporter', () => {
     });
 
     it('should not pass violations without budgets', async () => {
-      jest.spyOn(Logger, 'info').mockImplementation(() => {});
-      const onBudgetViolations = jest.fn();
+      vi.spyOn(Logger, 'info').mockImplementation(() => {});
+      const onBudgetViolations = vi.fn();
       const reporter = new PlaywrightPerformanceReporter({
         ...options, presenters: [{
-          write: jest.fn(), close: jest.fn().mockResolvedValue(true), delete: jest.fn(), onBudgetViolations,
+          write: vi.fn(), close: vi.fn().mockResolvedValue(true), delete: vi.fn(), onBudgetViolations,
         }],
       });
 
@@ -1049,15 +1055,18 @@ describe('Playwright Performance Reporter', () => {
         mockMetricsEngine.getMetric.mockResolvedValueOnce(resolved);
       }
 
-      const results = internals(reporter).createTestPerformance('1f', 'step', 'step');
-      internals(reporter).options = {...internals(reporter).options, browsers: {chromium: {onTestStep: {metrics: metrics.map(() => ({name: 'observer'}) as unknown as ChromiumMetricObserver)}}}};
-      await internals(reporter).executeMetrics(results, '1f', 'step', 'onTestStep', 'onStop', 'chromium');
+      const results = reporter['createTestPerformance']('1f', 'step', 'step');
+      const observer: ChromiumMetricObserver = {
+        name: 'observer', plugins: [], async onStart() {}, async onSampling() {}, async onStop() {},
+      };
+      Object.assign(reporter, {options: {...reporter['options'], browsers: {chromium: {onTestStep: {metrics: metrics.map(() => observer)}}}}});
+      await reporter['executeMetrics'](results, '1f', 'step', 'onTestStep', 'onStop', 'chromium');
       return results['1f'].step.stopMetrics as Array<{id?: string; type?: string; metric: Record<string, unknown>}>;
     };
 
     it('should score every page from the metrics of all observers', async () => {
       const reporter = new PlaywrightPerformanceReporter({...options, scoring: {device: 'mobile'}});
-      internals(reporter).metricsEngine = mockMetricsEngine;
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
 
       const stopMetrics = await stopOf(reporter, [
         [page({largestContentfulPaint: 4000, firstContentfulPaint: 3000, cumulativeLayoutShift: 0.25}), {id: 'worker', type: 'worker', metric: {largestContentfulPaint: 1}}],
@@ -1072,12 +1081,12 @@ describe('Playwright Performance Reporter', () => {
 
     it('should not score without enough inputs or when disabled', async () => {
       const reporter = new PlaywrightPerformanceReporter(options);
-      internals(reporter).metricsEngine = mockMetricsEngine;
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
       const withoutInputs = await stopOf(reporter, [[page({largestContentfulPaint: 1000})]]);
       expect(withoutInputs.some(entry => 'performanceScore' in entry.metric)).toBe(false);
 
       const disabled = new PlaywrightPerformanceReporter({...options, scoring: false});
-      internals(disabled).metricsEngine = mockMetricsEngine;
+      Object.assign(disabled, {metricsEngine: mockMetricsEngine});
       const withoutScoring = await stopOf(disabled, [[page({largestContentfulPaint: 1000, totalBlockingTime: 0})]]);
       expect(withoutScoring.some(entry => 'performanceScore' in entry.metric)).toBe(false);
     });

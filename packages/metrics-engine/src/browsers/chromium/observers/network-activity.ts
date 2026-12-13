@@ -12,10 +12,10 @@ import {
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
-} from '../../../types/observers.interfaces.js';
+} from '../../../types/observers.interfaces';
 import {
   nativeChromiumPlugins,
-} from '../plugins/index.js';
+} from '../plugins';
 
 /**
  * Options for the NetworkActivityObserver
@@ -166,7 +166,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     this.startTimes.set(developmentTools, Date.now() / 1000);
     this.common(accumulator, developmentTools, true);
   }
@@ -174,14 +174,14 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     this.common(accumulator, developmentTools, this.includeDetailsInSampling);
   }
 
   /**
    * @inheritdoc
    */
-  async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     this.common(accumulator, developmentTools, true);
     if (this.options?.har) {
       const harFile = await this.writeHar(developmentTools, this.options.har);
@@ -323,7 +323,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
       requestId: event.requestId,
       url: event.request.url,
       method: event.request.method,
-      requestHeaders: event.request.headers as Record<string, string>,
+      requestHeaders: event.request.headers,
       resourceType: event.type ?? 'Other',
       documentUrl: event.documentURL,
       wallTime: event.wallTime,
@@ -343,7 +343,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
     Object.assign(record, {
       status: response.status,
       statusText: response.statusText,
-      responseHeaders: response.headers as Record<string, string>,
+      responseHeaders: response.headers,
       mimeType: response.mimeType,
       protocol: response.protocol,
       timing: response.timing,

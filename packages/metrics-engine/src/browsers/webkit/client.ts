@@ -4,40 +4,35 @@ import {
 } from '@test-metrics/core';
 import {
   type WebkitMetricObserver,
-} from '../../types/observers.interfaces.js';
+} from '../../types/observers.interfaces';
 import {
   type BrowserClient,
-} from '../client.js';
+} from '../client';
 
 export class WebkitDevelopmentTools implements BrowserClient {
   /**
    * @inheritdoc
    */
-  constructor(private readonly options: Record<string, any>) {}
+  public async connect(): Promise<void> {}
 
   /**
    * @inheritdoc
    */
-  async connect(): Promise<void> {}
-
-  /**
-   * @inheritdoc
-   */
-  async getMetric(metric: WebkitMetricObserver): Promise<TargetMetric[]> {
+  public async getMetric(_metric: WebkitMetricObserver): Promise<TargetMetric[]> {
     return [];
   }
 
   /**
    * @inheritdoc
    */
-  destroy() {
+  public destroy() {
     return null;
   }
 
   /**
    * @inheritdoc
    */
-  getBrowserName(): SupportedBrowsers {
+  public getBrowserName(): SupportedBrowsers {
     return 'webkit';
   }
 }

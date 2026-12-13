@@ -1,5 +1,12 @@
 /* eslint-disable @typescript-eslint/naming-convention -- metric names are chosen by the application */
 import vm from 'node:vm';
+import {
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import type CDP from 'chrome-remote-interface';
 import {
   classifyMetric,
@@ -10,10 +17,10 @@ import {
 } from '@test-metrics/core';
 import {
   ChromiumCDPFixture,
-} from '../chromium-cdp.fixture.js';
+} from '../chromium-cdp.fixture';
 import {
   nativeChromiumObservers,
-} from './index.js';
+} from '.';
 
 type Callback = (...arguments_: unknown[]) => void;
 type Entry = Record<string, unknown>;
@@ -23,7 +30,7 @@ type Entry = Record<string, unknown>;
  */
 function createPage(unsupported: string[] = []) {
   const observers: Array<{type?: string; callback: (list: {getEntries: () => Entry[]}) => void; pending: Entry[]}> = [];
-  const observe = jest.fn();
+  const observe = vi.fn();
   const context = vm.createContext({
     PerformanceObserver: class {
       private readonly state: {type?: string; callback: (list: {getEntries: () => Entry[]}) => void; pending: Entry[]};
@@ -33,7 +40,7 @@ function createPage(unsupported: string[] = []) {
         observers.push(this.state);
       }
 
-      observe(options: {type: string}) {
+      public observe(options: {type: string}) {
         observe(options);
         if (unsupported.includes(options.type)) {
           throw new TypeError(`${options.type} is not supported`);
@@ -42,7 +49,7 @@ function createPage(unsupported: string[] = []) {
         this.state.type = options.type;
       }
 
-      takeRecords() {
+      public takeRecords() {
         return this.state.pending.splice(0);
       }
     },
@@ -74,7 +81,7 @@ describe('User timing observer', () => {
 
   beforeEach(() => {
     client = new ChromiumCDPFixture();
-    cdp = client as unknown as CDP.Client;
+    cdp = client.client;
   });
 
   const evaluateIn = (page: ReturnType<typeof createPage>) => {

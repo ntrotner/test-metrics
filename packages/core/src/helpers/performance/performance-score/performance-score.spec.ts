@@ -1,7 +1,12 @@
 import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
   logNormalScore,
   performanceScore,
-} from './index.js';
+} from '.';
 
 describe('Performance score', () => {
   it('should score the control points like Lighthouse', () => {
@@ -19,16 +24,13 @@ describe('Performance score', () => {
       firstContentfulPaint: 3000, largestContentfulPaint: 4000, totalBlockingTime: 600, cumulativeLayoutShift: 0.25,
     };
 
-    expect(performanceScore(atMedian, 'mobile')).toEqual({
-      score: 50,
-      breakdown: {
-        firstContentfulPaint: expect.closeTo(0.5, 5) as number,
-        largestContentfulPaint: expect.closeTo(0.5, 5) as number,
-        totalBlockingTime: expect.closeTo(0.5, 5) as number,
-        cumulativeLayoutShift: expect.closeTo(0.5, 5) as number,
-      },
-      missing: ['speedIndex'],
-    });
+    const score = performanceScore(atMedian, 'mobile');
+    expect(score).toMatchObject({score: 50, missing: ['speedIndex']});
+    expect(Object.keys(score!.breakdown)).toEqual(['firstContentfulPaint', 'largestContentfulPaint', 'totalBlockingTime', 'cumulativeLayoutShift']);
+    for (const value of Object.values(score!.breakdown)) {
+      expect(value).toBeCloseTo(0.5, 5);
+    }
+
     // Same values are better on the slower mobile curves than on desktop
     expect(performanceScore(atMedian, 'desktop')!.score).toBeLessThan(50);
     expect(performanceScore({...atMedian, speedIndex: 5800}, 'mobile')!.missing).toEqual([]);
@@ -39,9 +41,11 @@ describe('Performance score', () => {
       largestContentfulPaint: 1000, firstContentfulPaint: 0, totalBlockingTime: 0, cumulativeLayoutShift: 0,
     });
 
-    expect(score).toEqual({
-      score: 98, breakdown: {largestContentfulPaint: expect.closeTo(0.95, 2) as number, totalBlockingTime: 1, cumulativeLayoutShift: 1}, missing: ['firstContentfulPaint', 'speedIndex'],
+    expect(score).toMatchObject({
+      score: 98, breakdown: {totalBlockingTime: 1, cumulativeLayoutShift: 1}, missing: ['firstContentfulPaint', 'speedIndex'],
     });
+    expect(Object.keys(score!.breakdown)).toEqual(['largestContentfulPaint', 'totalBlockingTime', 'cumulativeLayoutShift']);
+    expect(score!.breakdown.largestContentfulPaint).toBeCloseTo(0.95, 2);
   });
 
   it('should not score without a paint, e.g. right after a navigation', () => {

@@ -2,6 +2,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  isResultAccumulator,
   type PresenterWriter,
   type ResultAccumulator,
   type TargetMetric,
@@ -9,9 +17,23 @@ import {
 } from '@test-metrics/core';
 import {
   nativePresenters,
-} from '../index.js';
+} from '..';
 
 const observation = (value: number): TargetMetric => ({id: 'page', metric: {usedHeap: value}});
+
+/**
+ * Read the merged chunks that the presenter wrote
+ *
+ * @param file output file of the presenter
+ */
+function readResult(file: string): ResultAccumulator {
+  const result: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!isResultAccumulator(result)) {
+    throw new TypeError(`${file} holds no result accumulator`);
+  }
+
+  return result;
+}
 
 /**
  * Chunk like the reporter writes it: a fresh entry that only contains the data of one event
@@ -52,7 +74,7 @@ describe('Json aggregate presenter', () => {
     }
 
     expect(await presenter.close()).toBe(true);
-    return JSON.parse(fs.readFileSync(outputFile, 'utf8')) as ResultAccumulator;
+    return readResult(outputFile);
   };
 
   it('should merge start, sampling and stop chunks of the same step in arrival order', async () => {
@@ -163,7 +185,7 @@ describe('Json aggregate presenter', () => {
     await presenter.write(chunk('case', 'step', {stopMetrics: [observation(3)]}));
     await presenter.close();
 
-    const result = JSON.parse(fs.readFileSync(outputFile, 'utf8')) as ResultAccumulator;
+    const result = readResult(outputFile);
     expect(result.case.step.startMetrics).toEqual([observation(1)]);
     expect(result.case.step.stopMetrics).toEqual([observation(3)]);
   });
@@ -185,11 +207,12 @@ describe('Json aggregate presenter', () => {
   });
 
   it('should fail when object is not serializable', async () => {
-    expect(await presenter.write({key: 2n} as unknown as ResultAccumulator)).toBe(false);
+    // @ts-expect-error -- a value that JSON can't serialize
+    expect(await presenter.write({key: 2n})).toBe(false);
     expect(await presenter.write(chunk('case', 'step', {startMetrics: [observation(1)]}))).toBe(true);
     await presenter.close();
 
-    expect(Object.keys(JSON.parse(fs.readFileSync(outputFile, 'utf8')) as ResultAccumulator)).toEqual(['case']);
+    expect(Object.keys(readResult(outputFile))).toEqual(['case']);
   });
 
   it('should delete file after close', async () => {
