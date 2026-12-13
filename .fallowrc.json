@@ -1,0 +1,52 @@
+// Fallow's correctness gate, see "Fallow" under Development in README.md.
+// Generated output (lib/, coverage/, .turbo/, the reports, history, traces and HAR files of example/, example/.e2e/)
+// is gitignored, which Fallow honors, so it needs no ignorePatterns.
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "resolve": {
+    // The workspace packages export their sources only under this condition, like tsconfig.json and vitest.config.ts
+    "conditions": ["@test-metrics/source"]
+  },
+  // The published package: users import its exports and extend or call the members of its exported classes
+  "publicPackages": ["playwright-performance-reporter"],
+  // Tooling config that no plugin of Fallow discovers: xo loads it by name
+  "supportEntry": ["xo.config.ts"],
+  // The chart presenter resolves chart.js with createRequire(...).resolve('chart.js') and inlines its UMD bundle,
+  // which no static import shows
+  "ignoreDependencies": ["chart.js"],
+  "usedClassMembers": [
+    {
+      // The metrics engine calls the observers through the ChromiumMetricObserver contract
+      "implements": "ChromiumMetricObserver",
+      "members": ["name", "capabilities", "onStart", "onSampling", "onStop"]
+    }
+  ],
+  "rules": {
+    // The gate: these findings fail `fallow dead-code`
+    "unresolved-imports": "error",
+    "unlisted-dependencies": "error",
+    "unused-dependencies": "error",
+    "unused-dev-dependencies": "error",
+    "unused-optional-dependencies": "error",
+    "unused-files": "error",
+    "unused-exports": "error",
+    "unused-types": "error",
+    "unused-enum-members": "error",
+    "unused-class-members": "error",
+    "circular-dependencies": "error",
+    // Every fallow-ignore comment explains itself (`-- <reason>`) and is removed once it matches nothing
+    "require-suppression-reason": "error",
+    "stale-suppressions": "error",
+    // Reported, never blocking: outside of the agreed correctness checks
+    "duplicate-exports": "warn",
+    "unresolved-catalog-references": "warn",
+    "misconfigured-dependency-overrides": "warn",
+    "complexity-cyclomatic": "warn",
+    "complexity-cognitive": "warn",
+    "complexity-crap": "warn",
+    "complexity-file-lines": "warn",
+    "boundary-violation": "warn",
+    "route-collision": "warn",
+    "dynamic-segment-name-conflict": "warn"
+  }
+}
