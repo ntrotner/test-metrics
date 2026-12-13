@@ -114,7 +114,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async write(content: ResultAccumulator): Promise<boolean> {
+  public async write(content: ResultAccumulator): Promise<boolean> {
     for (const [caseId, steps] of Object.entries(content)) {
       for (const [stepId, performance] of Object.entries(steps ?? {})) {
         const key = `${caseId}|${stepId}`;
@@ -137,14 +137,14 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async onBudgetViolations(violations: BudgetViolation[]): Promise<void> {
+  public async onBudgetViolations(violations: BudgetViolation[]): Promise<void> {
     this.violations = violations;
   }
 
   /**
    * @inheritdoc
    */
-  async close(): Promise<boolean> {
+  public async close(): Promise<boolean> {
     this.closing ??= this.finish();
     return this.closing;
   }
@@ -152,7 +152,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async delete(): Promise<boolean> {
+  public async delete(): Promise<boolean> {
     await this.close();
     fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
     return true;

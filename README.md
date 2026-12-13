@@ -195,7 +195,7 @@ test('open profile', async ({page}) => {
 
 Run `npx playwright test`. You get `performance.json` and `performance.html` in the working directory.
 
-A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures four presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity.
+A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures six presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity with HAR files.
 
 ### How it works
 

@@ -139,3 +139,5 @@ example/performance-comparison.html
 
 # Chrome traces of the trace capture observer in the example
 example/traces/
+# HAR files of the network activity observer in the example
+example/har/

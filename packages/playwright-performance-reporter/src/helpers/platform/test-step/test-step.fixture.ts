@@ -7,7 +7,7 @@ export class TestStepFixture implements ReportedTestStep {
 
   constructor(public category: string, public title: string, public parent?: ReportedTestStep, private readonly path: string[] = [title]) {}
 
-  titlePath() {
+  public titlePath() {
     return this.path;
   }
 }

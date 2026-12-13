@@ -134,14 +134,14 @@ export class ComparisonPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async write(content: ResultAccumulator): Promise<boolean> {
+  public async write(content: ResultAccumulator): Promise<boolean> {
     return this.initialize().write(content);
   }
 
   /**
    * Finish the current run and generate the comparison
    */
-  async close(): Promise<boolean> {
+  public async close(): Promise<boolean> {
     this.closing ??= this.finish();
     return this.closing;
   }
@@ -149,7 +149,7 @@ export class ComparisonPresenter implements PresenterWriter {
   /**
    * Remove current run from the history and the generated reports
    */
-  async delete(): Promise<boolean> {
+  public async delete(): Promise<boolean> {
     if (!this.jsonChunkPresenter) {
       // Reports in the output directory belong to a previous run
       return true;
@@ -170,7 +170,7 @@ export class ComparisonPresenter implements PresenterWriter {
    *
    * @returns the report, or undefined if nothing was measured or the comparison failed
    */
-  async getReport(): Promise<ComparisonReport | undefined> {
+  public async getReport(): Promise<ComparisonReport | undefined> {
     await this.close();
     return this.report;
   }

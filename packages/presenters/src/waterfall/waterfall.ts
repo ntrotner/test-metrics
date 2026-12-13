@@ -89,7 +89,7 @@ export class WaterfallPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async write(content: ResultAccumulator): Promise<boolean> {
+  public async write(content: ResultAccumulator): Promise<boolean> {
     for (const [caseId, steps] of Object.entries(content)) {
       for (const [stepId, performance] of Object.entries(steps ?? {})) {
         if (stepId === testCaseParent) {
@@ -111,7 +111,7 @@ export class WaterfallPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async close(): Promise<boolean> {
+  public async close(): Promise<boolean> {
     try {
       const sections = await Promise.all(this.references.map(async reference => this.renderSection(reference)));
       await fs.promises.writeFile(this.filePath, this.renderPage(sections));
@@ -125,7 +125,7 @@ export class WaterfallPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async delete(): Promise<boolean> {
+  public async delete(): Promise<boolean> {
     fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
     return true;
   }

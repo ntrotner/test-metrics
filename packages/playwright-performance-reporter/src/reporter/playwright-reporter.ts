@@ -191,7 +191,7 @@ export class PerformanceReporter implements Reporter {
       ];
   }
 
-  onBegin(_config: FullConfig, _suite: Suite) {}
+  public onBegin(_config: FullConfig, _suite: Suite) {}
 
   /**
    * Measure with an already connected browser client instead of connecting via the debugging port.
@@ -204,7 +204,7 @@ export class PerformanceReporter implements Reporter {
     this.metricsEngine.useBrowser(client);
   }
 
-  async onEnd(result: FullResult) {
+  public async onEnd(result: FullResult) {
     // Playwright doesn't await the other hooks, so the last test can still be measured
     await Promise.all([...this.workers.values()].map(async worker => worker.hookQueue));
 
@@ -237,19 +237,19 @@ export class PerformanceReporter implements Reporter {
     return {status: result.status};
   }
 
-  async onTestBegin(test: ReportedTestCase, result: ReportedTestResult) {
+  public async onTestBegin(test: ReportedTestCase, result: ReportedTestResult) {
     return this.enqueue(this.getWorker(result), 'testBegin', async () => this.handleTestBegin(test, result));
   }
 
-  async onTestEnd(test: ReportedTestCase, result: ReportedTestResult) {
+  public async onTestEnd(test: ReportedTestCase, result: ReportedTestResult) {
     return this.enqueue(this.getWorker(result), 'testEnd', async () => this.handleTestEnd(test, result));
   }
 
-  async onStepBegin(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
+  public async onStepBegin(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
     return this.enqueue(this.getWorker(result), 'stepBegin', async () => this.handleStepBegin(test, result, step));
   }
 
-  async onStepEnd(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
+  public async onStepEnd(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
     return this.enqueue(this.getWorker(result), 'stepEnd', async () => this.handleStepEnd(test, result, step));
   }
 

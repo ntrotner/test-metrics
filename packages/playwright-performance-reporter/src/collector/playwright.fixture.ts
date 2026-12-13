@@ -18,15 +18,15 @@ export class PageFixture extends EventEmitter {
     super();
   }
 
-  url() {
+  public url() {
     return this.currentUrl;
   }
 
-  mainFrame() {
+  public mainFrame() {
     return this.frame;
   }
 
-  navigate(url: string) {
+  public navigate(url: string) {
     this.currentUrl = url;
     this.emit('framenavigated', this.frame);
   }
@@ -44,7 +44,7 @@ export class BrowserContextFixture extends EventEmitter {
     super();
   }
 
-  pages() {
+  public pages() {
     return this.openPages;
   }
 

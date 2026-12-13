@@ -36,7 +36,7 @@ function createPage(supportsLongTasks = true): Page {
   const context = vm.createContext({
     // eslint-disable-next-line @typescript-eslint/naming-convention
     PerformanceObserver: class {
-      observe = observe;
+      public observe = observe;
 
       constructor(callback: (list: {getEntries: () => Array<{duration: number}>}) => void) {
         callbacks.push(callback);

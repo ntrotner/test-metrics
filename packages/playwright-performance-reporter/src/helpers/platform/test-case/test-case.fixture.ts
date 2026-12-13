@@ -11,7 +11,7 @@ export class TestCaseFixture implements ReportedTestCase {
 
   constructor(public id: string, private readonly path: string[]) {}
 
-  titlePath() {
+  public titlePath() {
     return this.path;
   }
 }

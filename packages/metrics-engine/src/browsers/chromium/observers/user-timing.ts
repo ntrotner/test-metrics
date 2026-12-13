@@ -63,21 +63,21 @@ export class UserTimingObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     await this.common(accumulator, developmentTools, true);
   }
 
   /**
    * @inheritdoc
    */
-  async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     await this.common(accumulator, developmentTools, false);
   }
 
   /**
    * @inheritdoc
    */
-  async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     await this.common(accumulator, developmentTools, false);
   }
 

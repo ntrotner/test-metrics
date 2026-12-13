@@ -40,11 +40,11 @@ function createPage(supported = true) {
         states.push(this.state);
       }
 
-      observe(options: unknown) {
+      public observe(options: unknown) {
         observe(options);
       }
 
-      takeRecords() {
+      public takeRecords() {
         return this.state.pending.splice(0);
       }
     }, {supportedEntryTypes: supported ? ['longtask', 'long-animation-frame'] : ['longtask']}),

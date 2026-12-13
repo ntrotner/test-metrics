@@ -144,7 +144,7 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     await this.waitForPreviousTrace(developmentTools);
     if (this.runningTraces.has(developmentTools)) {
       throw new Error('TraceCaptureObserver.onStart command failed: Trace already running');
@@ -169,12 +169,12 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onSampling(_accumulator: Metric, _developmentTools: CDP.Client): Promise<void> {}
+  public async onSampling(_accumulator: Metric, _developmentTools: CDP.Client): Promise<void> {}
 
   /**
    * @inheritdoc
    */
-  async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     const runningTrace = this.runningTraces.get(developmentTools);
     if (!runningTrace) {
       return;

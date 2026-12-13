@@ -23,6 +23,8 @@ export default [
       '@typescript-eslint/no-empty-function': 'off',
       // Observers expose their name as a readonly field, part of the shape of the public observer classes
       '@typescript-eslint/class-literal-property-style': ['error', 'fields'],
+      // Every member of a class states its accessibility, constructors are public anyway
+      '@typescript-eslint/explicit-member-accessibility': ['error', {accessibility: 'explicit', overrides: {constructors: 'no-public'}}],
       // Packages import each other by name, never by a relative path into another package
       'import-x/no-relative-packages': 'error',
       // Xo's own options, plus the lowercase directives of oxlint (`// oxlint-disable-next-line ...`)

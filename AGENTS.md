@@ -31,6 +31,7 @@ Other folders:
 - Shared test doubles are `*.fixture.ts`, next to the file they fake and re-exported by the package's `src/fixtures.ts` (`@test-metrics/<package>/fixtures`, source condition only). Fixtures only serve specs, so the build never contains one and production code is never named after one.
 - Specs don't assert types (`as`), and there is no generic cast helper. A partial double is a fixture class with `vi.fn()` members (like `BrowserClientFixture` in `packages/metrics-engine/src/browsers/client.fixture.ts`) and a typed accessor that hands it out as the real type (`new ChromiumCDPFixture().client`); that accessor holds the only assertion, which `.oxlintrc.json` allows in `*.fixture.ts`. Asymmetric matchers become direct assertions (`toBeCloseTo`, `toBeTypeOf`, `toMatch`, `toMatchObject`), invalid inputs a `// @ts-expect-error -- reason`, parsed JSON `unknown` (or a production type guard such as `isResultAccumulator`), and private members are read or called by bracket access (`reporter['options']`) and replaced with `Object.assign`. Production code narrows with type guards instead. oxlint's type-aware pilot reports both, and an inline `oxlint-disable` of a type-aware rule fails the plain oxlint run as unused.
 - Every helper has its own folder `src/helpers/<group>/<helper>/` (`<helper>.ts`, its spec, an `index.ts` that never exports a fixture), grouped into `performance`, `network` and `platform`.
+- Every class member (fields, methods, accessors, parameter properties) states its accessibility, `public`, `protected` or `private`; only constructors stay without one. xo enforces it with `@typescript-eslint/explicit-member-accessibility`, which only suggests the modifier instead of fixing it.
 - Types and constants live in descriptive `<topic>.interfaces.ts` / `<topic>.consts.ts` files, never in `types.ts`, `constants.ts` or `options.ts`.
 - Packages import each other by name, never by a relative path. Inside the repository the names resolve to the sources through the `@test-metrics/source` export condition.
 - Relative imports in TypeScript have no extension, and a folder is imported by its path, not by `/index` (`from './helpers'`, `from '.'`). tsdown, Vitest and `moduleResolution: bundler` resolve them. xo rejects a `.js`/`.ts` ending and a `/index` segment. The `scripts/*.mjs` run on Node and keep their `.mjs` endings.
@@ -50,7 +51,7 @@ Run them from the repository root with pnpm; the full table is in the README und
 
 `example/` shows how the reporter integrates with a Playwright project, and it is the best way to see how the options in a config affect the output.
 
-- **`example/playwright.config.ts`**: The main config. It registers the reporter with five presenters (JSON chunk, JSON aggregate, chart, comparison, Markdown summary), a budget, observers for `onTest`, `onTestStep` and sampling, and launches Chromium with `--remote-debugging-port=9222`, which the port mode needs for CDP.
+- **`example/playwright.config.ts`**: The main config. It registers the reporter with six presenters (JSON chunk, JSON aggregate, chart, comparison, Markdown summary, waterfall), a budget, observers for `onTest`, `onTestStep` and sampling, and launches Chromium with `--remote-debugging-port=9222`, which the port mode needs for CDP.
 - **`example/playwright.multi-worker.config.ts`**: Parallel workers, each on its own debugging port (`tests-multi-worker/`).
 - **`example/playwright.fixture-mode.config.ts`**: `mode: 'fixture'`, measured inside the workers (`tests-fixture-mode/`, options in `performance-options.fixture-mode.ts`).
 - **`example/tests/example.spec.ts`**: The test suite of the main config, with metrics per `test.step()`.
@@ -69,6 +70,7 @@ The example is a member of the workspace and depends on the reporter via `worksp
 - `example-chart-presenter.html`: The HTML charts.
 - `example-comparison.json` / `example-comparison.html`: The latest run compared against the previous runs in `performance-history/`. Run the example at least twice to get a baseline, and four times to separate noise from real changes.
 - `example-summary.md`: The Markdown summary with the verdicts of the comparison.
+- `example-waterfall.html`: The network waterfalls of the HAR files in `har/`, one per step (`networkActivity({har})` in `onTestStep`).
 - `traces/`: The Chrome traces of `traceCapture`.
 
 The same projects are the e2e suite: `node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]` packs the reporter, installs the tarball and that Playwright version into `example/.e2e/playwright-<version>/`, runs the three configs and fails on a failing test or a report file a config declares but does not write. `pnpm run test:e2e` runs it once against the reporter's installed Playwright, `pnpm run test:matrix` against 1.50.0, 1.58.2 and the latest 1.x, like the `e2e` workflow.

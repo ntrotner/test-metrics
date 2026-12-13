@@ -166,7 +166,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     this.startTimes.set(developmentTools, Date.now() / 1000);
     this.common(accumulator, developmentTools, true);
   }
@@ -174,14 +174,14 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     this.common(accumulator, developmentTools, this.includeDetailsInSampling);
   }
 
   /**
    * @inheritdoc
    */
-  async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     this.common(accumulator, developmentTools, true);
     if (this.options?.har) {
       const harFile = await this.writeHar(developmentTools, this.options.har);

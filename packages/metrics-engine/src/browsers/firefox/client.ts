@@ -13,26 +13,26 @@ export class FirefoxDevelopmentTools implements BrowserClient {
   /**
    * @inheritdoc
    */
-  async connect(): Promise<void> {}
+  public async connect(): Promise<void> {}
 
   /**
    * @inheritdoc
    */
-  async getMetric(_metric: FirefoxMetricObserver): Promise<TargetMetric[]> {
+  public async getMetric(_metric: FirefoxMetricObserver): Promise<TargetMetric[]> {
     return [];
   }
 
   /**
    * @inheritdoc
    */
-  destroy() {
+  public destroy() {
     return null;
   }
 
   /**
    * @inheritdoc
    */
-  getBrowserName(): SupportedBrowsers {
+  public getBrowserName(): SupportedBrowsers {
     return 'firefox';
   }
 }

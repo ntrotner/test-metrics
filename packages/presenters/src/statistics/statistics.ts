@@ -90,7 +90,7 @@ export class StatisticsPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async write(content: ResultAccumulator): Promise<boolean> {
+  public async write(content: ResultAccumulator): Promise<boolean> {
     for (const [caseId, steps] of Object.entries(content)) {
       // The start of a test carries its execution, so a retry begins a new execution
       const isStart = steps?.[testCaseParent]?.execution !== undefined;
@@ -123,7 +123,7 @@ export class StatisticsPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async close(): Promise<boolean> {
+  public async close(): Promise<boolean> {
     try {
       const report = this.buildReport();
       await fs.promises.writeFile(this.filePath, JSON.stringify(report, null, this.options.pretty ? 2 : undefined));
@@ -137,7 +137,7 @@ export class StatisticsPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
-  async delete(): Promise<boolean> {
+  public async delete(): Promise<boolean> {
     fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
     return true;
   }

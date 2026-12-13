@@ -40,7 +40,7 @@ function createPage(unsupported: string[] = []) {
         observers.push(this.state);
       }
 
-      observe(options: {type: string}) {
+      public observe(options: {type: string}) {
         observe(options);
         if (unsupported.includes(options.type)) {
           throw new TypeError(`${options.type} is not supported`);
@@ -49,7 +49,7 @@ function createPage(unsupported: string[] = []) {
         this.state.type = options.type;
       }
 
-      takeRecords() {
+      public takeRecords() {
         return this.state.pending.splice(0);
       }
     },

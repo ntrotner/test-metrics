@@ -31,11 +31,11 @@ function createPage(bufferedEntries: Entry[]) {
         observers.push(this.state);
       }
 
-      observe({type}: {type: string}) {
+      public observe({type}: {type: string}) {
         this.state.pending.push(...bufferedEntries.filter(entry => entry.entryType === type));
       }
 
-      takeRecords() {
+      public takeRecords() {
         return this.state.pending.splice(0);
       }
     },

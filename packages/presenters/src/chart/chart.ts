@@ -34,7 +34,7 @@ export class ChartPresenter extends TimelineDataPresenter {
    *
    * @param content The result accumulator containing test performance data
    */
-  override async write(content: ResultAccumulator): Promise<boolean> {
+  public override async write(content: ResultAccumulator): Promise<boolean> {
     const status = await super.write(content);
     if (status) {
       this.collectArtifacts(content);

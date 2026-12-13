@@ -82,7 +82,7 @@ export class CpuProfilerObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     const unlock = this.startLock.lock();
     if (!unlock) {
       throw new Error('CpuProfilerObserver.onStart command failed: Start already running');
@@ -107,12 +107,12 @@ export class CpuProfilerObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  async onSampling(_accumulator: Metric, _developmentTools: CDP.Client): Promise<void> {}
+  public async onSampling(_accumulator: Metric, _developmentTools: CDP.Client): Promise<void> {}
 
   /**
    * @inheritdoc
    */
-  async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
+  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     try {
       const {profile} = await developmentTools.Profiler.stop();
       Object.assign(accumulator, this.summarizeCpuProfile(profile));

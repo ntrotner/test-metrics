@@ -13,26 +13,26 @@ export class WebkitDevelopmentTools implements BrowserClient {
   /**
    * @inheritdoc
    */
-  async connect(): Promise<void> {}
+  public async connect(): Promise<void> {}
 
   /**
    * @inheritdoc
    */
-  async getMetric(_metric: WebkitMetricObserver): Promise<TargetMetric[]> {
+  public async getMetric(_metric: WebkitMetricObserver): Promise<TargetMetric[]> {
     return [];
   }
 
   /**
    * @inheritdoc
    */
-  destroy() {
+  public destroy() {
     return null;
   }
 
   /**
    * @inheritdoc
    */
-  getBrowserName(): SupportedBrowsers {
+  public getBrowserName(): SupportedBrowsers {
     return 'webkit';
   }
 }
