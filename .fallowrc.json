@@ -26,9 +26,10 @@
     }
   ],
   "rules": {
-    // The gate: these findings fail `fallow dead-code`
+    // The gate: these findings fail `fallow dead-code --fail-on-issues`
     "unresolved-imports": "error",
     "unlisted-dependencies": "error",
+    "unlisted-binaries": "error",
     "unused-dependencies": "error",
     "unused-dev-dependencies": "error",
     "unused-optional-dependencies": "error",
@@ -37,14 +38,25 @@
     "unused-types": "error",
     "unused-enum-members": "error",
     "unused-class-members": "error",
+    "unused-namespace-members": "error",
     "circular-dependencies": "error",
+    "re-export-cycle": "error",
+    "package-cycle": "error",
     // Every fallow-ignore comment explains itself (`-- <reason>`) and is removed once it matches nothing
     "require-suppression-reason": "error",
     "stale-suppressions": "error",
-    // Reported, never blocking: outside of the agreed correctness checks
-    "duplicate-exports": "warn",
-    "unresolved-catalog-references": "warn",
-    "misconfigured-dependency-overrides": "warn",
+    // Outside of the gate. Off rather than warn: --fail-on-issues fails on warnings as well
+    "duplicate-exports": "off",
+    "duplicate-export-aliases": "off",
+    "type-only-dependencies": "off",
+    "test-only-dependencies": "off",
+    "dev-dependencies-in-production": "off",
+    "unused-catalog-entries": "off",
+    "empty-catalog-groups": "off",
+    "unresolved-catalog-references": "off",
+    "unused-dependency-overrides": "off",
+    "misconfigured-dependency-overrides": "off",
+    // Never evaluated by fallow dead-code; advisory in fallow health, fallow audit and bare fallow
     "complexity-cyclomatic": "warn",
     "complexity-cognitive": "warn",
     "complexity-crap": "warn",
