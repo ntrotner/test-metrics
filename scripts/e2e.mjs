@@ -2,8 +2,9 @@
 /**
  * Runs the Playwright projects of `example/` against the packed reporter, as a user installs it.
  * Packs `packages/playwright-performance-reporter`, installs the tarball and `@playwright/test@<version>` into the
- * scratch folder `example/.e2e/playwright-<version>/`, runs the three example configs there and fails on a
+ * scratch folder `example/.e2e/playwright-<version>/`, runs the example configs there and fails on a
  * non-zero exit of Playwright or a report file that one of the configs declares but that was not written.
+ * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
  *
  * Usage: node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]
  * Without the version flag, the version of `@playwright/test` installed for the reporter is used.
@@ -28,7 +29,28 @@ const reporterDir = path.join(rootDir, 'packages', 'playwright-performance-repor
 /**
  * Configs of the example that the suite runs
  */
-export const configs = ['playwright.config.ts', 'playwright.multi-worker.config.ts', 'playwright.fixture-mode.config.ts'];
+export const configs = [
+  'playwright.config.ts',
+  'playwright.multi-worker.config.ts',
+  'playwright.fixture-mode.config.ts',
+  'playwright.budget-failure.config.ts',
+];
+
+/**
+ * Configs whose run has to fail although their tests pass, with the output of every reason and the results of
+ * Playwright's JSON reporter that tell it from a failing test
+ */
+export const expectedFailures = {
+  'playwright.budget-failure.config.ts': {
+    reasons: [
+      // The static budget
+      /Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:/,
+      // The relative budget, against the committed baseline runs
+      /Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)/,
+    ],
+    results: 'example-budget-failure-results.json',
+  },
+};
 
 /**
  * Options of the presenters that name a written report file
@@ -98,6 +120,41 @@ export function expectedReports(configPath) {
 }
 
 /**
+ * @typedef {{stats?: {expected?: number, unexpected?: number}}} PlaywrightResults counts of Playwright's JSON reporter
+ */
+
+/**
+ * Failures of a config that has to fail: it passes only if Playwright exits non-zero, the output names every expected
+ * reason and every test passed, so a failing test, a crash or a skipped rule doesn't count as the expected failure
+ *
+ * @param {string} config file name of the config
+ * @param {{reasons: RegExp[]}} expectation entry of `expectedFailures`
+ * @param {{status: number, output: string, results: PlaywrightResults | undefined}} run exit code, output and parsed JSON results of Playwright
+ * @returns {string[]} failures
+ */
+export function checkExpectedFailure(config, {reasons}, {status, output, results}) {
+  const failures = [];
+  if (status === 0) {
+    failures.push(`${config}: Playwright exited with 0, but the run has to fail`);
+  }
+
+  for (const reason of reasons.filter(candidate => !candidate.test(output))) {
+    failures.push(`${config}: the output does not match ${reason}`);
+  }
+
+  if (results?.stats === undefined) {
+    failures.push(`${config}: the JSON results of Playwright are missing`);
+  } else {
+    const {expected = 0, unexpected = 0} = results.stats;
+    if (expected === 0 || unexpected > 0) {
+      failures.push(`${config}: ${unexpected} of ${expected + unexpected} test(s) failed, but every test has to pass`);
+    }
+  }
+
+  return failures;
+}
+
+/**
  * Run a command with the output of the terminal, its exit code
  *
  * @param {string} command executable
@@ -107,6 +164,35 @@ export function expectedReports(configPath) {
 function run(command, args, cwd) {
   console.log(`\n$ ${command} ${args.join(' ')}  (in ${path.relative(rootDir, cwd) || '.'})`);
   return spawnSync(command, args, {cwd, stdio: 'inherit'}).status ?? 1;
+}
+
+/**
+ * Run a command like `run`, and return its standard output as well
+ *
+ * @param {string} command executable
+ * @param {string[]} args arguments
+ * @param {string} cwd working directory
+ * @returns {{status: number, output: string}} exit code and standard output
+ */
+function runAndCapture(command, args, cwd) {
+  console.log(`\n$ ${command} ${args.join(' ')}  (in ${path.relative(rootDir, cwd) || '.'})`);
+  const {status, stdout} = spawnSync(command, args, {cwd, stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8'});
+  process.stdout.write(stdout ?? '');
+  return {status: status ?? 1, output: stdout ?? ''};
+}
+
+/**
+ * Results of Playwright's JSON reporter, or undefined if the file is missing or invalid
+ *
+ * @param {string} file path of the file
+ * @returns {PlaywrightResults | undefined} parsed results
+ */
+function readResults(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -189,9 +275,17 @@ function runConfigs(scratchDir) {
       fs.rmSync(path.join(scratchDir, report), {force: true});
     }
 
-    const status = run('npx', ['--no-install', 'playwright', 'test', '--config', config], scratchDir);
-    if (status !== 0) {
-      failures.push(`${config}: Playwright exited with ${status}`);
+    const args = ['--no-install', 'playwright', 'test', '--config', config];
+    const expectation = expectedFailures[config];
+    if (expectation) {
+      const {status, output} = runAndCapture('npx', args, scratchDir);
+      const results = readResults(path.join(scratchDir, expectation.results));
+      failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
+    } else {
+      const status = run('npx', args, scratchDir);
+      if (status !== 0) {
+        failures.push(`${config}: Playwright exited with ${status}`);
+      }
     }
 
     for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {

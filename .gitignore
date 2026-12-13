@@ -130,6 +130,8 @@ performance-report*.json
 
 # History of the comparison presenter in the example
 example/performance-history/
+# Working copy of the committed baseline of the budget failure example
+example/performance-history-budget-failure/
 
 # Generated presenter output in the example
 example/example-*.json
