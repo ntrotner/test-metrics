@@ -219,9 +219,39 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
     const metrics = this.options.metrics ?? ['largestContentfulPaint', 'totalBlockingTime', 'JSHeapUsedSize', 'totalNetworkTransferSize'];
     const rows = this.orderedRows();
     const verdictOf = new Map(report?.steps.map(step => [step.key, step]) ?? []);
-    const stepRows = rows.filter(({row}) => !row.isTest);
 
-    const highlights = [`${stepRows.length} step(s)`];
+    const header = ['Test / step', 'Duration', ...metrics.map(metric => metricLabels[metric] ?? metric), ...(report ? ['Verdict'] : [])];
+    const lines = [
+      `## ${this.options.title ?? 'Performance report'}`,
+      '',
+      this.renderHighlights(rows, report),
+      '',
+    ];
+
+    if (report) {
+      lines.push(`> ${cell(report.message)}`, '');
+    }
+
+    // Text columns left, numbers right
+    const alignment = header.map((_, index) => index === 0 || (report && index === header.length - 1) ? '---' : '---:');
+    lines.push(`| ${header.join(' | ')} |`, `|${alignment.join('|')}|`);
+    for (const {row, key, repeat} of rows) {
+      const verdict = report ? [this.describeVerdict(verdictOf.get(key))] : [];
+      lines.push(`| ${[...this.renderRow(row, metrics, repeat), ...verdict].join(' | ')} |`);
+    }
+
+    lines.push(...this.renderBudgets());
+    return `${lines.join('\n')}\n`;
+  }
+
+  /**
+   * Counts of the steps, verdicts and budget results, and the commit of the run, in one line
+   *
+   * @param rows ordered tests and steps
+   * @param report comparison of the run
+   */
+  private renderHighlights(rows: Array<{row: SummaryRow}>, report: ComparisonReport | undefined): string {
+    const highlights = [`${rows.filter(({row}) => !row.isTest).length} step(s)`];
     if (report && report.status !== 'invalid-current-run') {
       const count = (status: StepComparison['status']) => report.steps.filter(step => step.kind === 'step' && step.status === status).length;
       highlights.push(`${count('regressed')} regressed`, `${count('improved')} improved`, `${count('mixed')} mixed`);
@@ -240,31 +270,21 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
       highlights.push(`commit \`${metadata.commit.slice(0, 7)}\``);
     }
 
-    const header = ['Test / step', 'Duration', ...metrics.map(metric => metricLabels[metric] ?? metric), ...(report ? ['Verdict'] : [])];
-    const lines = [
-      `## ${this.options.title ?? 'Performance report'}`,
-      '',
-      highlights.join(' · '),
-      '',
-    ];
+    return highlights.join(' · ');
+  }
 
-    if (report) {
-      lines.push(`> ${cell(report.message)}`, '');
-    }
-
-    // Text columns left, numbers right
-    const alignment = header.map((_, index) => index === 0 || (report && index === header.length - 1) ? '---' : '---:');
-    lines.push(`| ${header.join(' | ')} |`, `|${alignment.join('|')}|`);
-    for (const {row, key, repeat} of rows) {
-      const testName = repeat === undefined ? row.name.replace(/^ > /, '') : `${row.name.replace(/^ > /, '')} (repeat ${repeat + 1})`;
-      const name = row.isTest ? `**${cell(testName)}**` : cell(row.name);
-      const values = metrics.map(metric => formatMetricValue(metric, row.values[metric]));
-      const verdict = report ? [this.describeVerdict(verdictOf.get(key))] : [];
-      lines.push(`| ${[name, formatMetricValue('entityDuration', row.end - row.start), ...values, ...verdict].join(' | ')} |`);
-    }
-
-    lines.push(...this.renderBudgets());
-    return `${lines.join('\n')}\n`;
+  /**
+   * Name, duration and metric values of a test or step as table cells
+   *
+   * @param row merged test or step
+   * @param metrics metrics of the columns
+   * @param repeat repeat index of the test, if it was repeated
+   */
+  private renderRow(row: SummaryRow, metrics: string[], repeat: number | undefined): string[] {
+    const testName = repeat === undefined ? row.name.replace(/^ > /, '') : `${row.name.replace(/^ > /, '')} (repeat ${repeat + 1})`;
+    const name = row.isTest ? `**${cell(testName)}**` : cell(row.name);
+    const values = metrics.map(metric => formatMetricValue(metric, row.values[metric]));
+    return [name, formatMetricValue('entityDuration', row.end - row.start), ...values];
   }
 
   /**

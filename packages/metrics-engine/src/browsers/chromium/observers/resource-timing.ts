@@ -9,7 +9,7 @@ import {
 /**
  * Options for the ResourceTimingObserver
  */
-export type ResourceTimingObserverOptions = {
+type ResourceTimingObserverOptions = {
   /**
    * When true (default), the per-resource details are written to `resourceTimings`.
    */
@@ -24,7 +24,7 @@ export type ResourceTimingObserverOptions = {
 /**
  * Timing breakdown of a single resource in milliseconds
  */
-export type ResourceTimingDetail = {
+type ResourceTimingDetail = {
   name: string;
   initiatorType: string;
   nextHopProtocol: string;
@@ -45,7 +45,7 @@ export type ResourceTimingDetail = {
 /**
  * Aggregated resource timing metrics
  */
-export type ResourceTimingAggregate = {
+type ResourceTimingAggregate = {
   totalResources: number;
   totalTransferSize: number;
   totalEncodedBodySize: number;
@@ -64,7 +64,7 @@ export type ResourceTimingAggregate = {
 /**
  * Resource timing observer result
  */
-export type ResourceTimingResult = ResourceTimingAggregate & {
+type ResourceTimingResult = ResourceTimingAggregate & {
   resourceTimings: ResourceTimingDetail[];
 };
 

@@ -20,7 +20,7 @@ import {
 /**
  * Thresholds to decide if a change is significant
  */
-export type ComparisonSettings = Pick<ComparisonReport['settings'], 'minBaselineRuns' | 'relativeThreshold' | 'zScoreThreshold' | 'comparedMetrics'>;
+type ComparisonSettings = Pick<ComparisonReport['settings'], 'minBaselineRuns' | 'relativeThreshold' | 'zScoreThreshold' | 'comparedMetrics'>;
 
 /**
  * Median absolute deviation scaled to be comparable with the standard deviation

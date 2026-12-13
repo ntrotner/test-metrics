@@ -36,3 +36,43 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  fallow:
+    name: Fallow
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Unit test coverage
+        run: pnpm exec vitest run --coverage --coverage.reporter=json
+      - name: Fallow
+        run: |
+          status=0
+          pnpm exec fallow --config .fallowrc.json || status=$?
+          case "$status" in
+            0) ;;
+            1) echo "::error title=Fallow findings::Fallow reported findings of a rule set to error, see the log of this step" ;;
+            *) echo "::error title=Fallow failed::Fallow exited with $status: a tool, configuration or execution failure, not a finding" ;;
+          esac
+          exit "$status"
+      - name: Fallow health score
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          pnpm exec fallow health --config .fallowrc.json --min-score 95 || status=$?
+          case "$status" in
+            0) ;;
+            1) echo "::error title=Fallow health score::The health score is below 95, see the log of this step" ;;
+            *) echo "::error title=Fallow failed::Fallow exited with $status: a tool, configuration or execution failure, not a finding" ;;
+          esac
+          exit "$status"

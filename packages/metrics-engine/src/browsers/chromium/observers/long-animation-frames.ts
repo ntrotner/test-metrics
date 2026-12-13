@@ -10,7 +10,7 @@ import {
 /**
  * Options for the LongAnimationFramesObserver
  */
-export type LongAnimationFramesObserverOptions = {
+type LongAnimationFramesObserverOptions = {
   /**
    * Amount of scripts in `loafTopScripts`, ranked by their duration. Defaults to 5.
    */
@@ -20,39 +20,6 @@ export type LongAnimationFramesObserverOptions = {
    * Include every frame in `loafFrames`. Defaults to false, as the list can be long.
    */
   includeFrames: boolean;
-};
-
-/**
- * Script that ran in long animation frames, aggregated by its source and function
- */
-export type LongAnimationFrameScript = {
-  sourceURL: string;
-  sourceFunctionName: string;
-
-  /**
-   * What called the script, e.g. `BUTTON#buy.onclick` or `Window.requestAnimationFrame`
-   */
-  invoker: string;
-
-  /**
-   * E.g. `event-listener`, `user-callback`, `classic-script`
-   */
-  invokerType: string;
-
-  /**
-   * Milliseconds the script ran across all long animation frames
-   */
-  duration: number;
-
-  /**
-   * Milliseconds the script spent in forced style and layout
-   */
-  forcedStyleAndLayoutDuration: number;
-
-  /**
-   * Amount of long animation frames the script ran in
-   */
-  count: number;
 };
 
 /**

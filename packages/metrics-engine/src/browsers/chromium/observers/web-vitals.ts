@@ -9,68 +9,11 @@ import {
 /**
  * Options for the WebVitalsObserver
  */
-export type WebVitalsObserverOptions = {
+type WebVitalsObserverOptions = {
   /**
    * Emit what caused the Web Vitals, e.g. the element of the largest contentful paint. Defaults to false.
    */
   attribution?: boolean;
-};
-
-/**
- * Attribution keys of the Web Vitals, emitted with the `attribution` option.
- * Selectors are short descriptions of an element, e.g. `img#hero.banner`, and empty if the element is unknown.
- */
-export type WebVitalsAttributionMetrics = {
-  /**
-   * Selector of the element of the largest contentful paint
-   */
-  lcpElement: string;
-
-  /**
-   * Url of the image of the largest contentful paint, empty for text
-   */
-  lcpUrl: string;
-
-  /**
-   * Milliseconds between the load and the render of the largest contentful paint image
-   */
-  lcpRenderDelay: number;
-
-  /**
-   * Area of the largest contentful paint in pixels
-   */
-  lcpSize: number;
-
-  /**
-   * Selector of the element that moved in the largest layout shift
-   */
-  clsLargestShiftSource: string;
-  clsLargestShiftValue: number;
-
-  /**
-   * Selector of the target of the slowest interaction
-   */
-  inpTarget: string;
-
-  /**
-   * Event of the slowest interaction, e.g. `click`
-   */
-  inpEventType: string;
-
-  /**
-   * Milliseconds from the input until its handlers ran
-   */
-  inpInputDelay: number;
-
-  /**
-   * Milliseconds the handlers of the input ran
-   */
-  inpProcessingDuration: number;
-
-  /**
-   * Milliseconds from the end of the handlers until the next paint
-   */
-  inpPresentationDelay: number;
 };
 
 export class WebVitalsObserver implements ChromiumMetricObserver {

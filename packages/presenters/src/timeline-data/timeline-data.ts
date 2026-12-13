@@ -135,44 +135,26 @@ export class TimelineDataPresenter implements PresenterWriter {
     caseId: string,
     testPerformance: TestPerformance,
   ): TimelineDataPoint | undefined {
-    const labels: string[] = [];
-    const values: number[] = [];
-
     const metricSources = [
       testPerformance.startMetrics,
       testPerformance.stopMetrics,
       testPerformance.samplingMetrics,
     ];
+    const numericMetrics = metricSources
+      .flatMap(metrics => Array.isArray(metrics) ? metrics : [])
+      .flatMap(item => Object.entries(item?.metric ?? {}))
+      .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && !Number.isNaN(entry[1]));
 
-    for (const metrics of metricSources) {
-      if (!Array.isArray(metrics)) {
-        continue;
-      }
-
-      for (const item of metrics) {
-        if (!item?.metric) {
-          continue;
-        }
-
-        for (const [metricName, metricValue] of Object.entries(item.metric)) {
-          if (typeof metricValue === 'number' && !Number.isNaN(metricValue)) {
-            labels.push(metricName);
-            values.push(metricValue);
-          }
-        }
-      }
-    }
-
-    if (labels.length === 0) {
+    if (numericMetrics.length === 0) {
       return undefined;
     }
 
     return {
-      labels,
+      labels: numericMetrics.map(([metricName]) => metricName),
       name: this.testIdToParentNameMap.get(caseId) ?? caseId,
       execution: caseId,
       timestamp: testPerformance.endMeasurement,
-      values,
+      values: numericMetrics.map(([, metricValue]) => metricValue),
     };
   }
 

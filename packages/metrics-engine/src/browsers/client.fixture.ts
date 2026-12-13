@@ -8,8 +8,6 @@ import {
 export class BrowserClientFixture {
   public getMetric = vi.fn();
   public destroy = vi.fn();
-  public getBrowserName = vi.fn();
-  public runCustomObserver = vi.fn();
 
   /**
    * The fixture as the browser client it stands in for, to hand it to the metrics engine

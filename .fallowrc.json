@@ -1,0 +1,57 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "resolve": {
+    "conditions": ["@test-metrics/source"]
+  },
+  "publicPackages": ["playwright-performance-reporter"],
+  "includeEntryExports": true,
+  "supportEntry": ["xo.config.ts"],
+  "ignoreExports": [{"file": "xo.config.ts", "exports": ["default"]}],
+  "ignoreDependencies": ["chart.js"],
+  "health": {
+    "coverage": "coverage/coverage-final.json",
+    "ignore": ["**/*.spec.ts", "**/*.spec.mjs"]
+  },
+  "usedClassMembers": [
+    {
+      "implements": "ChromiumMetricObserver",
+      "members": ["name", "capabilities", "onStart", "onSampling", "onStop"]
+    }
+  ],
+  "rules": {
+    "unresolved-imports": "error",
+    "unlisted-dependencies": "error",
+    "unlisted-binaries": "error",
+    "unused-dependencies": "error",
+    "unused-dev-dependencies": "error",
+    "unused-optional-dependencies": "error",
+    "unused-files": "error",
+    "unused-exports": "error",
+    "unused-types": "error",
+    "unused-enum-members": "error",
+    "unused-class-members": "error",
+    "unused-namespace-members": "error",
+    "circular-dependencies": "error",
+    "re-export-cycle": "error",
+    "package-cycle": "error",
+    "require-suppression-reason": "error",
+    "stale-suppressions": "error",
+    "duplicate-exports": "off",
+    "duplicate-export-aliases": "off",
+    "type-only-dependencies": "off",
+    "test-only-dependencies": "off",
+    "dev-dependencies-in-production": "off",
+    "unused-catalog-entries": "off",
+    "empty-catalog-groups": "off",
+    "unresolved-catalog-references": "off",
+    "unused-dependency-overrides": "off",
+    "misconfigured-dependency-overrides": "off",
+    "complexity-cyclomatic": "error",
+    "complexity-cognitive": "error",
+    "complexity-crap": "error",
+    "complexity-file-lines": "error",
+    "boundary-violation": "warn",
+    "route-collision": "warn",
+    "dynamic-segment-name-conflict": "warn"
+  }
+}

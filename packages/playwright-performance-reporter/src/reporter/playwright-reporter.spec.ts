@@ -29,6 +29,7 @@ import {
   type BudgetRule,
   type BudgetRuleResolution,
   Logger,
+  testCaseParent,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -457,6 +458,39 @@ describe('Playwright Performance Reporter', () => {
 
       expect(clearIntervalSpy).toHaveBeenCalledTimes(2);
       clearIntervalSpy.mockRestore();
+    });
+
+    it('should write a sample into the latest step of the worker without changing the results', async () => {
+      const worker = playwrightPerformanceReporter['getWorkerOfCase']('1f');
+      Object.assign(worker, {latestCaseId: '1f', latestStepId: '2f', latestName: 'step'});
+      mockMetricsEngine.getMetric.mockResolvedValue([{metric: {usedHeap: 42}}]);
+      const results = playwrightPerformanceReporter['createTestPerformance']('1f', testCaseParent, 'test');
+      const metric = new nativeChromiumObservers.usedJsHeapSize();
+
+      await playwrightPerformanceReporter['sampleMetric'](results, worker, metric);
+
+      expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(metric, 'onSampling');
+      expect(presenterWrite).toHaveBeenCalledTimes(1);
+      const [written] = presenterWrite.mock.calls[0];
+      expect(written['1f']['2f']).toMatchObject({name: 'step', samplingMetrics: [{metric: {usedHeap: 42}}], endMeasurementOffset: 0});
+      expect(written['1f']['2f'].endMeasurement).toBeTypeOf('number');
+      expect(written['1f'][testCaseParent]).toEqual(results['1f'][testCaseParent]);
+      expect(results['1f']['2f']).toBeUndefined();
+    });
+
+    it('should not write a sample without a measurement or an active test or step', async () => {
+      const worker = playwrightPerformanceReporter['getWorkerOfCase']('1f');
+      const results = playwrightPerformanceReporter['createTestPerformance']('1f', '2f', 'step');
+      const metric = new nativeChromiumObservers.usedJsHeapSize();
+
+      mockMetricsEngine.getMetric.mockResolvedValue([{metric: {usedHeap: 42}}]);
+      await playwrightPerformanceReporter['sampleMetric'](results, worker, metric);
+
+      Object.assign(worker, {latestCaseId: '1f', latestStepId: '2f', latestName: 'step'});
+      mockMetricsEngine.getMetric.mockResolvedValue(undefined);
+      await playwrightPerformanceReporter['sampleMetric'](results, worker, metric);
+
+      expect(presenterWrite).not.toHaveBeenCalled();
     });
 
     it('should not propagate tests to the metricsEngine if no metrics are registered', () => {

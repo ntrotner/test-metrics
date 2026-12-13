@@ -1,7 +1,7 @@
 /**
  * Device profile of the Lighthouse scoring curves
  */
-export type ScoringDevice = 'mobile' | 'desktop';
+type ScoringDevice = 'mobile' | 'desktop';
 
 /**
  * Metric of the performance score with its weight and the control points of its log-normal curve
@@ -29,7 +29,7 @@ type ScoringCurve = {
 /**
  * Speed Index, which is part of the Lighthouse score, but not measured by an observer
  */
-export const speedIndexMetric = 'speedIndex';
+const speedIndexMetric = 'speedIndex';
 
 /**
  * Weights and control points of Lighthouse 10 to 12
@@ -117,7 +117,7 @@ export function logNormalScore(curve: {p10: number; median: number}, value: numb
 /**
  * Lighthouse-like performance score of measured metrics
  */
-export type PerformanceScore = {
+type PerformanceScore = {
   /**
    * Score between 0 and 100
    */

@@ -20,7 +20,7 @@ import {
 /**
  * Options for the NetworkActivityObserver
  */
-export type NetworkActivityObserverOptions = Partial<ObserverOptions> & {
+type NetworkActivityObserverOptions = Partial<ObserverOptions> & {
   /**
    * When true, sampling returns full details array. When false (default), only aggregated values.
    */
@@ -41,7 +41,7 @@ export type NetworkActivityObserverOptions = Partial<ObserverOptions> & {
 /**
  * Options of the HAR export
  */
-export type NetworkHarOptions = {
+type NetworkHarOptions = {
   /**
    * Folder for the HAR files. Created if missing.
    */
@@ -61,7 +61,7 @@ export type NetworkHarOptions = {
 /**
  * Network activity data for a single request
  */
-export type NetworkActivity = {
+type NetworkActivity = {
   requestId: string;
   url: string;
   method: string;
@@ -74,7 +74,7 @@ export type NetworkActivity = {
 /**
  * Aggregated network metrics
  */
-export type NetworkAggregatedMetrics = {
+type NetworkAggregatedMetrics = {
   totalNetworkRequests: number;
   totalNetworkTransferSize: number;
   totalNetworkDuration: number;
@@ -83,7 +83,7 @@ export type NetworkAggregatedMetrics = {
 /**
  * Network activity observer result
  */
-export type NetworkActivityResult = NetworkAggregatedMetrics & NetworkBreakdownMetrics & {
+type NetworkActivityResult = NetworkAggregatedMetrics & NetworkBreakdownMetrics & {
   networkActivities: NetworkActivity[];
 
   /**
@@ -96,7 +96,7 @@ export type NetworkActivityResult = NetworkAggregatedMetrics & NetworkBreakdownM
  * Requests and transfer size of third parties and per resource type, e.g. `totalNetworkScriptTransferSize`.
  * Resource types are only reported once a request of the type was seen.
  */
-export type NetworkBreakdownMetrics = {
+type NetworkBreakdownMetrics = {
   totalNetworkThirdPartyRequests: number;
   totalNetworkThirdPartyTransferSize: number;
 } & Record<`totalNetwork${string}Requests` | `totalNetwork${string}TransferSize`, number>;

@@ -11,11 +11,6 @@ export type SendCallback = (error: boolean, response?: unknown) => void;
 
 export class ChromiumCDPFixture {
   public send = vi.fn();
-  public on = vi.fn();
-  public Debugger = {
-    pause: vi.fn().mockReturnValue(Promise.resolve(true)),
-    resume: vi.fn().mockReturnValue(Promise.resolve(true)),
-  };
 
   public HeapProfiler = {
     addHeapSnapshotChunk: vi.fn(),

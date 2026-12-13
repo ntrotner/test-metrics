@@ -43,7 +43,7 @@ export const entityDurationMetric = 'entityDuration';
 /**
  * Durations of the requests of a test or step, measured once between its start and stop by `requestTiming`
  */
-export const requestDurationPrefixes = ['requestDuration', 'requestTtfb', 'apiRequestDuration'];
+const requestDurationPrefixes = ['requestDuration', 'requestTtfb', 'apiRequestDuration'];
 
 /**
  * Whether a metric is a request duration of `requestTiming`

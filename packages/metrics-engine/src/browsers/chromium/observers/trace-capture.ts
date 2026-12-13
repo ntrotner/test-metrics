@@ -48,7 +48,7 @@ const tracingCompleteTimeoutInMilliseconds = 30_000;
 /**
  * Options for the TraceCaptureObserver
  */
-export type TraceCaptureObserverOptions = ObserverOptions & {
+type TraceCaptureObserverOptions = ObserverOptions & {
   /**
    * Folder for the trace files. Created if missing.
    */
@@ -95,7 +95,7 @@ type RunningTrace = {
 /**
  * Summary of a written trace
  */
-export type TraceCaptureResult = {
+type TraceCaptureResult = {
   /**
    * Path of the trace file
    */

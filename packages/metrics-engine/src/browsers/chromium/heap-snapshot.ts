@@ -3,7 +3,7 @@ import type CDP from 'chrome-remote-interface';
 /**
  * Objects of a class that were added between two heap snapshots
  */
-export type HeapDiffClass = {
+type HeapDiffClass = {
   /**
    * Constructor name, or the node type in parentheses, e.g. `(string)`
    */
@@ -19,7 +19,7 @@ export type HeapDiffClass = {
 /**
  * Objects that are in the later snapshot, but not in the earlier one
  */
-export type HeapDiff = {
+type HeapDiff = {
   addedObjects: number;
   addedBytes: number;
 

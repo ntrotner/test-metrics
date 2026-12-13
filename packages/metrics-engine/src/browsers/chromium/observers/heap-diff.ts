@@ -20,7 +20,7 @@ import {
 /**
  * Options for the HeapDiffObserver
  */
-export type HeapDiffObserverOptions = {
+type HeapDiffObserverOptions = {
   /**
    * Amount of classes in `heapDiffTopClasses`. Defaults to 20.
    */
