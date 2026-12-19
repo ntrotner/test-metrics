@@ -175,7 +175,7 @@ export class ChromiumSessionDevelopmentTools extends ChromiumDevelopmentTools {
    * @param target changed metadata
    */
   public updateTarget(targetId: string, target: Partial<CDP.Target>): void {
-    if (this.targets[targetId]) {
+    if (Object.hasOwn(this.targets, targetId)) {
       Object.assign(this.targets[targetId], target);
     }
   }

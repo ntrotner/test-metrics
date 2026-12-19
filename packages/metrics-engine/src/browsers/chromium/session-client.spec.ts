@@ -84,6 +84,13 @@ describe('CDP session client', () => {
     await expect(Promise.resolve(client)).resolves.toBe(client);
   });
 
+  it('should not alter the prototype of objects when updating a target', () => {
+    const developmentTools = new ChromiumSessionDevelopmentTools();
+    developmentTools.updateTarget('__proto__', {url: 'https://polluted.com'});
+
+    expect(Reflect.get({}, 'url')).toBeUndefined();
+  });
+
   it('should measure added targets without discovering any', async () => {
     const developmentTools = new ChromiumSessionDevelopmentTools();
     session.send.mockImplementation(async () => ({metrics: [{name: 'JSHeapUsedSize', value: 10}]}));
