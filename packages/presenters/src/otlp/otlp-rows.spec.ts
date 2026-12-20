@@ -50,6 +50,7 @@ describe('addChunk', () => {
       start: 1000,
       end: 1200,
       values: {JSHeapUsedSize: 2, totalBlockingTime: 5},
+      pageMetrics: new Set(['JSHeapUsedSize', 'totalBlockingTime']),
     }]);
   });
 
@@ -69,6 +70,15 @@ describe('addChunk', () => {
     ]);
 
     expect(rows.get('case-1|TEST_CASE_PARENT')?.values).toEqual({JSHeapUsedSize: 2});
+  });
+
+  it('keeps the later value of other targets without a page', () => {
+    const rows = collect([
+      {'case-1': {TEST_CASE_PARENT: performance(1000, 1100, [{type: 'worker', metric: {JSHeapUsedSize: 1}}])}},
+      {'case-1': {TEST_CASE_PARENT: performance(1000, 1200, [{type: 'worker', metric: {JSHeapUsedSize: 2}}, {type: 'iframe', metric: {JSHeapUsedSize: 3}}])}},
+    ]);
+
+    expect(rows.get('case-1|TEST_CASE_PARENT')?.values).toEqual({JSHeapUsedSize: 3});
   });
 
   it('drops values that are not finite numbers', () => {
@@ -108,10 +118,10 @@ describe('addChunk', () => {
 
     expect([...rows.values()]).toEqual([
       {
-        caseId: 'case-1', stepId: 'TEST_CASE_PARENT', name: 'loads the page', isTest: true, start: 1000, end: 1100, values: {}, metadata: {commit: 'abc'}, repeatEachIndex: 1,
+        caseId: 'case-1', stepId: 'TEST_CASE_PARENT', name: 'loads the page', isTest: true, start: 1000, end: 1100, values: {}, pageMetrics: new Set(), metadata: {commit: 'abc'}, repeatEachIndex: 1,
       },
       {
-        caseId: 'case-1', stepId: 'step-1', name: 'open menu', isTest: false, start: 1010, end: 1050, values: {},
+        caseId: 'case-1', stepId: 'step-1', name: 'open menu', isTest: false, start: 1010, end: 1050, values: {}, pageMetrics: new Set(),
       },
     ]);
   });

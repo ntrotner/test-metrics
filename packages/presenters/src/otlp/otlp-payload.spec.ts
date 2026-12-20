@@ -19,6 +19,7 @@ const testRow: OtlpRow = {
   start: 1_734_700_000_000,
   end: 1_734_700_000_123,
   values: {JSHeapUsedSize: 2048, totalBlockingTime: 12.5},
+  pageMetrics: new Set(['JSHeapUsedSize', 'totalBlockingTime']),
   metadata: {commit: 'abc123', branch: 'main'},
   repeatEachIndex: 0,
 };
@@ -31,6 +32,7 @@ const stepRow: OtlpRow = {
   start: 1_734_700_000_010,
   end: 1_734_700_000_100,
   values: {JSHeapUsedSize: 1024},
+  pageMetrics: new Set(['JSHeapUsedSize']),
 };
 
 describe('buildExportRequest', () => {

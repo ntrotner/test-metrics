@@ -16,8 +16,15 @@ import {
 const collectValues = (row: OtlpRow, stopMetrics: TargetMetric[]): void => {
   for (const targetMetric of stopMetrics) {
     for (const [metric, value] of Object.entries(targetMetric?.metric ?? {})) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        continue;
+      }
+
       // Pages describe the test better than workers or frames
-      if (typeof value === 'number' && Number.isFinite(value) && (targetMetric.type === 'page' || !(metric in row.values))) {
+      if (targetMetric.type === 'page') {
+        row.pageMetrics.add(metric);
+        row.values[metric] = value;
+      } else if (!row.pageMetrics.has(metric)) {
         row.values[metric] = value;
       }
     }
@@ -35,7 +42,7 @@ export const addChunk = (rows: Map<string, OtlpRow>, chunk: ResultAccumulator): 
     for (const [stepId, performance] of Object.entries(steps ?? {})) {
       const key = `${caseId}|${stepId}`;
       const row = rows.get(key) ?? {
-        caseId, stepId, name: performance.name, isTest: stepId === testCaseParent, start: performance.startMeasurement, end: performance.endMeasurement, values: {},
+        caseId, stepId, name: performance.name, isTest: stepId === testCaseParent, start: performance.startMeasurement, end: performance.endMeasurement, values: {}, pageMetrics: new Set<string>(),
       };
       row.start = Math.min(row.start, performance.startMeasurement);
       row.end = Math.max(row.end, performance.endMeasurement);

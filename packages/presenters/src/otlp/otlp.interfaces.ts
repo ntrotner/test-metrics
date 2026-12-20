@@ -23,6 +23,11 @@ export type OtlpRow = {
   values: Record<string, number>;
 
   /**
+   * Metrics whose value came from a page, which later values of other targets do not replace
+   */
+  pageMetrics: Set<string>;
+
+  /**
    * Information about the run, recorded on the test
    */
   metadata?: Record<string, string>;
