@@ -18,26 +18,18 @@ import {
   type ResultAccumulator,
   type PresenterWriter,
   defaultDebuggingPort,
-  type Metric,
-  type TargetMetric,
   type BudgetSample,
   type AppliedConditions,
-  supportedBrowsers,
   type BudgetEvaluation,
   type BudgetRule,
   type BudgetRuleResolution,
   type RunMetadata,
   evaluateBudgetRules,
-  formatBudgetSkip,
-  formatBudgetViolation,
   isRelativeBudgetRule,
   unthrottledDescription,
   validateBudgetRules,
-  resolveConditions,
-  isResultAccumulator,
   Logger,
   collectRunMetadata,
-  performanceScore,
 } from '@test-metrics/core';
 import {
   type Options,
@@ -60,25 +52,25 @@ import {
 import {
   buildTestCaseIdentifier,
   buildTestPerformance,
-} from '../helpers/platform/test-case';
-import {
   buildTestStepIdentifier,
-} from '../helpers/platform/test-step';
-import {
   createStepFilter,
-} from '../helpers/platform/step-selection';
+  logBudgetEvaluation,
+  sampledChunkOf,
+  resolveBrowserConditions,
+  configuredDebuggingPortOf,
+  withDebuggingPortArgument,
+  enqueueHook,
+  closePresenters,
+  deleteFromPresenters,
+  notifyBudgetEvaluation,
+  parseWorkerMeasurements,
+  budgetSamplesOf,
+  resolutionsFor,
+  scorePages,
+} from '../helpers';
 import {
-  isBudgetRuleResolution,
-} from './reporter.guards';
-import {
-  type HookKind,
   type WorkerContext,
 } from './reporter.interfaces';
-
-/**
- * Hooks that may measure concurrently when Playwright calls them one after another, e.g. the ends of nested steps
- */
-const concurrentHookKinds = new Set<HookKind>(['stepBegin', 'stepEnd']);
 
 export class PerformanceReporter implements Reporter {
   /**
@@ -128,7 +120,7 @@ export class PerformanceReporter implements Reporter {
   /**
    * Validated throttling conditions per browser
    */
-  private readonly conditions: Partial<Record<SupportedBrowsers, AppliedConditions>> = {};
+  private readonly conditions: Partial<Record<SupportedBrowsers, AppliedConditions>>;
 
   /**
    * Conditions of the first test that recorded them, which relative budgets select their baseline for
@@ -154,13 +146,10 @@ export class PerformanceReporter implements Reporter {
       validateBudgetRules(options.budgets.rules);
     }
 
-    for (const browser of supportedBrowsers) {
-      const conditions = resolveConditions(options.browsers[browser]?.conditions);
-      if (conditions && browser !== 'chromium') {
-        Logger.warning(`Conditions are only supported for chromium and are ignored for ${browser}`);
-      } else if (conditions) {
-        this.conditions[browser] = conditions;
-      }
+    const {conditions, ignored} = resolveBrowserConditions(options.browsers);
+    this.conditions = conditions;
+    for (const browser of ignored) {
+      Logger.warning(`Conditions are only supported for chromium and are ignored for ${browser}`);
     }
 
     this.isMeasuredStep = createStepFilter(options.steps);
@@ -201,14 +190,13 @@ export class PerformanceReporter implements Reporter {
     // Enforce budgets before closing presenters, so a failing presenter can't skip it
     const evaluation = await this.enforceBudgets(result);
     if (evaluation) {
-      await Promise.allSettled(this.presenters.map(async presenter => presenter.onBudgetViolations?.(evaluation.violations)));
-      await Promise.allSettled(this.presenters.map(async presenter => presenter.onBudgetSkipped?.(evaluation.skipped)));
+      await notifyBudgetEvaluation(this.presenters, evaluation);
     }
 
     let closeStatus: boolean;
 
     try {
-      closeStatus = await this.closePresenters();
+      closeStatus = await closePresenters(this.presenters);
     } catch {
       closeStatus = false;
     }
@@ -219,7 +207,7 @@ export class PerformanceReporter implements Reporter {
     }
 
     if (result.status !== 'passed' && this.options.deleteOnFailure) {
-      await this.deleteFromPresenters();
+      await deleteFromPresenters(this.presenters);
       Logger.info('Test failed and file deleted');
     } else {
       Logger.info('Successfully closed presenters');
@@ -229,19 +217,19 @@ export class PerformanceReporter implements Reporter {
   }
 
   public async onTestBegin(test: ReportedTestCase, result: ReportedTestResult): Promise<void> {
-    return this.enqueue(this.getWorker(result), 'testBegin', async () => this.handleTestBegin(test, result));
+    return enqueueHook(this.getWorker(result), 'testBegin', async () => this.handleTestBegin(test, result));
   }
 
   public async onTestEnd(test: ReportedTestCase, result: ReportedTestResult): Promise<void> {
-    return this.enqueue(this.getWorker(result), 'testEnd', async () => this.handleTestEnd(test, result));
+    return enqueueHook(this.getWorker(result), 'testEnd', async () => this.handleTestEnd(test, result));
   }
 
   public async onStepBegin(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep): Promise<void> {
-    return this.enqueue(this.getWorker(result), 'stepBegin', async () => this.handleStepBegin(test, result, step));
+    return enqueueHook(this.getWorker(result), 'stepBegin', async () => this.handleStepBegin(test, result, step));
   }
 
   public async onStepEnd(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep): Promise<void> {
-    return this.enqueue(this.getWorker(result), 'stepEnd', async () => this.handleStepEnd(test, result, step));
+    return enqueueHook(this.getWorker(result), 'stepEnd', async () => this.handleStepEnd(test, result, step));
   }
 
   /**
@@ -276,20 +264,13 @@ export class PerformanceReporter implements Reporter {
     }
 
     this.caseToWorker.set(id, worker);
-    worker.latestCaseId = id;
-    worker.latestStepId = testCaseParent;
-    worker.latestName = name;
-
+    Object.assign(worker, {latestCaseId: id, latestStepId: testCaseParent, latestName: name});
     this.testNames.set(id, name);
     const results = this.createTestPerformance(id, testCaseParent, name);
     const testPerformance = results?.[id]?.[testCaseParent];
     if (testPerformance !== undefined) {
-      testPerformance.execution = {repeatEachIndex: test.repeatEachIndex, retry: result.retry};
-      testPerformance.metadata = this.metadata;
       const conditions = this.conditions[browserName];
-      if (conditions) {
-        testPerformance.conditions = conditions;
-      }
+      Object.assign(testPerformance, {execution: {repeatEachIndex: test.repeatEachIndex, retry: result.retry}, metadata: this.metadata}, conditions ? {conditions} : {});
     }
 
     await this.executeMetrics(results, id, testCaseParent, 'onTest', 'onStart', browserName);
@@ -337,31 +318,14 @@ export class PerformanceReporter implements Reporter {
    * Measure at onStepBegin
    */
   private async handleStepBegin(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
-    if (this.options.mode === 'fixture') {
+    const measured = this.measuredStepOf(test, result, step);
+    if (!measured) {
       return;
     }
 
+    const {browserName, caseIdentifier, stepIdentifier} = measured;
     const worker = this.getWorker(result);
-    const browserName = worker.metricsEngine.getBrowser();
-    if (!browserName) {
-      // Browser not stable
-      return;
-    }
-
-    if (!this.isMeasuredStep(step)) {
-      return;
-    }
-
-    const caseIdentifier = buildTestCaseIdentifier(test);
-    const stepIdentifier = buildTestStepIdentifier(step);
-    if (stepIdentifier.name === '') {
-      // Root of test suite
-      return;
-    }
-
-    worker.latestCaseId = caseIdentifier.id;
-    worker.latestStepId = stepIdentifier.id;
-    worker.latestName = stepIdentifier.name;
+    Object.assign(worker, {latestCaseId: caseIdentifier.id, latestStepId: stepIdentifier.id, latestName: stepIdentifier.name});
 
     const results = this.createTestPerformance(caseIdentifier.id, stepIdentifier.id, stepIdentifier.name);
     await this.executeMetrics(results, caseIdentifier.id, stepIdentifier.id, 'onTestStep', 'onStart', browserName);
@@ -375,27 +339,12 @@ export class PerformanceReporter implements Reporter {
    * Measure at onStepEnd
    */
   private async handleStepEnd(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
-    if (this.options.mode === 'fixture') {
+    const measured = this.measuredStepOf(test, result, step);
+    if (!measured) {
       return;
     }
 
-    const browserName = this.getWorker(result).metricsEngine.getBrowser();
-    if (!browserName) {
-      // Browser not stable
-      return;
-    }
-
-    if (!this.isMeasuredStep(step)) {
-      return;
-    }
-
-    const caseIdentifier = buildTestCaseIdentifier(test);
-    const stepIdentifier = buildTestStepIdentifier(step);
-    if (stepIdentifier.name === '') {
-      // Root of test suite
-      return;
-    }
-
+    const {browserName, caseIdentifier, stepIdentifier} = measured;
     this.destroySamplingRunner(caseIdentifier.id, stepIdentifier.id, 'onTestStep');
     const results = this.createTestPerformance(caseIdentifier.id, stepIdentifier.id, stepIdentifier.name);
     await this.executeMetrics(results, caseIdentifier.id, stepIdentifier.id, 'onTestStep', 'onStop', browserName);
@@ -404,37 +353,21 @@ export class PerformanceReporter implements Reporter {
   }
 
   /**
-   * Run a hook after all hooks of the worker that were called before it.
-   * Consecutive step begins or step ends run concurrently, as nested steps begin and end at the same time,
-   * e.g. the end of an outer step doesn't wait for the end of its inner step while the page closes.
+   * Browser and identifiers of a step the port mode measures
    *
-   * @param worker context of the worker that runs the test
-   * @param kind kind of the hook
-   * @param hook measurement of the hook
+   * @param test test of the step
+   * @param result result of the test, which contains the parallel index of the worker
+   * @param step step to measure
+   * @returns undefined if the step is not measured: in the fixture mode, without a stable browser, when the step is not selected or the root of the suite
    */
-  private async enqueue(worker: WorkerContext, kind: HookKind, hook: () => Promise<void>): Promise<void> {
-    if (worker.hookBatch?.kind !== kind || !concurrentHookKinds.has(kind)) {
-      worker.hookBatch = {kind, start: worker.hookQueue};
+  private measuredStepOf(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
+    const browserName = this.getWorker(result).metricsEngine.getBrowser();
+    if (this.options.mode === 'fixture' || !browserName || !this.isMeasuredStep(step)) {
+      return undefined;
     }
 
-    const {start} = worker.hookBatch;
-    const running = (async () => {
-      await start;
-      await hook();
-    })();
-
-    // A failing hook must not stop the following hooks
-    const previous = worker.hookQueue;
-    worker.hookQueue = (async () => {
-      await previous;
-      try {
-        await running;
-      } catch {
-        // The caller of the hook awaits `running` and gets its error, the queue only keeps the order
-      }
-    })();
-
-    return running;
+    const stepIdentifier = buildTestStepIdentifier(step);
+    return stepIdentifier.name === '' ? undefined : {browserName, caseIdentifier: buildTestCaseIdentifier(test), stepIdentifier};
   }
 
   /**
@@ -450,22 +383,6 @@ export class PerformanceReporter implements Reporter {
   }
 
   /**
-   * Close all presenters
-   */
-  private async closePresenters(): Promise<boolean> {
-    const status = await Promise.allSettled(this.presenters.map(async presenter => presenter.close()));
-
-    return status.every(result => result.status === 'fulfilled');
-  }
-
-  /**
-   * Delete files from all presenters
-   */
-  private async deleteFromPresenters(): Promise<void> {
-    await Promise.allSettled(this.presenters.map(async presenter => presenter.delete()));
-  }
-
-  /**
    * Retain the final metrics that budgets refer to, without keeping large payloads like heap dumps in memory
    *
    * @param results result accumulator after the 'onStop' measurement
@@ -475,19 +392,7 @@ export class PerformanceReporter implements Reporter {
       return;
     }
 
-    const budgetMetrics = this.options.budgets.rules.map(rule => rule.metric);
-    for (const [caseId, steps] of Object.entries(results)) {
-      // Repeats of a test have their own id, but the same name, which groups them for aggregated budgets
-      const testName = this.testNames.get(caseId);
-      for (const performance of Object.values(steps)) {
-        for (const targetMetric of performance.stopMetrics) {
-          const metric = Object.fromEntries(budgetMetrics
-            .filter(key => Object.hasOwn(targetMetric.metric, key))
-            .map(key => [key, targetMetric.metric[key]]));
-          this.budgetStore.push({name: performance.name, testName, metric});
-        }
-      }
-    }
+    this.budgetStore.push(...budgetSamplesOf(results, this.options.budgets.rules.map(rule => rule.metric), this.testNames));
   }
 
   /**
@@ -505,17 +410,7 @@ export class PerformanceReporter implements Reporter {
       const shouldFail = (this.options.budgets.onViolation ?? 'fail') === 'fail';
       const {rules} = this.options.budgets;
       const evaluation = evaluateBudgetRules(this.budgetStore, rules, await this.resolveBudgetRules(rules));
-      for (const violation of evaluation.violations) {
-        if (shouldFail) {
-          Logger.error(formatBudgetViolation(violation));
-        } else {
-          Logger.warning(formatBudgetViolation(violation));
-        }
-      }
-
-      for (const skip of evaluation.skipped) {
-        Logger.warning(formatBudgetSkip(skip));
-      }
+      logBudgetEvaluation(evaluation, shouldFail);
 
       if (shouldFail && evaluation.violations.length > 0 && result.status === 'passed') {
         result.status = 'failed';
@@ -552,14 +447,7 @@ export class PerformanceReporter implements Reporter {
       }
     }
 
-    return rules.map((rule, index): BudgetRuleResolution | undefined => {
-      if (!isRelativeBudgetRule(rule)) {
-        return undefined;
-      }
-
-      const resolution: unknown = Array.isArray(resolutions) ? resolutions[index] : undefined;
-      return isBudgetRuleResolution(resolution) ? resolution : {condition, baselines: [], reason};
-    });
+    return resolutionsFor(rules, resolutions, {condition, reason});
   }
 
   /**
@@ -614,50 +502,15 @@ export class PerformanceReporter implements Reporter {
 
     const {metricsEngine} = this.getWorkerOfCase(caseId);
     const startOfTrigger = Date.now();
-    const metricsPromises = metrics.map(async metric => metricsEngine.getMetric(metric, hookOrder));
-
-    const resolvedMetrics = await Promise.all(metricsPromises);
+    const resolvedMetrics = await Promise.all(metrics.map(async metric => metricsEngine.getMetric(metric, hookOrder)));
     const endOfTrigger = Date.now();
 
     results[caseId][stepId][HookOrderToMeasurementOrder[hookOrder]] = endOfTrigger;
     results[caseId][stepId][HookOrderToMeasurementOffsetOrder[hookOrder]] = endOfTrigger - startOfTrigger;
     results[caseId][stepId][HookOrderToMetricOrder[hookOrder]].push(...resolvedMetrics.filter(m => m !== undefined).flat());
     if (hookOrder === 'onStop') {
-      results[caseId][stepId].stopMetrics.push(...this.scorePages(results[caseId][stepId].stopMetrics));
+      results[caseId][stepId].stopMetrics.push(...scorePages(results[caseId][stepId].stopMetrics, this.options.scoring));
     }
-  }
-
-  /**
-   * Lighthouse-like performance score of every page, from the metrics of all observers of the page
-   *
-   * @param stopMetrics stop measurements of a test or step
-   */
-  private scorePages(stopMetrics: TargetMetric[]): TargetMetric[] {
-    const {scoring} = this.options;
-    if (scoring === false) {
-      return [];
-    }
-
-    const pages = new Map<string, {target: TargetMetric; metrics: Metric}>();
-    for (const targetMetric of stopMetrics) {
-      if (targetMetric.type !== 'page' || !targetMetric.id) {
-        continue;
-      }
-
-      const page = pages.get(targetMetric.id) ?? {target: targetMetric, metrics: {}};
-      Object.assign(page.metrics, targetMetric.metric);
-      pages.set(targetMetric.id, page);
-    }
-
-    return [...pages.values()].flatMap(({target, metrics}) => {
-      const result = performanceScore(metrics, scoring?.device ?? 'desktop');
-      if (!result) {
-        return [];
-      }
-
-      const {metric, ...metadata} = target;
-      return [{...metadata, metric: {performanceScore: result.score, performanceScoreMissing: result.missing.join(',')}}];
-    });
   }
 
   /**
@@ -677,13 +530,8 @@ export class PerformanceReporter implements Reporter {
     }
 
     const worker = this.getWorkerOfCase(caseId);
-    const samplingArguments: Array<{callback: () => Promise<void>; delay: number}> = samplingConfig.map(samplingItem => ({
-      callback: async () => this.sampleMetric(results, worker, samplingItem.metric),
-      delay: samplingItem.samplingTimeoutInMilliseconds,
-    }));
-
     // Every sampling metric has its own interval, which all have to be cleared at the end of the test or step
-    const intervals = samplingArguments.map(sampling => setInterval(sampling.callback, sampling.delay));
+    const intervals = samplingConfig.map(samplingItem => setInterval(async () => this.sampleMetric(results, worker, samplingItem.metric), samplingItem.samplingTimeoutInMilliseconds));
     this.samplingRunner.get(hook)?.set(caseId + stepId, () => {
       for (const interval of intervals) {
         clearInterval(interval);
@@ -709,14 +557,8 @@ export class PerformanceReporter implements Reporter {
       return;
     }
 
-    const clonedResults = structuredClone(results);
-    clonedResults[latestCaseId] ||= {};
-    clonedResults[latestCaseId][latestStepId] ||= buildTestPerformance(latestName);
-    clonedResults[latestCaseId][latestStepId][HookOrderToMeasurementOrder.onStop] = endOfTrigger;
-    clonedResults[latestCaseId][latestStepId][HookOrderToMeasurementOffsetOrder.onStop] = endOfTrigger - startOfTrigger;
-    clonedResults[latestCaseId][latestStepId].samplingMetrics.push(...metricsResponse);
-
-    await this.writeToPresenters(clonedResults);
+    const target = {caseId: latestCaseId, stepId: latestStepId, name: latestName};
+    await this.writeToPresenters(sampledChunkOf(results, target, {metrics: metricsResponse, end: endOfTrigger, duration: endOfTrigger - startOfTrigger}));
   }
 
   /**
@@ -730,21 +572,14 @@ export class PerformanceReporter implements Reporter {
       return;
     }
 
-    let chunks: unknown;
-    try {
-      chunks = JSON.parse(attachment.body.toString('utf8'));
-    } catch (error) {
-      Logger.error('Invalid measurements attached to test', String(error));
-      return;
-    }
-
-    if (!Array.isArray(chunks) || !chunks.every(chunk => isResultAccumulator(chunk))) {
-      Logger.error('Invalid measurements attached to test', 'Not a list of chunks');
+    const measurements = parseWorkerMeasurements(attachment.body);
+    if ('error' in measurements) {
+      Logger.error('Invalid measurements attached to test', measurements.error);
       return;
     }
 
     // Sequentially, as presenters expect the chunks in order of measurement
-    for (const chunk of chunks) {
+    for (const chunk of measurements.chunks) {
       this.captureFinalMetrics(chunk);
       // eslint-disable-next-line no-await-in-loop
       await this.writeToPresenters(chunk);
@@ -790,16 +625,9 @@ export class PerformanceReporter implements Reporter {
 
     const {launchOptions} = browserDetails;
     const args = launchOptions?.args ?? [];
-    const configuredPort = args.find(argument => argument.startsWith('--remote-debugging-port='))?.split('=')[1];
-    const base = debuggingPort.base ?? (configuredPort ? Number(configuredPort) : defaultDebuggingPort);
+    const base = debuggingPort.base ?? configuredDebuggingPortOf(args) ?? defaultDebuggingPort;
 
-    return {
-      ...browserDetails,
-      launchOptions: {
-        ...launchOptions,
-        args: [...args.filter(argument => !argument.startsWith('--remote-debugging-port')), `--remote-debugging-port=${base + result.parallelIndex}`],
-      },
-    };
+    return {...browserDetails, launchOptions: {...launchOptions, args: withDebuggingPortArgument(args, base + result.parallelIndex)}};
   }
 }
 

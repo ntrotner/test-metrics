@@ -1165,7 +1165,8 @@ packages/
     skills/playwright-performance-reporter/ # the agent skill, SKILL.md and references/, published with lib/
     src/index.ts                  # public exports: default reporter, nativeChromiumObservers, nativeChromiumPlugins, nativePresenters, types
     src/reporter/playwright.reporter.ts # Playwright Reporter: hooks, sampling timers, presenter fan-out
-    src/helpers/platform/         # test-case, test-step and step-selection, built from Playwright's TestCase and TestStep
+    src/helpers/performance/      # page-score, budget-samples, budget-resolution and sampled-chunk, the pure parts of the reporter
+    src/helpers/platform/         # test-case, test-step and step-selection from Playwright's TestCase and TestStep; hook-queue, presenter-calls, budget-log, debugging-port, browser-conditions, worker-measurements
     src/worker/                   # `playwright-performance-reporter/worker`: per-worker-debugging-port.extension.ts, with-performance.extension.ts
     src/collector/                # `mode: 'fixture'`: performance.collector.ts measures a test inside its worker via a worker local reporter, request.collector.ts records its requests
     src/types/                    # attachments.consts.ts: the attachment that carries the measurements of a worker

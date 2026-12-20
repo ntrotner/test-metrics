@@ -6,6 +6,9 @@ import {
   defaultDebuggingPort,
 } from '@test-metrics/core';
 import {
+  withDebuggingPortArgument,
+} from '../helpers/platform/debugging-port';
+import {
   type NoExtension,
   type PerWorkerDebuggingPortOptions,
 } from './worker.interfaces';
@@ -28,8 +31,7 @@ export function perWorkerDebuggingPort(options: PerWorkerDebuggingPortOptions = 
 
   return {
     launchOptions: [async ({launchOptions}, use, workerInfo) => {
-      const args = (launchOptions.args ?? []).filter(argument => !argument.startsWith('--remote-debugging-port'));
-      await use({...launchOptions, args: [...args, `--remote-debugging-port=${base + workerInfo.parallelIndex}`]});
+      await use({...launchOptions, args: withDebuggingPortArgument(launchOptions.args ?? [], base + workerInfo.parallelIndex)});
     }, {scope: 'worker'}],
   };
 }
