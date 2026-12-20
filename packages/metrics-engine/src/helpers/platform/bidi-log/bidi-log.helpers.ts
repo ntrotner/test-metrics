@@ -1,5 +1,9 @@
 import {
-  readFile,
+  Buffer,
+} from 'node:buffer';
+import {
+  type FileHandle,
+  open,
 } from 'node:fs/promises';
 import {
   setTimeout as delay,
@@ -9,20 +13,28 @@ import {
 } from '../../network/bidi-endpoint';
 import {
   bidiLogPollInterval,
+  bidiLogReadLength,
   bidiLogTimeout,
 } from './bidi-log.consts';
 
 /**
- * Text of the log, empty while Firefox has not created it yet
+ * Start of the log up to its last whole line within `bidiLogReadLength` bytes, empty while Firefox has not created it yet
  *
  * @param logPath file Firefox writes its output to
  */
 async function readLog(logPath: string): Promise<string> {
+  let file: FileHandle | undefined;
   try {
-    return await readFile(logPath, 'utf8');
+    file = await open(logPath);
+    const {buffer, bytesRead} = await file.read({buffer: Buffer.alloc(bidiLogReadLength), position: 0});
+    const text = buffer.toString('utf8', 0, bytesRead);
+    // A line cut at the read length could end in a shortened URL
+    return bytesRead < bidiLogReadLength ? text : text.slice(0, text.lastIndexOf('\n') + 1);
   } catch {
     // A missing or unreadable log is retried until the timeout, which names the file
     return '';
+  } finally {
+    await file?.close();
   }
 }
 
