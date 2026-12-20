@@ -96,7 +96,7 @@ The options are typed as `Options`, exported by the package.
 | `metadata`        | `Record<string, string> \| () => Record<string, string>` | no | detected | Information about the run, written to the `metadata` field of every test entry. Merged over the detected values: `ci`, `commit`, `branch`, `ciRunId`, `ciRunUrl` (GitHub Actions, GitLab CI, else git), `platform`, `cpu`, `memory`, `node`. |
 | `scoring`         | `{device?: 'mobile' \| 'desktop'} \| false` | no | `{device: 'desktop'}` | Lighthouse-like `performanceScore` of every page at the stop of a test or step. See [Performance score](https://github.com/ntrotner/test-metrics#performance-score). |
 | `firefoxBidiEndpoint` | `string` | no | none | WebDriver BiDi endpoint (`ws://` or `wss://`) of a Firefox launched with `--remote-debugging-port`, e.g. `ws://127.0.0.1:9222`. The port mode then measures Firefox over it, and logs `Firefox is measured via page.evaluate, as WebDriver BiDi is not available` once where it cannot. See [Firefox over WebDriver BiDi](https://github.com/ntrotner/test-metrics#firefox-over-webdriver-bidi). |
-| `firefoxBidiLogPath` | `string` | no | none | Log file of a Firefox you start yourself, read for its `WebDriver BiDi listening on ws://...` line when `firefoxBidiEndpoint` is not set. |
+| `firefoxBidiLogPath` | `string` | no | none | Log file of a Firefox you start yourself, read for its `WebDriver BiDi listening on ws://...` line when `firefoxBidiEndpoint` is not set. Only a line of its own with a loopback host counts. |
 
 ### Relative budgets
 

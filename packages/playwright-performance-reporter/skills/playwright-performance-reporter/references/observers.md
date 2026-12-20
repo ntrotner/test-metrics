@@ -17,7 +17,7 @@ Measured in fixture mode (`withPerformance`); port mode collects nothing there, 
 
 ### Firefox over WebDriver BiDi
 
-Port mode only. The Firefox project launches with `--remote-debugging-port=<port>` in `use.launchOptions.args`, the options set `firefoxBidiEndpoint: 'ws://127.0.0.1:<port>'` (the URL Firefox logs as `WebDriver BiDi listening on ...`; `/session` is added to an endpoint without a path) or `firefoxBidiLogPath` (a log file of a Firefox started by hand), and one worker runs. The reporter opens its own BiDi session; Playwright's Firefox talks over a pipe, so it is accepted.
+Port mode only. The Firefox project launches with `--remote-debugging-port=<port>` in `use.launchOptions.args`, the options set `firefoxBidiEndpoint: 'ws://127.0.0.1:<port>'` (the URL Firefox logs as `WebDriver BiDi listening on ...`; `/session` is added to an endpoint without a path) or `firefoxBidiLogPath` (a log file of a Firefox started by hand; only an announcement on a line of its own with a loopback host, `127.0.0.1`, `[::1]` or `localhost`, is taken), and one worker runs. The reporter opens its own BiDi session; Playwright's Firefox talks over a pipe, so it is accepted.
 
 - `networkActivity` (`capabilities: ['cdp', 'bidi-network']`) runs on the BiDi network events, translated to CDP `Network` events: same keys, HAR files and waterfall. HAR phases are approximate; a request without timings counts its total as one phase.
 - `webVitals`, `navigationTiming`, `resourceTiming` and `longTasks` run through `script.evaluate`; `requestTiming` needs the fixture mode. Heap, CPU profile, trace and every other CDP observer stay `{unsupported: '<name>'}`.

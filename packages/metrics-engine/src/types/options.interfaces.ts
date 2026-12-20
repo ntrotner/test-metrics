@@ -85,7 +85,7 @@ export type Options = {
 
   /**
    * Log file of a Firefox started with `--remote-debugging-port`, read for its `WebDriver BiDi listening on` line
-   * when `firefoxBidiEndpoint` is not set.
+   * when `firefoxBidiEndpoint` is not set. Only a line of its own with a loopback host is taken.
    */
   firefoxBidiLogPath?: string | undefined;
 

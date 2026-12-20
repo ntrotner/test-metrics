@@ -234,7 +234,7 @@ The options are the second element of the reporter tuple: `['playwright-performa
 | `metadata`        | `Record<string, string> \| () => Record<string, string>` | no | detected | Information about the run, written to the `metadata` field of every test entry. Merged over the detected values: `ci`, `commit`, `branch`, `ciRunId`, `ciRunUrl` (GitHub Actions, GitLab CI, else git), `platform`, `cpu`, `memory`, `node`. |
 | `scoring`         | `{device?: 'mobile' \| 'desktop'} \| false` | no | `{device: 'desktop'}` | Lighthouse-like `performanceScore` of every page at the stop of a test or step. See [Performance score](#performance-score). |
 | `firefoxBidiEndpoint` | `string` | no | none | WebDriver BiDi endpoint (`ws://` or `wss://`) of a Firefox launched with `--remote-debugging-port`, e.g. `ws://127.0.0.1:9222`. The port mode then measures Firefox over it. An endpoint without a path gets `/session`. See [Firefox over WebDriver BiDi](#firefox-over-webdriver-bidi). |
-| `firefoxBidiLogPath` | `string` | no | none | Log file of a Firefox you start yourself, read for its `WebDriver BiDi listening on ws://...` line when `firefoxBidiEndpoint` is not set. Waits up to 10 s for the line. |
+| `firefoxBidiLogPath` | `string` | no | none | Log file of a Firefox you start yourself, read for its `WebDriver BiDi listening on ws://...` line when `firefoxBidiEndpoint` is not set. Only a line of its own with a loopback host (`127.0.0.1`, `[::1]`, `localhost`) counts. Waits up to 10 s for the line. |
 
 `defaultOptions` is exported as a ready-made starting point. It runs `allPerformanceMetrics` on `onTest` and samples `usedJsHeapSize` every 1000 ms. It is **not** applied automatically, so you have to pass it yourself: `['playwright-performance-reporter', defaultOptions]`.
 
@@ -368,7 +368,7 @@ export default defineConfig({
 });
 ```
 
-- The endpoint is the URL Firefox logs as `WebDriver BiDi listening on ws://127.0.0.1:9222`. The reporter opens the session on `/session` of an endpoint without a path. For a Firefox you start yourself and whose output goes to a file, set `firefoxBidiLogPath` instead, and the reporter reads the endpoint from that file.
+- The endpoint is the URL Firefox logs as `WebDriver BiDi listening on ws://127.0.0.1:9222`. The reporter opens the session on `/session` of an endpoint without a path. For a Firefox you start yourself and whose output goes to a file, set `firefoxBidiLogPath` instead, and the reporter reads the endpoint from that file. It takes only a line that is the announcement alone and an endpoint on `127.0.0.1`, `[::1]` or `localhost`, so page output written to the same log cannot send it to another host; `firefoxBidiEndpoint` takes any host.
 - Playwright drives its Firefox over a pipe (Juggler), so the BiDi session of the reporter is the only one and Firefox accepts it. Firefox allows one BiDi session: a Firefox that Playwright itself drives over BiDi, or that another client holds, refuses it.
 - Use one worker, as every worker would launch Firefox on the same port. `debuggingPort.perWorker` is for Chromium only.
 - The reporter connects at the first measurement of the run, before the worker has launched Firefox, and tries again on every measurement until the session opens. Requests before a tab's first `networkActivity` measurement are not seen, so the first step of the run can count `0`.

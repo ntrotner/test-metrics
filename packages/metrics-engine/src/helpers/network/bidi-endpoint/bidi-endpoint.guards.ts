@@ -1,5 +1,6 @@
 import {
   bidiEndpointProtocols,
+  bidiLoopbackHosts,
 } from './bidi-endpoint.consts';
 
 /**
@@ -9,4 +10,13 @@ import {
  */
 export function isBidiEndpoint(value: unknown): value is string {
   return typeof value === 'string' && URL.canParse(value) && bidiEndpointProtocols.includes(new URL(value).protocol);
+}
+
+/**
+ * Whether a value is a BiDi endpoint on the local machine, the only kind trusted from a log that pages can write to
+ *
+ * @param value endpoint read from a browser log
+ */
+export function isLoopbackBidiEndpoint(value: unknown): value is string {
+  return isBidiEndpoint(value) && bidiLoopbackHosts.includes(new URL(value).hostname);
 }
