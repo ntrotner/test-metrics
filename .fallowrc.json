@@ -8,6 +8,9 @@
   "supportEntry": ["xo.config.ts"],
   "ignoreExports": [{"file": "xo.config.ts", "exports": ["default"]}],
   "ignoreDependencies": ["chart.js"],
+  "duplicates": {
+    "threshold": 3.2
+  },
   "health": {
     "coverage": "coverage/coverage-final.json",
     "ignore": ["**/*.spec.ts", "**/*.spec.mjs"]

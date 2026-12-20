@@ -1,1 +1,1 @@
-export * from './comparison/comparison.fixture';
+export * from './comparison/comparison.presenter.fixture';

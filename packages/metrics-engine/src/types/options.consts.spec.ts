@@ -19,7 +19,7 @@ import {
 describe('Options Type', () => {
   describe('defaultOptions', () => {
     it('should have correct default structure', () => {
-      expect(defaultOptions).toEqual({
+      expect(defaultOptions).toStrictEqual({
         deleteOnFailure: false,
         browsers: {
           chromium: {

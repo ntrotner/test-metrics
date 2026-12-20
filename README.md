@@ -1021,7 +1021,7 @@ export class DomElementCount implements ChromiumMetricObserver {
 }
 ```
 
-Register it like a native observer: `onTestStep: {metrics: [new DomElementCount()]}`. If an observer throws, its measurement for that target is skipped. Use [`all-performance-metrics.ts`](packages/metrics-engine/src/browsers/chromium/observers/all-performance-metrics.ts) and [`cpu-profiler.ts`](packages/metrics-engine/src/browsers/chromium/observers/cpu-profiler.ts) as references.
+Register it like a native observer: `onTestStep: {metrics: [new DomElementCount()]}`. If an observer throws, its measurement for that target is skipped. Use [`all-performance-metrics.observer.ts`](packages/metrics-engine/src/browsers/chromium/observers/all-performance-metrics/all-performance-metrics.observer.ts) and [`cpu-profiler.observer.ts`](packages/metrics-engine/src/browsers/chromium/observers/cpu-profiler/cpu-profiler.observer.ts) as references.
 
 #### Custom presenter
 
@@ -1153,24 +1153,28 @@ packages/
     fixtures.ts                   # test doubles of core, `@test-metrics/core/fixtures`
   metrics-engine/src/
     types/                        # options.interfaces.ts (Options), options.consts.ts (defaultOptions), browser clients and the browser specific observer types
-    browsers/chromium/client.ts   # CDP connection, target discovery, plugin execution
-    browsers/chromium/session-client.ts # chrome-remote-interface style client on Playwright CDP sessions
-    browsers/chromium/observers/  # native observers (register new ones in observers/index.ts)
-    browsers/chromium/plugins/    # CDP domain plugins (register in plugins/index.ts)
-    browsers/evaluate/            # client and tools for browsers without CDP: Runtime.evaluate through page.evaluate
-    browsers/{firefox,webkit}/    # the evaluate tools fixed to their browser
-    engines/metrics-engine.ts     # selects the browser client
+    browsers/browser.interfaces.ts # BrowserClient, the contract of every browser client
+    browsers/chromium/chromium.client.ts # CDP connection, target discovery, plugin execution
+    browsers/chromium/chromium-session.client.ts # chrome-remote-interface style client on Playwright CDP sessions
+    browsers/chromium/observers/  # native observers, one folder each: <name>/<name>.observer.ts, its types in <name>.interfaces.ts, constants and spec next to it (register new ones in observers.consts.ts)
+    browsers/chromium/plugins/    # CDP domain plugins, one folder each: <name>/<name>.plugin.ts with its constants and spec (register in plugins.consts.ts)
+    browsers/evaluate/evaluate.client.ts # client for browsers without CDP: Runtime.evaluate through page.evaluate
+    browsers/{firefox,webkit}/    # the evaluate client fixed to its browser, firefox.client.ts and webkit.client.ts
+    helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), page-evaluation (an object read from the page with Runtime.evaluate), request-source (recorded requests per recording target)
+    engines/metrics.engine.ts     # selects the browser client
     fixtures.ts                   # test doubles of the engine, `@test-metrics/metrics-engine/fixtures`
-  presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ... (register in index.ts)
-    helpers/platform/html-assets/ # Chart.js embedding of the HTML reports
+  presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ..., each with its <name>.presenter.ts (register in presenters.consts.ts)
+    helpers/performance/<helper>/ # summarize-run, summarize-metric, classify-metric and merge-repeats (condense a run), run-record (the compact record of a run), compare-runs, comparison-baseline, metrics-summary, format-metric-value
+    helpers/platform/<helper>/    # html-assets (Chart.js embedding of the HTML reports), escape-html, run-history (reads the compact run records of the history)
   playwright-performance-reporter/
     README.md, LICENSE            # the npm page of the reporter and its license, published with lib/
     skills/playwright-performance-reporter/ # the agent skill, SKILL.md and references/, published with lib/
     src/index.ts                  # public exports: default reporter, nativeChromiumObservers, nativeChromiumPlugins, nativePresenters, types
-    src/reporter/playwright-reporter.ts # Playwright Reporter: hooks, sampling timers, presenter fan-out
-    src/helpers/platform/         # test-case, test-step and step-selection, built from Playwright's TestCase and TestStep
-    src/worker/                   # `playwright-performance-reporter/worker`: perWorkerDebuggingPort, withPerformance
-    src/collector/                # `mode: 'fixture'`: measures a test inside its worker via a worker local reporter
+    src/reporter/playwright.reporter.ts # Playwright Reporter: adapts the hooks of Playwright to the measurements, budgets and presenters
+    src/helpers/performance/      # page-score, hook-measurement, budget-samples, budget-resolution and sampled-chunk, the pure parts of the reporter; budget-ledger keeps and evaluates the budget samples of the run
+    src/helpers/platform/         # test-case, test-step and step-selection from Playwright's TestCase and TestStep; hook-queue, sampling-timers, presenter-calls (default presenters, writing, closing), budget-log, debugging-port, browser-conditions, worker-measurements
+    src/worker/<extension>/       # `playwright-performance-reporter/worker` (worker/index.ts): per-worker-debugging-port/, with-performance/, each with its <extension>.extension.ts
+    src/collectors/<collector>/   # `mode: 'fixture'`: performance/performance.collector.ts measures a test inside its worker via a worker local reporter, request/request.collector.ts records its requests
     src/types/                    # attachments.consts.ts: the attachment that carries the measurements of a worker
     lib/                          # build output (tsdown): index, worker/ and the shared chunks/
 scripts/                          # plain Node scripts: the version check of the release, the e2e suite
@@ -1186,13 +1190,13 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 |--------------------------------|-----------------------------------------------------------------|
 | `pnpm install`                 | Install dependencies and link the workspace packages and `example/` (CI: `--frozen-lockfile`) |
 | `pnpm run build`               | Bundle the reporter into `packages/playwright-performance-reporter/lib/` (tsdown) |
-| `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs                |
+| `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (`tsconfig.json`) |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
 | `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |
 | `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
 | `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint, then Fallow on the staged files |
-| `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles and complex functions across the workspace fail, duplication is reported. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |
+| `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |
 | `cd example && pnpm run test`  | Build the reporter and run the example suite. Writes `example/example-*.json` / `.html` and `example/performance-history/` |
 | `cd example && pnpm run test:budget-failure` | Build the reporter and run a passing test whose budgets always fail the run, so it exits with 1. Compares against the baseline runs committed in `example/tests-budget-failure/performance-baseline/` |
 | `cd example && pnpm run record:budget-failure` | Record a new baseline run of the budget failure example into `example/tests-budget-failure/performance-baseline/`, keeping the latest three. Run it three times |
@@ -1212,9 +1216,10 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 - import cycles: circular dependencies, re-export cycles and cycles between the workspace packages;
 - suppression comments without a reason or that no longer match a finding;
 - complex functions: cyclomatic complexity of 20 or more, cognitive complexity of 15 or more, or a CRAP score (complexity weighed against the untested share of the function) of 30 or more. The CRAP score reads the coverage of the unit tests (`health.coverage`), so run `pnpm run test:unit` first; without `coverage/coverage-final.json`, Fallow fails with exit 2 instead of estimating it. Split a complex function into smaller ones, and test a function with a high CRAP score;
+- duplication above 3.2% of the lines (`duplicates.threshold`, just above the 3.17% measured when it was set). `pnpm exec fallow dupes --config .fallowrc.json` lists the clone groups; remove a clone rather than raise the threshold;
 - a health score below 95 (`fallow health --min-score 95`, a separate step of the CI job). The score is 100 minus penalties, here mostly for functions over 60 lines and for coupling. The specs (`*.spec.ts`, `*.spec.mjs`) are left out of the complexity checks and the score (`health.ignore`), as their `describe()` blocks are long by design; dead code is still checked in them.
 
-Its other dead-code checks are off, as `--fail-on-issues` fails on warnings too. CI runs every analysis of the bare `fallow` command against the configuration: dead code, complexity (`fallow health`) and duplication (`fallow dupes`), which is reported in the log but never fails, as CI runs without `--fail-on-issues`.
+Its other dead-code checks are off, as `--fail-on-issues` fails on warnings too. CI runs every analysis of the bare `fallow` command against the configuration: dead code, complexity (`fallow health`) and duplication (`fallow dupes`), which fails above the threshold; the clone groups below it are only reported, as CI runs without `--fail-on-issues`.
 
 - **Configuration**: `.fallowrc.json` at the root, plain JSON without comments. Fallow finds the workspace packages through `pnpm-workspace.yaml` and the entry points through its plugins (Vitest, Playwright, tsdown, the scripts of `package.json` and the workflows) and the `exports` of each `package.json`, resolved with the `@test-metrics/source` condition. The reporter is a public package, so its exports and the members of its exported classes count as used; the exports of the private packages need an importer. Generated output (`lib/`, coverage, `.turbo/`, the reports of `example/`, `example/.e2e/`) is gitignored, which Fallow honors. There is no baseline: the repository has no findings.
 - **A finding**: remove what is unused. Before you delete a file, export or dependency that may be loaded dynamically or used outside the repository, check it with `pnpm exec fallow dead-code --trace <file>:<export>`, `--trace-file <file>` or `--trace-dependency <name>`, and with the build and the e2e suite. Review what `fallow fix --dry-run` proposes instead of applying it blindly.
@@ -1226,8 +1231,8 @@ Its other dead-code checks are off, as `--fail-on-issues` fails on warnings too.
 ### Conventions
 
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, ...), scoped by package or area, e.g. `feat(observers): ...`, `refactor(metrics-engine): ...` or `test(e2e): ...`.
-- New observers and presenters need an entry in their `index.ts` map, a spec next to them (`*.spec.ts`), and a row in the tables of this README.
-- The file layout rules (specs, fixtures, helpers, types and constants, imports between packages) are in [`AGENTS.md`](AGENTS.md#code-conventions).
+- New observers and presenters need an entry in their registry map (`observers.consts.ts`, `plugins.consts.ts`, `presenters.consts.ts`), a spec next to them (`*.spec.ts`), and a row in the tables of this README.
+- The file layout rules (specs, fixtures, helpers, types and constants, imports between packages) are in [`AGENTS.md`](AGENTS.md#code-conventions). Every file under `packages/*/src` has a role from the closed list in [File roles](AGENTS.md#file-roles) (`.observer.ts`, `.helpers.ts`, `.consts.ts`, `.guards.ts`, ...), which `pnpm run lint` enforces: its name, folder, class name and the statements it may contain. Lint also enforces the code rules listed in [`AGENTS.md`](AGENTS.md#commands): no empty `catch`, no `console` outside the logger, no type assertions in production code, named numbers, at most 3 parameters and 500 lines of code per source file, and more.
 
 ### Releasing
 

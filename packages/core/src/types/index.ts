@@ -14,6 +14,7 @@ export type * from './ports.interfaces';
 export type * from './steps.interfaces';
 export type * from './metadata.interfaces';
 export * from './performance.consts';
+export * from './units.consts';
 export type * from './performance.interfaces';
 export type * from './requests.interfaces';
 export type * from './results.interfaces';

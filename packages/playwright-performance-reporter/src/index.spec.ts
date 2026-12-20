@@ -8,7 +8,7 @@ import * as publicApi from '.';
 describe('Public API', () => {
   it('should export the same values as before the workspace split', () => {
     // Exports before the workspace split, which must not change
-    expect(Object.keys(publicApi).toSorted()).toEqual([
+    expect(Object.keys(publicApi).toSorted()).toStrictEqual([
       'HookOrderToMeasurementOffsetOrder',
       'HookOrderToMeasurementOrder',
       'HookOrderToMetricOrder',
@@ -29,7 +29,7 @@ describe('Public API', () => {
 
   it('should export defined values', () => {
     for (const [name, value] of Object.entries(publicApi)) {
-      expect([name, value]).not.toEqual([name, undefined]);
+      expect([name, value]).not.toStrictEqual([name, undefined]);
     }
   });
 });
