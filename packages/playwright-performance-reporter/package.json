@@ -61,7 +61,7 @@
     "@test-metrics/core": "workspace:*",
     "@test-metrics/metrics-engine": "workspace:*",
     "@test-metrics/presenters": "workspace:*",
-    "devtools-protocol": "0.0.1769413",
+    "devtools-protocol": "0.0.1775685",
     "tsdown": "^0.23.10",
     "vitest": "^5.1.2"
   }
