@@ -1,3 +1,4 @@
+import type CDP from 'chrome-remote-interface';
 import type {
   APIRequestContext,
   BrowserContext,
@@ -8,7 +9,9 @@ import {
   isCdpSessionLike,
   ChromiumSessionDevelopmentTools,
   createCdpSessionClient,
+  createEvaluateClient,
   createRecordingClient,
+  EvaluateDevelopmentTools,
   playwrightTargetType,
   registerRequestSource,
   type Options,
@@ -16,6 +19,7 @@ import {
 import {
   type PresenterWriter,
   type ResultAccumulator,
+  type SupportedBrowsers,
   resolveConditions,
 } from '@test-metrics/core';
 import {
@@ -40,7 +44,8 @@ type RunningStep = {
 };
 
 /**
- * Measures a single test inside its worker on the CDP sessions of its pages.
+ * Measures a single test inside its worker on the CDP sessions of its pages,
+ * or through `page.evaluate` in browsers without CDP, e.g. Firefox and WebKit.
  * The measurements are the same chunks the reporter writes in port mode.
  */
 export class PerformanceCollector {
@@ -55,7 +60,7 @@ export class PerformanceCollector {
   private readonly reporter: PerformanceReporter;
 
   /**
-   * Browser client on the CDP sessions of the pages
+   * Browser client on the CDP sessions or the evaluating clients of the pages
    */
   private readonly developmentTools: ChromiumSessionDevelopmentTools;
 
@@ -65,7 +70,7 @@ export class PerformanceCollector {
   private readonly steps: RunningStep[] = [];
 
   /**
-   * Pages whose CDP session is being opened
+   * Pages whose client is being opened
    */
   private readonly pendingPages = new Set<Promise<void>>();
 
@@ -76,8 +81,15 @@ export class PerformanceCollector {
    */
   private readonly requestRecorder = new RequestRecorder();
 
-  constructor(options: Options, private readonly testInfo: TestInfo) {
-    this.developmentTools = new ChromiumSessionDevelopmentTools(resolveConditions(options.browsers.chromium?.conditions));
+  /**
+   * @param options options of the reporter
+   * @param testInfo test to measure
+   * @param browser browser of the test, only Chromium has CDP sessions and throttling
+   */
+  constructor(options: Options, private readonly testInfo: TestInfo, private readonly browser: SupportedBrowsers = 'chromium') {
+    this.developmentTools = browser === 'chromium'
+      ? new ChromiumSessionDevelopmentTools(resolveConditions(options.browsers.chromium?.conditions))
+      : new EvaluateDevelopmentTools(browser);
 
     const collector: PresenterWriter = {
       write: async content => {
@@ -177,7 +189,7 @@ export class PerformanceCollector {
   }
 
   /**
-   * Open a CDP session for a page and measure it from now on
+   * Open a client for a page and measure it from now on
    *
    * @param context browser context of the page
    * @param page page to measure
@@ -187,23 +199,10 @@ export class PerformanceCollector {
     const targetId = `page-${this.pageCounter}`;
     const pending = (async () => {
       try {
-        const session: unknown = await context.newCDPSession(page);
-        if (!isCdpSessionLike(session)) {
-          return;
+        const client = await this.openClient(context, page);
+        if (client) {
+          this.attachPage(targetId, page, client);
         }
-
-        const client = createCdpSessionClient(session);
-        // Throttle before the page is measured for the first time
-        await this.developmentTools.throttlePage(client, page.url());
-        this.developmentTools.addTarget({id: targetId, type: 'page', url: page.url()}, client);
-        page.on('framenavigated', frame => {
-          if (frame === page.mainFrame()) {
-            this.developmentTools.updateTarget(targetId, {url: frame.url()});
-          }
-        });
-        page.on('close', async () => {
-          await this.developmentTools.destroy(targetId);
-        });
       } catch {
         // Page closed before the session was opened
       }
@@ -213,7 +212,48 @@ export class PerformanceCollector {
   }
 
   /**
-   * Wait until the sessions of all known pages are opened
+   * Client of a page: a throttled CDP session in Chromium, `page.evaluate` in other browsers
+   *
+   * @param context browser context of the page
+   * @param page page to measure
+   */
+  private async openClient(context: BrowserContext, page: Page): Promise<CDP.Client | undefined> {
+    if (this.browser !== 'chromium') {
+      return createEvaluateClient(async expression => page.evaluate(expression), this.browser);
+    }
+
+    const session: unknown = await context.newCDPSession(page);
+    if (!isCdpSessionLike(session)) {
+      return undefined;
+    }
+
+    const client = createCdpSessionClient(session);
+    // Throttle before the page is measured for the first time
+    await this.developmentTools.throttlePage(client, page.url());
+    return client;
+  }
+
+  /**
+   * Measure a page on its client and follow its navigations until it closes
+   *
+   * @param targetId id of the page
+   * @param page page to measure
+   * @param client client of the page
+   */
+  private attachPage(targetId: string, page: Page, client: CDP.Client): void {
+    this.developmentTools.addTarget({id: targetId, type: 'page', url: page.url()}, client);
+    page.on('framenavigated', frame => {
+      if (frame === page.mainFrame()) {
+        this.developmentTools.updateTarget(targetId, {url: frame.url()});
+      }
+    });
+    page.on('close', async () => {
+      await this.developmentTools.destroy(targetId);
+    });
+  }
+
+  /**
+   * Wait until the clients of all known pages are opened
    */
   private async waitForPages(): Promise<void> {
     const pending = [...this.pendingPages];

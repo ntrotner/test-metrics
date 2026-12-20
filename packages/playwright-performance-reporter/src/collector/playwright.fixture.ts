@@ -14,6 +14,8 @@ import type {
 export class PageFixture extends EventEmitter {
   public readonly frame = {url: () => this.currentUrl};
 
+  public evaluate = vi.fn(async (_expression: string): Promise<unknown> => undefined);
+
   constructor(private currentUrl: string) {
     super();
   }

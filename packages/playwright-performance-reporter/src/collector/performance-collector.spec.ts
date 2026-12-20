@@ -2,6 +2,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import {
   nativeChromiumObservers,
@@ -91,5 +92,39 @@ describe('Performance collector', () => {
 
     const names = chunks.flatMap(chunk => Object.values(chunk['test-1']).map(performance => performance.name));
     expect(names).toEqual(['Open profile', 'Open profile > Open nested', 'Open profile > Open nested', 'Open profile', ' > chromium > example.spec.ts > suite > test']);
+  });
+
+  it('should measure firefox through page.evaluate without CDP sessions or throttling', async () => {
+    const page = new PageFixture('https://example.com');
+    page.evaluate.mockResolvedValue({domInteractive: 5});
+    const context = new BrowserContextFixture([page]);
+    const firefoxOptions: Options = {
+      ...options,
+      browsers: {
+        firefox: {
+          conditions: {cpuSlowdown: 4},
+          onTest: {metrics: [new nativeChromiumObservers.navigationTiming(), new nativeChromiumObservers.usedJsHeapSize()]},
+        },
+      },
+    };
+    const collector = new PerformanceCollector(firefoxOptions, new TestInfoFixture().testInfo, 'firefox');
+    const throttlePage = vi.spyOn(collector['developmentTools'], 'throttlePage');
+
+    collector.observeContext(context.context);
+    await collector.testBegin();
+    const chunks = await collector.testEnd();
+
+    expect(context.newCDPSession).not.toHaveBeenCalled();
+    expect(throttlePage).not.toHaveBeenCalled();
+    expect(page.evaluate).toHaveBeenCalled();
+    const [stop] = Object.values(chunks.at(-1)!['test-1']);
+    expect(stop.stopMetrics).toEqual([
+      {
+        metric: {domInteractive: 5}, id: 'page-1', type: 'page', url: 'https://example.com',
+      },
+      {
+        metric: {unsupported: 'usedJsHeapSize'}, id: 'page-1', type: 'page', url: 'https://example.com',
+      },
+    ]);
   });
 });
