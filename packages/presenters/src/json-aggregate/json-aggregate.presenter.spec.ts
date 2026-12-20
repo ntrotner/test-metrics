@@ -219,6 +219,22 @@ describe('Json aggregate presenter', () => {
     expect(Object.keys(readResult(outputFile))).toStrictEqual(['case']);
   });
 
+  it('should fail when content is not an object of tests', async () => {
+    // @ts-expect-error -- content that serializes but is no result accumulator
+    expect(await presenter.write('case')).toBe(false);
+    await presenter.close();
+
+    expect(readResult(outputFile)).toStrictEqual({});
+  });
+
+  it('should resolve false when the file cannot be written', async () => {
+    const unwritable = new nativePresenters.jsonAggregatePresenter({outputDir: path.join(outputDir, 'missing'), outputFile: 'aggregate.json'});
+    await unwritable.write(chunk('case', 'step', {}));
+
+    expect(await unwritable.close()).toBe(false);
+    expect(fs.readdirSync(outputDir)).toStrictEqual([]);
+  });
+
   it('should delete file after close', async () => {
     await presenter.write(chunk('case', 'step', {}));
     await presenter.close();
