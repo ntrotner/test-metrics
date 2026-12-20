@@ -102,14 +102,14 @@ export function renderArtifactsSection(byTest: Map<string, ArtifactLink[]>, repo
   }
 
   const groups = [...byTest.entries()].map(([testName, artifacts]) => {
-    const items = artifacts.map(artifact => {
+    const links = artifacts.map(artifact => {
       const href = path.relative(reportDir, path.resolve(artifact.file)).split(path.sep).join('/');
       return `<li>${escapeHtml(artifact.step)}: <a href="${escapeHtml(href)}">${escapeHtml(path.basename(artifact.file))}</a> (${escapeHtml(artifact.metric)})</li>`;
     });
 
     return `<h3>${escapeHtml(testName)}</h3>
     <ul>
-      ${items.join('\n      ')}
+      ${links.join('\n      ')}
     </ul>`;
   });
 

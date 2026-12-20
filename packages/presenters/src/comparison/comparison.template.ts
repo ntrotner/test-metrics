@@ -42,12 +42,12 @@ const metricLabels: Record<string, string> = {
 /* eslint-enable @typescript-eslint/naming-convention */
 
 /**
- * Serialize data to be safely embedded in a script tag
+ * Serialize a value to be safely embedded in a script tag
  *
- * @param data serializable data
+ * @param serializable value to embed
  */
-function serializeForScript(data: unknown): string {
-  return JSON.stringify(data)
+function serializeForScript(serializable: unknown): string {
+  return JSON.stringify(serializable)
     .replaceAll('<', String.raw`\u003C`)
     .replaceAll('\u2028', String.raw`\u2028`)
     .replaceAll('\u2029', String.raw`\u2029`);
@@ -309,7 +309,7 @@ export function renderComparisonHtml(report: ComparisonReport, runs: RunSummary[
   const metricNames = [...new Set(Object.values(values).flatMap(metrics => Object.keys(metrics)))]
     .toSorted((a, b) => Number(b === entityDurationMetric) - Number(a === entityDurationMetric) || a.localeCompare(b));
 
-  const data: EmbeddedData = {
+  const embeddedData: EmbeddedData = {
     currentRunId: report.currentRun?.id,
     runs: sortedRuns.map(run => ({id: run.id, label: runAxis.label(run)})),
     steps: report.steps.map(step => ({
@@ -366,7 +366,7 @@ export function renderComparisonHtml(report: ComparisonReport, runs: RunSummary[
     <div id="scripts" class="scripts" hidden></div>
   </section>
 
-  <script id="comparisonData" type="application/json">${serializeForScript(data)}</script>
+  <script id="comparisonData" type="application/json">${serializeForScript(embeddedData)}</script>
   <script>${clientScript}</script>
 </body>
 </html>`;

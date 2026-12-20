@@ -121,8 +121,8 @@ export class ChartPresenter extends TimelineDataPresenter {
    */
   private getUniqueMetrics(): string[] {
     const metricSet = new Set<string>();
-    for (const data of this.timelineData) {
-      for (const label of data.labels) {
+    for (const timeline of this.timelineData) {
+      for (const label of timeline.labels) {
         metricSet.add(label);
       }
     }
@@ -135,8 +135,8 @@ export class ChartPresenter extends TimelineDataPresenter {
    */
   private getUniqueTestNames(): string[] {
     const nameSet = new Set<string>();
-    for (const data of this.timelineData) {
-      nameSet.add(data.name);
+    for (const timeline of this.timelineData) {
+      nameSet.add(timeline.name);
     }
 
     return [...nameSet];

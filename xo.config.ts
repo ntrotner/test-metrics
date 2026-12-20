@@ -249,6 +249,8 @@ export default [
       '@typescript-eslint/strict-boolean-expressions': ['error', {allowNullableBoolean: true, allowNullableString: true}],
       // A number other than -1, 0, 1 and 2 gets a name in a .consts.ts file, which says what it is
       '@typescript-eslint/no-magic-numbers': ['error', {ignore: [-1, 0, 1, 2], ignoreEnums: true, ignoreReadonlyClassProperties: true, ignoreTypeIndexes: true, ignoreNumericLiteralTypes: true}],
+      // A name says what the value is, not that it is one
+      'id-denylist': ['error', 'data', 'item', 'items', 'obj', 'object', 'temp', 'tmp', 'val', 'res', 'ret', 'stuff', 'thing', 'things', 'foo', 'bar', 'baz', 'dummy'],
     },
   },
   {
@@ -267,6 +269,7 @@ export default [
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/strict-boolean-expressions': 'off',
       '@typescript-eslint/no-magic-numbers': 'off',
+      'id-denylist': 'off',
     },
   },
   {
