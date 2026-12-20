@@ -5,6 +5,9 @@ import {
 import {
   type ChromiumMetricObserver,
 } from '../../../types/observers.interfaces';
+import {
+  evaluatePageObject,
+} from '../../../helpers/performance/page-evaluation';
 
 /**
  * Captures main-thread long tasks and computes the Total Blocking Time of a test or step.
@@ -40,20 +43,8 @@ export class LongTasksObserver implements ChromiumMetricObserver {
   /**
    * Evaluate the long tasks in the page and write them into the accumulator
    */
-  private async common(accumulator: Metric, client: CDP.Client, reset: boolean) {
-    return new Promise(resolve => {
-      client.send('Runtime.evaluate', {expression: this.getLongTasksExpression(reset), returnByValue: true}, (error, cdpResponse) => {
-        const response = cdpResponse && 'result' in cdpResponse ? cdpResponse : undefined;
-        const value: unknown = response?.result.value;
-        if (Boolean(error) || response?.exceptionDetails !== undefined || typeof value !== 'object' || value === null) {
-          resolve(false);
-          return;
-        }
-
-        Object.assign(accumulator, value);
-        resolve(true);
-      });
-    });
+  private async common(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
+    Object.assign(accumulator, await evaluatePageObject(client, this.getLongTasksExpression(reset)));
   }
 
   /**

@@ -6,6 +6,9 @@ import {
   type ChromiumMetricObserver,
 } from '../../../types/observers.interfaces';
 import {
+  evaluatePageObject,
+} from '../../../helpers/performance/page-evaluation';
+import {
   type NavigationTimingObserverOptions,
 } from './navigation-timing.interfaces';
 
@@ -52,22 +55,14 @@ export class NavigationTimingObserver implements ChromiumMetricObserver {
   /**
    * Read the navigation timing of the current document and write it into the accumulator
    */
-  private async common(accumulator: Metric, client: CDP.Client) {
-    return new Promise(resolve => {
-      client.send('Runtime.evaluate', {expression: this.getNavigationTimingExpression(), returnByValue: true}, (error, cdpResponse) => {
-        const result = cdpResponse && 'result' in cdpResponse ? cdpResponse.result : undefined;
-        const value: unknown = result?.value;
-        // A missing navigation entry is returned as null with type 'object'
-        if (Boolean(error) || result?.type !== 'object' || typeof value !== 'object' || value === null) {
-          resolve(false);
-          return;
-        }
+  private async common(accumulator: Metric, client: CDP.Client): Promise<void> {
+    const value = await evaluatePageObject(client, this.getNavigationTimingExpression());
+    if (value === undefined) {
+      return;
+    }
 
-        const entries = Object.entries(value).filter(([key]) => !this.excludedMetrics.has(key));
-        Object.assign(accumulator, Object.fromEntries(entries));
-        resolve(true);
-      });
-    });
+    const entries = Object.entries(value).filter(([key]) => !this.excludedMetrics.has(key));
+    Object.assign(accumulator, Object.fromEntries(entries));
   }
 
   /**

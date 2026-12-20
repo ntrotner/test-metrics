@@ -1154,7 +1154,7 @@ packages/
     browsers/chromium/observers/  # native observers, <name>.observer.ts, their types in <name>.interfaces.ts (register new ones in observers.consts.ts)
     browsers/chromium/plugins/    # CDP domain plugins, <name>.plugin.ts (register in plugins.consts.ts)
     browsers/{firefox,webkit}/    # stub clients, firefox.client.ts and webkit.client.ts
-    helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), request-source (recorded requests per recording target)
+    helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), page-evaluation (an object read from the page with Runtime.evaluate), request-source (recorded requests per recording target)
     engines/metrics.engine.ts     # selects the browser client
     fixtures.ts                   # test doubles of the engine, `@test-metrics/metrics-engine/fixtures`
   presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ..., each with its <name>.presenter.ts (register in presenters.consts.ts)

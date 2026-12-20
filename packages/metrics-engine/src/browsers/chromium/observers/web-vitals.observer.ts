@@ -6,6 +6,9 @@ import {
   type ChromiumMetricObserver,
 } from '../../../types/observers.interfaces';
 import {
+  evaluatePageObject,
+} from '../../../helpers/performance/page-evaluation';
+import {
   type WebVitalsObserverOptions,
 } from './web-vitals.interfaces';
 
@@ -42,20 +45,8 @@ export class WebVitalsObserver implements ChromiumMetricObserver {
   /**
    * Evaluate the Web Vitals in the page and write them into the accumulator
    */
-  private async common(accumulator: Metric, client: CDP.Client) {
-    return new Promise(resolve => {
-      client.send('Runtime.evaluate', {expression: this.getWebVitalsExpression(this.options.attribution ?? false), returnByValue: true}, (error, cdpResponse) => {
-        const result = cdpResponse && 'result' in cdpResponse ? cdpResponse.result : undefined;
-        const value: unknown = result?.value;
-        if (Boolean(error) || result?.type !== 'object' || value === undefined) {
-          resolve(false);
-          return;
-        }
-
-        Object.assign(accumulator, value);
-        resolve(true);
-      });
-    });
+  private async common(accumulator: Metric, client: CDP.Client): Promise<void> {
+    Object.assign(accumulator, await evaluatePageObject(client, this.getWebVitalsExpression(this.options.attribution ?? false)));
   }
 
   /**

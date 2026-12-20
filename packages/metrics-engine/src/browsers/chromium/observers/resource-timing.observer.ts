@@ -6,8 +6,10 @@ import {
   type ChromiumMetricObserver,
 } from '../../../types/observers.interfaces';
 import {
+  evaluatePageObject,
+} from '../../../helpers/performance/page-evaluation';
+import {
   type ResourceTimingObserverOptions,
-  type ResourceTimingResult,
 } from './resource-timing.interfaces';
 import {
   defaultResourceTimingBufferSize,
@@ -53,21 +55,14 @@ export class ResourceTimingObserver implements ChromiumMetricObserver {
   /**
    * Evaluate the resource timings in the page and write them into the accumulator
    */
-  private async common(accumulator: Metric, client: CDP.Client) {
-    return new Promise(resolve => {
-      client.send('Runtime.evaluate', {expression: this.getResourceTimingExpression(), returnByValue: true}, (error, cdpResponse) => {
-        const result = cdpResponse && 'result' in cdpResponse ? cdpResponse.result : undefined;
-        const value: unknown = result?.value;
-        if (Boolean(error) || result?.type !== 'object' || typeof value !== 'object' || value === null) {
-          resolve(false);
-          return;
-        }
+  private async common(accumulator: Metric, client: CDP.Client): Promise<void> {
+    const value = await evaluatePageObject(client, this.getResourceTimingExpression());
+    if (value === undefined) {
+      return;
+    }
 
-        const {resourceTimings, ...aggregates}: Partial<ResourceTimingResult> = value;
-        Object.assign(accumulator, aggregates, this.includeDetails ? {resourceTimings} : {});
-        resolve(true);
-      });
-    });
+    const {resourceTimings, ...aggregates} = value;
+    Object.assign(accumulator, aggregates, this.includeDetails ? {resourceTimings} : {});
   }
 
   /**

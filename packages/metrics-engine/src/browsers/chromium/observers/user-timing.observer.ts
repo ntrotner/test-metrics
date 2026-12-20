@@ -8,6 +8,9 @@ import {
   type ChromiumMetricObserver,
 } from '../../../types/observers.interfaces';
 import {
+  evaluatePageObject,
+} from '../../../helpers/performance/page-evaluation';
+import {
   type UserTimingObserverOptions,
 } from './user-timing.interfaces';
 
@@ -57,20 +60,8 @@ export class UserTimingObserver implements ChromiumMetricObserver {
   /**
    * Evaluate the user timings in the page and write them into the accumulator
    */
-  private async common(accumulator: Metric, client: CDP.Client, reset: boolean) {
-    return new Promise(resolve => {
-      client.send('Runtime.evaluate', {expression: this.getUserTimingExpression(reset), returnByValue: true}, (error, cdpResponse) => {
-        const response = cdpResponse && 'result' in cdpResponse ? cdpResponse : undefined;
-        const value: unknown = response?.result.value;
-        if (Boolean(error) || response?.exceptionDetails !== undefined || typeof value !== 'object' || value === null) {
-          resolve(false);
-          return;
-        }
-
-        Object.assign(accumulator, value);
-        resolve(true);
-      });
-    });
+  private async common(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
+    Object.assign(accumulator, await evaluatePageObject(client, this.getUserTimingExpression(reset)));
   }
 
   /**
