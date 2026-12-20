@@ -36,8 +36,32 @@ Other folders:
 - Types and constants live in descriptive `<topic>.interfaces.ts` / `<topic>.consts.ts` files, never in `types.ts`, `constants.ts` or `options.ts`.
 - Packages import each other by name, never by a relative path. Inside the repository the names resolve to the sources through the `@test-metrics/source` export condition.
 - Relative imports in TypeScript have no extension, and a folder is imported by its path, not by `/index` (`from './helpers'`, `from '.'`). tsdown, Vitest and `moduleResolution: bundler` resolve them. xo rejects a `.js`/`.ts` ending and a `/index` segment. The `scripts/*.mjs` run on Node and keep their `.mjs` endings.
-- New observers and presenters need an entry in their `index.ts` map, a spec, and a row in the tables of the README.
+- New observers and presenters need an entry in their registry map (`observers.consts.ts`, `plugins.consts.ts`, `presenters.consts.ts`), a spec, and a row in the tables of the README.
 - Commits follow Conventional Commits, scoped by package or area, e.g. `feat(observers): ...`, `refactor(metrics-engine): ...`.
+
+### File roles
+
+Every file under `packages/*/src` has one role, named by its suffix. The list is closed: no `.service`, `.utils`, `.helper` or `.manager`, and no `utils.ts`, `types.ts`, `constants.ts`, `options.ts`, `common.ts`, `misc.ts` or `shared.ts`.
+
+| Suffix | Contains exactly | Folder |
+|---|---|---|
+| `.observer.ts` | One class implementing a `*MetricObserver`, name ending `Observer` | `browsers/<browser>/observers/` |
+| `.plugin.ts` | One `*MeasurePlugin` value or a factory returning one, no class | `browsers/<browser>/plugins/` |
+| `.presenter.ts` | One `PresenterWriter` class, name ending `Presenter` | `src/<presenter>/` |
+| `.client.ts` | One `BrowserClient` implementation, name ending `Client` | `browsers/<browser>/` |
+| `.engine.ts` | The orchestrator class, name ending `Engine` | `engines/` |
+| `.reporter.ts` | The Playwright `Reporter` class, name ending `Reporter` | `reporter/` |
+| `.collector.ts` | An in-worker recording class, name ending `Collector` | `collector/` |
+| `.extension.ts` | A Playwright `test.extend` wrapper, no class | `worker/` |
+| `.guards.ts` | Only `is*` functions with a type-predicate return | any |
+| `.template.ts` | Only functions returning HTML or Markdown strings, no class | `src/<presenter>/` |
+| `.interfaces.ts` | Only types and interfaces (and type re-exports) | any |
+| `.consts.ts` | Only `const`s and enums (`new` allowed, no functions, classes, `let` or `var`) | any |
+| `.spec.ts`, `.fixture.ts` | Specs and test doubles, named after the file they test or fake (`heap-diff.observer.spec.ts`), class names of a fixture end in `Fixture` | next to that file |
+
+Other allowed files: `index.ts` (only `export ... from` and `export * from`), `fixtures.ts`, and the helper module `helpers/<group>/<helper>/<helper>.ts` (`<group>` is `performance`, `network` or `platform`), whose other files all start with `<helper>.`. A file without a role suffix is a helper module. Outside specs and fixtures a file has at most one class, and types are declared only in `.interfaces.ts`. No class anywhere ends in `Manager`, `Helper`, `Util`, `Utils` or `Handler`.
+
+xo enforces the table (`xo.config.ts`): `eslint-plugin-check-file` the names, folders and blocklist, `@typescript-eslint/naming-convention` the class suffixes (each override repeats xo's own entries, as an override replaces the whole list), `max-classes-per-file` the one class, and one composed `no-restricted-syntax` per role what a file may contain. A new role is a new row here and in `xo.config.ts` (`roleSuffixes`, `classSuffixes`, `restrictedSyntax`), never an inline disable.
 
 ## Commands
 
@@ -45,7 +69,7 @@ Run them from the repository root with pnpm; the full table is in the README und
 
 - `pnpm run build`: bundle the reporter into `packages/playwright-performance-reporter/lib/`.
 - `pnpm run typecheck`, `pnpm run lint` (oxlint, then xo, which applies fixes), `pnpm run test:unit`.
-- Linting is split: oxlint (`.oxlintrc.json`) owns the `correctness` (error) and `suspicious` (warn) rules, xo (`xo.config.ts`) the style and type-aware `@typescript-eslint` rules; `eslint-plugin-oxlint` turns the oxlint-owned rules off in xo. A rule oxlint owns is disabled inline with `// oxlint-disable-next-line <plugin>/<rule> -- reason`; oxlint ignores `eslint-disable` comments and fails on an unused `oxlint-disable` directive. The pre-commit hook (`.husky/pre-commit`) runs oxlint, then Fallow on the staged `.ts` and `.mjs` files, both from `node_modules/.bin` to stay below a second.
+- Linting is split: oxlint (`.oxlintrc.json`) owns the `correctness` (error) and `suspicious` (warn) rules, xo (`xo.config.ts`) the style and type-aware `@typescript-eslint` rules; `eslint-plugin-oxlint` turns the oxlint-owned rules off in xo. A rule oxlint owns is disabled inline with `// oxlint-disable-next-line <plugin>/<rule> -- reason`; oxlint ignores `eslint-disable` comments and fails on an unused `oxlint-disable` directive. xo also checks the [file roles](#file-roles) of `packages/*/src`; a role probe (e.g. a function in a `.consts.ts`, a `utils.ts` in a helper folder) must fail `CI=true pnpm exec xo ./packages/ ./scripts/`. The pre-commit hook (`.husky/pre-commit`) runs oxlint, then Fallow on the staged `.ts` and `.mjs` files, both from `node_modules/.bin` to stay below a second.
 - `pnpm exec fallow --config .fallowrc.json` (CI, after `pnpm run test:unit`) / `pnpm exec fallow dead-code --fail-on-issues` (pre-commit): Fallow, the correctness checks of the module graph. It fails on unresolved imports, unlisted and unused dependencies and binaries, unused files, exports, types and members, import cycles, and suppressions without a reason or a match; CI also on complex functions (cyclomatic 20, cognitive 15 or CRAP 30 and above, the CRAP score from the unit test coverage in `coverage/coverage-final.json`, without which Fallow exits 2): split them, and test those with a high CRAP score; and in a separate step on a health score below 95 (`fallow health --min-score 95`, mostly penalizing functions over 60 lines), the specs left out of complexity and score by `health.ignore`; its other dead-code checks are off, as `--fail-on-issues` fails on warnings too. CI reports duplication as well, without failing. Exit 1 means findings, exit 2 a tool or configuration failure. Remove what it reports, after `--trace <file>:<export>`, `--trace-file` or `--trace-dependency` where code may be loaded dynamically or used outside the repository; review `fallow fix --dry-run` instead of applying it. A false positive of the whole repository goes into `.fallowrc.json` narrowly; a single intentional exception gets `// fallow-ignore-next-line <rule> -- <reason>`. No baseline, and no ignore of whole source, test or example folders, except the specs in `health.ignore`. The `Fallow` job of `pr.yml` is a required check of `main`, so a pull request with a finding cannot merge.
 - `pnpm run test:e2e` / `pnpm run test:matrix`: the e2e suite, see below.
 

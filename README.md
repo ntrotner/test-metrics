@@ -1151,14 +1151,14 @@ packages/
     browsers/browser.interfaces.ts # BrowserClient, the contract of every browser client
     browsers/chromium/chromium.client.ts # CDP connection, target discovery, plugin execution
     browsers/chromium/chromium-session.client.ts # chrome-remote-interface style client on Playwright CDP sessions
-    browsers/chromium/observers/  # native observers, <name>.observer.ts (register new ones in observers/index.ts)
-    browsers/chromium/plugins/    # CDP domain plugins, <name>.plugin.ts (register in plugins/index.ts)
+    browsers/chromium/observers/  # native observers, <name>.observer.ts, their types in <name>.interfaces.ts (register new ones in observers.consts.ts)
+    browsers/chromium/plugins/    # CDP domain plugins, <name>.plugin.ts (register in plugins.consts.ts)
     browsers/{firefox,webkit}/    # stub clients, firefox.client.ts and webkit.client.ts
     helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), request-source (recorded requests per recording target)
     engines/metrics.engine.ts     # selects the browser client
     fixtures.ts                   # test doubles of the engine, `@test-metrics/metrics-engine/fixtures`
-  presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ..., each with its <name>.presenter.ts (register in index.ts)
-    helpers/performance/<helper>/ # summarize-run, summarize-metric and merge-repeats (condense a run), compare-runs, comparison-baseline, metrics-summary, format-metric-value
+  presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ..., each with its <name>.presenter.ts (register in presenters.consts.ts)
+    helpers/performance/<helper>/ # summarize-run, summarize-metric, classify-metric and merge-repeats (condense a run), compare-runs, comparison-baseline, metrics-summary, format-metric-value
     helpers/platform/<helper>/    # html-assets (Chart.js embedding of the HTML reports), escape-html, run-history (compact run records of the history)
   playwright-performance-reporter/
     README.md, LICENSE            # the npm page of the reporter and its license, published with lib/
@@ -1223,8 +1223,8 @@ Its other dead-code checks are off, as `--fail-on-issues` fails on warnings too.
 ### Conventions
 
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, ...), scoped by package or area, e.g. `feat(observers): ...`, `refactor(metrics-engine): ...` or `test(e2e): ...`.
-- New observers and presenters need an entry in their `index.ts` map, a spec next to them (`*.spec.ts`), and a row in the tables of this README.
-- The file layout rules (specs, fixtures, helpers, types and constants, imports between packages) are in [`AGENTS.md`](AGENTS.md#code-conventions).
+- New observers and presenters need an entry in their registry map (`observers.consts.ts`, `plugins.consts.ts`, `presenters.consts.ts`), a spec next to them (`*.spec.ts`), and a row in the tables of this README.
+- The file layout rules (specs, fixtures, helpers, types and constants, imports between packages) are in [`AGENTS.md`](AGENTS.md#code-conventions). Every file under `packages/*/src` has a role from the closed list in [File roles](AGENTS.md#file-roles) (`.observer.ts`, `.consts.ts`, `.guards.ts`, ...), which `pnpm run lint` enforces: its name, folder, class name and the statements it may contain.
 
 ### Releasing
 
