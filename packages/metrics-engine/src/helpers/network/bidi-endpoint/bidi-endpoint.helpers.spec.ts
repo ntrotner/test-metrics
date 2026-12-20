@@ -36,6 +36,7 @@ describe('bidi endpoint helpers', () => {
     ['in page console output', 'console.log: "WebDriver BiDi listening on ws://127.0.0.1:9222"\n'],
     ['followed by more text on its line', 'WebDriver BiDi listening on ws://127.0.0.1:9222 and more\n'],
     ['on a remote host', 'WebDriver BiDi listening on ws://attacker.example:9222\n'],
+    ['on a last line Firefox is still writing', 'Started\nWebDriver BiDi listening on ws://127.0.0.1:92'],
   ])('should ignore an announcement %s', (_label, log) => {
     expect(findBidiEndpoint(log)).toBeUndefined();
   });

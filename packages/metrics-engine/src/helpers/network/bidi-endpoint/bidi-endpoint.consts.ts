@@ -1,8 +1,9 @@
 /**
  * Whole line Firefox logs once its Remote Agent accepts WebDriver BiDi sessions, with the optional timestamp and level
- * of its logger, capturing the WebSocket URL; anchored so that page output quoting the line elsewhere is not taken
+ * of its logger, capturing the WebSocket URL; anchored so that page output quoting the line elsewhere is not taken, and
+ * ending in a line break so that a line Firefox is still writing does not yield a shortened URL
  */
-export const bidiListeningPattern = /^(?:\d+\tRemoteAgent\tINFO\t)?WebDriver BiDi listening on (wss?:\/\/\S+)\r?$/m;
+export const bidiListeningPattern = /^(?:\d+\tRemoteAgent\tINFO\t)?WebDriver BiDi listening on (wss?:\/\/\S+)\r?\n/m;
 
 /**
  * Host names of a BiDi endpoint read from a log, which only the local machine may serve
