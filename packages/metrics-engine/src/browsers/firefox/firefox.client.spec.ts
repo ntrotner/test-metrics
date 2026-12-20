@@ -25,6 +25,7 @@ import {
   createEvaluateClient,
 } from '../evaluate';
 import {
+  BidiEndpointFixture,
   WebSocketFixture,
 } from '../../helpers/platform/bidi-connection/bidi-connection.fixture';
 import {
@@ -82,15 +83,52 @@ function bidiRequest(context: string, url: string) {
 }
 
 /**
+ * Methods of the commands, in order
+ */
+function commandMethods(commands: unknown[]): unknown[] {
+  return commands.map(command => typeof command === 'object' && command !== null && 'method' in command ? command.method : undefined);
+}
+
+/**
  * Methods of the commands the client sent, in order
  */
 function sentMethods(socket: WebSocketFixture): unknown[] {
-  return socket.sentCommands().map(command => typeof command === 'object' && command !== null && 'method' in command ? command.method : undefined);
+  return commandMethods(socket.sentCommands());
 }
 
 describe('Firefox client', () => {
-  afterEach(() => {
+  let firefox: BidiEndpointFixture | undefined;
+
+  afterEach(async () => {
     vi.restoreAllMocks();
+    await firefox?.close();
+    firefox = undefined;
+  });
+
+  it('should open the BiDi session over a real WebSocket with the default connector and measure network activity', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    firefox = new BidiEndpointFixture(acceptingFirefox);
+    const client = new FirefoxClient({endpoint: await firefox.listen()});
+    const networkActivity = new nativeChromiumObservers.networkActivity();
+
+    await client.connect();
+    await client.getMetric(networkActivity, 'onStart');
+    const [stopped] = await client.getMetric(networkActivity, 'onStop');
+    await client.destroy();
+
+    expect({
+      paths: firefox.paths,
+      commands: commandMethods(firefox.commands),
+      target: stopped?.id,
+      requests: stopped?.metric['totalNetworkRequests'],
+      warnings: warning.mock.calls,
+    }).toStrictEqual({
+      paths: ['/session'],
+      commands: ['session.new', 'session.subscribe', 'browsingContext.getTree', 'session.subscribe', 'session.subscribe'],
+      target: 'context-1',
+      requests: 0,
+      warnings: [],
+    });
   });
 
   it('should connect without targets and measure nothing', async () => {
