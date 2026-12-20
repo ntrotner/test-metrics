@@ -5,7 +5,7 @@ description: What playwright-performance-reporter can measure, gate and report i
 
 # playwright-performance-reporter
 
-A Playwright reporter that measures every `test()` and `test.step()` over the Chrome DevTools Protocol (CDP) while the tests run, then writes the values as JSON, Markdown and HTML, checks budgets and compares runs against their history. The specs need no extra code. Chromium runs every observer; Firefox and WebKit are measured in fixture mode only, by the observers that need no CDP.
+A Playwright reporter that measures every `test()` and `test.step()` over the Chrome DevTools Protocol (CDP) while the tests run, then writes the values as JSON, Markdown and HTML, checks budgets and compares runs against their history. The specs need no extra code. Chromium runs every observer; Firefox and WebKit are measured in fixture mode, by the observers that need no CDP, and Firefox also in port mode over WebDriver BiDi, network activity included, when it launches with `--remote-debugging-port` and `firefoxBidiEndpoint` is set.
 
 This skill ships with the package, so it describes the installed version. Everything is exported from `playwright-performance-reporter`: `nativeChromiumObservers`, `nativePresenters`, `nativeChromiumPlugins`, `defaultOptions` and the types (`Options`, `BudgetRule`, `ResultAccumulator`, `ComparisonReport`, `RunRecord`, ...). The `.d.ts` files in `lib/` are the ground truth for option names.
 
@@ -33,6 +33,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
 | Parallel workers, sharding | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
 | Firefox and WebKit projects | Fixture mode, the same observer classes under `browsers.firefox` / `browsers.webkit` | `webVitals`, `navigationTiming`, `resourceTiming`, `longTasks`, `requestTiming` through `page.evaluate`; other observers report `{unsupported: '<name>'}` |
+| Firefox network activity and HAR | Port mode, one worker, `--remote-debugging-port=9222` in the Firefox project's `launchOptions.args`, `firefoxBidiEndpoint: 'ws://127.0.0.1:9222'` (or `firefoxBidiLogPath`) | `networkActivity` over WebDriver BiDi, plus the evaluating observers; heap, CPU and trace stay `{unsupported}`. WebKit has no such endpoint |
 | Anything else over CDP | A class implementing `ChromiumMetricObserver` or `PresenterWriter` | Custom metrics and output formats |
 
 Details of every observer (keys, units, options, cost): [references/observers.md](references/observers.md). Budgets, conditions and the score: [references/budgets.md](references/budgets.md). Presenters and how to read their files: [references/reports.md](references/reports.md). Finding the cause of a violation or regression: [references/investigating.md](references/investigating.md).
@@ -126,5 +127,6 @@ How to query them: [references/reports.md](references/reports.md). Step by step 
 | `ENOENT` at start | `outputDir` of a presenter doesn't exist |
 | Comparison `invalid-current-run` | A `requiredMetrics` entry isn't collected |
 | Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept |
-| `{unsupported: '<name>'}`, no `longTasks` keys in Firefox or WebKit | The observer needs CDP, or the browser has no `longtask` entries; measure it in a Chromium project. Port mode measures nothing there |
+| `{unsupported: '<name>'}`, no `longTasks` keys in Firefox or WebKit | The observer needs CDP, or the browser has no `longtask` entries; measure it in a Chromium project. Port mode measures nothing there, except Firefox over WebDriver BiDi |
+| `Firefox is measured via page.evaluate, as WebDriver BiDi is not available` | No `firefoxBidiEndpoint`/`firefoxBidiLogPath`, Firefox not launched with `--remote-debugging-port` on that port, more than one worker, or another client holds the one BiDi session. Logged once; a refusal before Firefox launches is retried at the next measurement |
 | Heap values jump | Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers |

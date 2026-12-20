@@ -125,7 +125,7 @@ Requirements:
 
 - Node.js `>= 22`
 - `@playwright/test` 1.50 or later (1.x). Every pull request, push to `main` and a weekly run test against 1.50.0, 1.58.2 and the latest 1.x.
-- Chromium for every observer. Firefox and WebKit are measured in the [fixture mode](#fixture-mode) only, and only by the observers that run without CDP (see [limitations](#browser-support-and-limitations)).
+- Chromium for every observer. Firefox and WebKit are measured in the [fixture mode](#fixture-mode), and only by the observers that run without CDP (see [limitations](#browser-support-and-limitations)). Firefox is also measured in the port mode, network activity included, when it launches with `--remote-debugging-port` and `firefoxBidiEndpoint` is set (see [Firefox over WebDriver BiDi](#firefox-over-webdriver-bidi)).
 
 The package is ESM-only (`"type": "module"`).
 
@@ -211,7 +211,7 @@ onTestEnd     ─► run `onTest.metrics`      onStop     ─► chunk with stop
 onEnd         ─► presenter.close(); and presenter.delete() if the run failed and deleteOnFailure is true
 ```
 
-- The reporter connects to the browser over CDP on the port from `launchOptions.args`. It measures **every CDP target**: pages, iframes, workers and so on. Each target becomes one `TargetMetric` entry.
+- The reporter connects to the browser over CDP on the port from `launchOptions.args`. It measures **every CDP target**: pages, iframes, workers and so on. Each target becomes one `TargetMetric` entry. Firefox is reached over [WebDriver BiDi](#firefox-over-webdriver-bidi) instead, one entry per tab.
 - Before an observer is called on a target, the observer's `plugins` run on that target, for example to enable a CDP domain or force garbage collection.
 - Every measurement is written to all presenters right away as a small chunk (`ResultAccumulator`). Presenters merge or stream the chunks.
 
@@ -233,6 +233,8 @@ The options are the second element of the reporter tuple: `['playwright-performa
 | `steps`           | `{categories?: StepCategory[]; titlePattern?: string; nested?: boolean}` | no | every `test.step()` | Steps measured by `onTestStep` and sampling. See [Measuring without `test.step()`](#measuring-without-teststep). |
 | `metadata`        | `Record<string, string> \| () => Record<string, string>` | no | detected | Information about the run, written to the `metadata` field of every test entry. Merged over the detected values: `ci`, `commit`, `branch`, `ciRunId`, `ciRunUrl` (GitHub Actions, GitLab CI, else git), `platform`, `cpu`, `memory`, `node`. |
 | `scoring`         | `{device?: 'mobile' \| 'desktop'} \| false` | no | `{device: 'desktop'}` | Lighthouse-like `performanceScore` of every page at the stop of a test or step. See [Performance score](#performance-score). |
+| `firefoxBidiEndpoint` | `string` | no | none | WebDriver BiDi endpoint (`ws://` or `wss://`) of a Firefox launched with `--remote-debugging-port`, e.g. `ws://127.0.0.1:9222`. The port mode then measures Firefox over it. An endpoint without a path gets `/session`. See [Firefox over WebDriver BiDi](#firefox-over-webdriver-bidi). |
+| `firefoxBidiLogPath` | `string` | no | none | Log file of a Firefox you start yourself, read for its `WebDriver BiDi listening on ws://...` line when `firefoxBidiEndpoint` is not set. Waits up to 10 s for the line. |
 
 `defaultOptions` is exported as a ready-made starting point. It runs `allPerformanceMetrics` on `onTest` and samples `usedJsHeapSize` every 1000 ms. It is **not** applied automatically, so you have to pass it yourself: `['playwright-performance-reporter', defaultOptions]`.
 
@@ -260,7 +262,7 @@ type BrowserOptions = {
 | `onTestStep` | `onStart` at `test.step()` begin, `onStop` at its end. Only steps of category `test.step`, unless [`steps`](#measuring-without-teststep) selects others. | `startMetrics` / `stopMetrics` of the step entry                              |
 | `sampling`   | `onSampling` every `samplingTimeoutInMilliseconds`, while a test or step is running   | `samplingMetrics` of the step (or test) that is active at that moment         |
 
-`chromium` runs every observer. `firefox` and `webkit` are measured in the [fixture mode](#fixture-mode) only, and only by the observers marked ¹ in [Chromium observers](#chromium-observers). Register the same observer classes under their key, e.g. `firefox: {onTestStep: {metrics: [new nativeChromiumObservers.webVitals()]}}`. In the port mode they collect nothing.
+`chromium` runs every observer. `firefox` and `webkit` are measured in the [fixture mode](#fixture-mode), and only by the observers marked ¹ in [Chromium observers](#chromium-observers). Register the same observer classes under their key, e.g. `firefox: {onTestStep: {metrics: [new nativeChromiumObservers.webVitals()]}}`. In the port mode `webkit` collects nothing, and `firefox` only over [WebDriver BiDi](#firefox-over-webdriver-bidi), where `networkActivity` (²) runs as well.
 
 > `onTest` start and stop measurements are often empty. At test begin, the page under test may not exist yet. At test end, it is already closed. For reliable data, use `onTestStep` and `sampling`.
 
@@ -342,11 +344,37 @@ export default defineConfig({
 - Specs import `test` from the fixtures file. Its `test.step()` measures the step, so apply `withPerformance` after all other `extend` calls: a later `extend` creates a new `test.step` without measurement.
 - Measurements are awaited: a step starts after its start metrics are taken, and ends after its stop metrics are taken. This removes the drift of the port mode, but adds the measurement time to the test duration.
 - Every page of the test's browser context is measured, also pages opened later. `onTest` stop metrics are taken before the context closes, so they contain data, unlike in port mode.
-- Firefox and WebKit have no CDP sessions. There the observers run their expressions through `page.evaluate`, so only those marked ¹ in [Chromium observers](#chromium-observers) are measured. Every other observer logs a warning and reports `{unsupported: '<name>'}` in its `onStop` entry. `conditions` are ignored there.
+- Firefox and WebKit have no CDP sessions. There the observers run their expressions through `page.evaluate`, so only those marked ¹ in [Chromium observers](#chromium-observers) are measured. Every other observer logs a warning and reports `{unsupported: '<name>'}` in its `onStop` entry, `networkActivity` included: `firefoxBidiEndpoint` is used in the port mode only. `conditions` are ignored there.
 - Sharding: run the shards with `--reporter=blob`, then `npx playwright merge-reports --config playwright.config.ts ./blob-report`. The presenters run during the merge.
 - `deleteOnFailure`, budgets and all presenters work as in port mode. The measurements are also visible as an attachment named `playwright-performance-reporter` in Playwright's HTML report.
 - `playwright-performance-reporter/fixture` still resolves to `playwright-performance-reporter/worker`, but is deprecated.
 - A runnable setup is in [`example/playwright.fixture-mode.config.ts`](example/playwright.fixture-mode.config.ts) (`cd example && pnpm run test:fixture-mode`).
+
+#### Firefox over WebDriver BiDi
+
+Firefox has no CDP, but it serves [WebDriver BiDi](https://w3c.github.io/webdriver-bidi/) when it is launched with `--remote-debugging-port`. In the port mode the reporter opens its own BiDi session there and measures every tab of Firefox: `networkActivity` (² in [Chromium observers](#chromium-observers)) from the BiDi network events, with its HAR files and the waterfall, and the observers marked ¹ through `script.evaluate`, except `requestTiming`, which reads Playwright's recordings in the fixture mode only. Heap, CPU profile, trace and the other CDP observers stay `{unsupported: '<name>'}`, as BiDi has nothing like them.
+
+```ts
+// playwright.config.ts
+export default defineConfig({
+  workers: 1,
+  fullyParallel: false,
+  reporter: [['playwright-performance-reporter', {
+    deleteOnFailure: false,
+    firefoxBidiEndpoint: 'ws://127.0.0.1:9222',
+    browsers: {firefox: {onTestStep: {metrics: [new nativeChromiumObservers.networkActivity({har: {outputDir: './har'}}), new nativeChromiumObservers.navigationTiming()]}}},
+  }]],
+  projects: [{name: 'firefox', use: {...devices['Desktop Firefox'], launchOptions: {args: ['--remote-debugging-port=9222']}}}],
+});
+```
+
+- The endpoint is the URL Firefox logs as `WebDriver BiDi listening on ws://127.0.0.1:9222`. The reporter opens the session on `/session` of an endpoint without a path. For a Firefox you start yourself and whose output goes to a file, set `firefoxBidiLogPath` instead, and the reporter reads the endpoint from that file.
+- Playwright drives its Firefox over a pipe (Juggler), so the BiDi session of the reporter is the only one and Firefox accepts it. Firefox allows one BiDi session: a Firefox that Playwright itself drives over BiDi, or that another client holds, refuses it.
+- Use one worker, as every worker would launch Firefox on the same port. `debuggingPort.perWorker` is for Chromium only.
+- The reporter connects at the first measurement of the run, before the worker has launched Firefox, and tries again on every measurement until the session opens. Requests before a tab's first `networkActivity` measurement are not seen, so the first step of the run can count `0`.
+- Without a reachable endpoint, or when Firefox refuses the session or doesn't answer in time, the reporter logs `Firefox is measured via page.evaluate, as WebDriver BiDi is not available` once with the reason. The run goes on, but the port mode has no pages to evaluate, so it collects nothing in Firefox. A missing or invalid `firefoxBidiEndpoint` is not retried.
+- The timings of BiDi are coarser than those of CDP: the HAR phases are approximate, and a request without timings counts its whole duration as one phase. Compare network durations within one browser.
+- WebKit has no endpoint the reporter can attach to (Playwright drives it over `--inspector-pipe`), so it stays on `page.evaluate` in the fixture mode.
 
 #### API tests and request timing
 
@@ -585,7 +613,7 @@ The observers are available as `nativeChromiumObservers.<name>`. Each one is a c
 | `longAnimationFrames`   | [Long animation frames](https://developer.chrome.com/docs/web-platform/long-animation-frames) (frames > 50 ms) and the scripts that ran in them, from an in-page `PerformanceObserver`, since the latest `onStart` | `loafSupported`, `loafCount`, `totalLoafDuration`, `totalLoafBlockingDuration`, `maxLoafDuration`, `totalForcedStyleAndLayoutDuration`, `loafTopScripts` (JSON string of `[{sourceURL, sourceFunctionName, invoker, invokerType, duration, forcedStyleAndLayoutDuration, count}]`, ranked by duration), `loafFrames` (JSON string, with `includeFrames`) | count, ms, `loafSupported` is `1` or `0` | start (always `0`), sampling, stop | `{topScripts?: number /* 5 */, includeFrames?: boolean /* false */}` |
 | `userTiming`            | Marks and measures of the [User Timing API](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measure) and [element timings](https://developer.mozilla.org/en-US/docs/Web/API/PerformanceElementTiming) (`elementtiming` attribute) of the page since the latest `onStart` | `userTiming:measure:<name>` (duration), `userTiming:mark:<name>` (start time), `userTiming:element:<identifier>` (render time), `userTimingMarkCount`, `userTimingMeasureCount`, `userTimingElementCount`, `userTimingDroppedNames` | ms, counts | start, sampling, stop | `{namePattern?: string /* '*' */, entryTypes?: Array<'mark' \| 'measure' \| 'element'> /* all */, prefix?: string /* 'userTiming' */, maxNames?: number /* 50 */}` |
 | `navigationTiming` ¹    | [Navigation Timing](https://developer.mozilla.org/en-US/docs/Web/API/PerformanceNavigationTiming) of the current document via `Runtime.evaluate` | `timeToFirstByte`, `redirectTime`, `dnsLookupTime`, `tcpConnectTime`, `tlsTime`, `requestTime` (server response time), `responseTime` (download), `domContentLoadedTime`, `domCompleteTime`, `loadEventTime`, `nextHopProtocol`, `navigationTransferSize`, `navigationEncodedBodySize`, `navigationDecodedBodySize` | ms (`timeToFirstByte` and load milestones since the navigation start), sizes in bytes, `nextHopProtocol` is a string | start, sampling, stop | `{includeSizes?: boolean /* true */, includeLoadMilestones?: boolean /* true */}`: `false` drops the size/protocol keys or the load milestone keys |
-| `networkActivity`       | Requests seen via the CDP `Network` domain, counted from the first time this instance observed a target                                          | `totalNetworkRequests`, `totalNetworkTransferSize`, `totalNetworkDuration`, `networkActivities` (array of `{requestId, url, method, status?, transferSize?, duration?, timestamp}`), `totalNetworkThirdPartyRequests`, `totalNetworkThirdPartyTransferSize`, per resource type `totalNetwork<Type>Requests` and `totalNetwork<Type>TransferSize` (`Document`, `Script`, `Stylesheet`, `Image`, `Font`, `XHR`, `Fetch`, `Media`, `Other`, once seen), `harFile` (with `har`, stop only) | count, bytes (encoded), ms (sum of request durations)                                                                                         | start, sampling, stop                 | `{includeDetailsInSampling?: boolean /* false */, har?: {outputDir: string; filePrefix?: string /* 'network' */; urlFilter?: string \| RegExp}, firstPartyHosts?: string[], triggerGarbageCollectionOnObserve?: boolean /* ignored */}`: if `includeDetailsInSampling` is `false`, `networkActivities` is `[]` while sampling |
+| `networkActivity` ²     | Requests seen via the CDP `Network` domain, counted from the first time this instance observed a target                                          | `totalNetworkRequests`, `totalNetworkTransferSize`, `totalNetworkDuration`, `networkActivities` (array of `{requestId, url, method, status?, transferSize?, duration?, timestamp}`), `totalNetworkThirdPartyRequests`, `totalNetworkThirdPartyTransferSize`, per resource type `totalNetwork<Type>Requests` and `totalNetwork<Type>TransferSize` (`Document`, `Script`, `Stylesheet`, `Image`, `Font`, `XHR`, `Fetch`, `Media`, `Other`, once seen), `harFile` (with `har`, stop only) | count, bytes (encoded), ms (sum of request durations)                                                                                         | start, sampling, stop                 | `{includeDetailsInSampling?: boolean /* false */, har?: {outputDir: string; filePrefix?: string /* 'network' */; urlFilter?: string \| RegExp}, firstPartyHosts?: string[], triggerGarbageCollectionOnObserve?: boolean /* ignored */}`: if `includeDetailsInSampling` is `false`, `networkActivities` is `[]` while sampling |
 | `requestTiming` ¹       | Requests of the pages and of the `request` fixture (API request context) since the latest `onStart`, as recorded by Playwright. Fixture mode only, also tests without a page | `requestCount`, `requestFailedCount`, `requestDurationP50`, `requestDurationP95`, `requestDurationMax`, `requestTtfbP95` (if known), `apiRequestCount`, `apiRequestDurationP95`, `requestDuration:<endpoint>` (p95), `slowestRequests` (JSON string of `[{url, method, status, resourceType, duration}]`) | ms, counts | start (zeros), sampling, stop | `{endpoints?: Array<{name: string; pattern: string}>, topSlowest?: number /* 5 */}` |
 | `resourceTiming` ¹      | [Resource Timing](https://developer.mozilla.org/en-US/docs/Web/API/PerformanceResourceTiming) of every subresource of the page via `Runtime.evaluate` | `totalResources`, `totalTransferSize`, `totalEncodedBodySize`, `totalDecodedBodySize`, `totalDnsTime`, `totalTcpTime`, `totalTlsTime`, `totalRequestTime` (time to first byte), `totalResponseTime` (download), `totalRedirectTime`, `totalBlockedTime` (queueing before the fetch), `cacheHits`, `timingHiddenResources`, `resourceTimings` (array of `{name, initiatorType, nextHopProtocol, transferSize, encodedBodySize, decodedBodySize, dnsTime, tcpTime, tlsTime, requestTime, responseTime, redirectTime, blockedTime, cached, timingHidden}`) | ms, sizes in bytes, counts | start, sampling, stop | `{includeDetails?: boolean /* true */, bufferSize?: number /* 500 */}`: `includeDetails: false` omits `resourceTimings` (recommended for sampling). `bufferSize` is passed to `performance.setResourceTimingBufferSize()` |
 | `heapDump`              | Full heap snapshot (`HeapProfiler.takeHeapSnapshot`)                                                                                             | `heap`                                                                                                                                                                                                                                                                                                        | string (`.heapsnapshot` JSON). **Very large**                                                                                                 | start, sampling, stop                 | `ObserverOptions`                                                                    |
@@ -596,6 +624,8 @@ The observers are available as `nativeChromiumObservers.<name>`. Each one is a c
 | `heapDiff`              | Objects added between heap snapshots of start and stop, after garbage collection, grouped by class | `heapDiffAddedObjects`, `heapDiffAddedBytes`, `heapDiffDetachedNodes`, `heapDiffTopClasses` (JSON string of `[{name, count, selfSize}]`), `heapDiffFile` (with `writeSnapshots`) | counts, bytes | stop (start takes the first snapshot) | `{topClasses?: number /* 20 */, writeSnapshots?: boolean /* false */, outputDir?: string /* './heap' */}` |
 
 ¹ Also measured in Firefox and WebKit in the [fixture mode](#fixture-mode). These observers declare `capabilities: ['evaluate']`, as they only send `Runtime.evaluate`, which runs through `page.evaluate` there; `requestTiming` declares `['playwright']`. Every other observer needs CDP: in Firefox and WebKit it logs `Observer "<name>" needs the Chrome DevTools Protocol and is not supported in <browser>` once per test and reports `{unsupported: '<name>'}` in its `onStop` entry. `longTasks` leaves out its four keys where `PerformanceObserver.supportedEntryTypes` lacks `longtask`, e.g. in Firefox and WebKit, instead of reporting `0`. Chromium without long tasks still reports `0`. `webVitals` reports `cumulativeLayoutShift` and `interactionToNextPaint` as `0` where the browser records no layout shifts or event timings, so compare them only within one browser.
+
+² Also measured in Firefox in the port mode over [WebDriver BiDi](#firefox-over-webdriver-bidi). It declares `capabilities: ['cdp', 'bidi-network']` and runs on the CDP `Network` events that the reporter translates from the BiDi network events, so its keys, HAR files and the waterfall stay the same. The timings of the HAR are approximate there.
 
 `ObserverOptions` is `{triggerGarbageCollectionOnObserve: boolean}`. The whole argument is optional, but if you pass an object, the field is required. When it is `true`, the `heapGarbageCollectorPlugin` (`HeapProfiler.collectGarbage`) runs before every measurement. This makes heap values comparable. The option defaults to off, except for `cpuProfiler`, where it defaults to `true`. `networkActivity` accepts the field, but ignores it.
 
@@ -1070,8 +1100,8 @@ Use it with `presenters: [new NdjsonPresenter('./performance.ndjson')]`. If any 
 | Browser  | Status                                                                                  |
 |----------|-----------------------------------------------------------------------------------------|
 | Chromium | Supported via CDP for projects with `defaultBrowserType: 'chromium'` that launch with `--remote-debugging-port`. |
-| Firefox  | [Fixture mode](#fixture-mode) only, through `page.evaluate`: the observers marked ¹ in [Chromium observers](#chromium-observers). Others report `{unsupported}`. The port mode collects nothing. |
-| WebKit   | Same as Firefox.                                                                        |
+| Firefox  | [Fixture mode](#fixture-mode), through `page.evaluate`: the observers marked ¹ in [Chromium observers](#chromium-observers). Port mode over [WebDriver BiDi](#firefox-over-webdriver-bidi) when Firefox launches with `--remote-debugging-port` and `firefoxBidiEndpoint` (or `firefoxBidiLogPath`) is set: `networkActivity` (²) and the evaluating observers marked ¹. Others report `{unsupported}`. Without an endpoint the port mode collects nothing. |
+| WebKit   | [Fixture mode](#fixture-mode) only, through `page.evaluate`, like Firefox. There is no endpoint to attach to, so the port mode collects nothing. |
 
 - **One worker by default.** The reporter connects to one fixed debugging port, so run with `workers: 1` and `fullyParallel: false`, or use [`debuggingPort.perWorker`](#multiple-workers) with `perWorkerDebuggingPort`, or the [fixture mode](#fixture-mode).
 - **Browser detection.** The reporter uses `project.use.defaultBrowserType` and `project.use.launchOptions.args`. `devices[...]` presets set `defaultBrowserType`. Without it, nothing is measured.
@@ -1117,7 +1147,10 @@ Expected for the first runs. Keep `historyDir` between runs, and run at least `m
 Expected for the first runs, as the compact history starts empty. Keep `historyDir` between runs, and check that `comparisonPresenter` is one of the `presenters` and the runs use the same [conditions](#conditions).
 
 **Firefox or WebKit report `{unsupported: '<name>'}` or no `longTasks` keys.**
-Expected. Without CDP only the observers marked ¹ in [Chromium observers](#chromium-observers) are measured, and only in the [fixture mode](#fixture-mode). Those browsers don't support long tasks, so `longTasks` leaves out its keys. Measure the CDP-only metrics in a Chromium project.
+Expected. Without CDP only the observers marked ¹ in [Chromium observers](#chromium-observers) are measured, in the [fixture mode](#fixture-mode), and in Firefox also `networkActivity` (²) in the port mode over [WebDriver BiDi](#firefox-over-webdriver-bidi). Those browsers don't support long tasks, so `longTasks` leaves out its keys. Measure the CDP-only metrics in a Chromium project.
+
+**Log says `Firefox is measured via page.evaluate, as WebDriver BiDi is not available`.**
+The reporter could not open a WebDriver BiDi session in Firefox, for the reason that follows the message. Without `firefoxBidiEndpoint` or `firefoxBidiLogPath` this is expected. Otherwise check that the Firefox project launches with `--remote-debugging-port=<port>` on the port of `firefoxBidiEndpoint`, that only one worker runs, and that no other client holds the one BiDi session of Firefox. A refusal at the first test is expected, as Firefox is not launched yet; the reporter connects at a later measurement. See [Firefox over WebDriver BiDi](#firefox-over-webdriver-bidi).
 
 **Heap values jump a lot.**
 Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers. Consider the V8 flags used in the example: `--js-flags="--predictable-gc-schedule --gc-interval=250"`.
@@ -1159,8 +1192,10 @@ packages/
     browsers/chromium/observers/  # native observers, one folder each: <name>/<name>.observer.ts, its types in <name>.interfaces.ts, constants and spec next to it (register new ones in observers.consts.ts)
     browsers/chromium/plugins/    # CDP domain plugins, one folder each: <name>/<name>.plugin.ts with its constants and spec (register in plugins.consts.ts)
     browsers/evaluate/evaluate.client.ts # client for browsers without CDP: Runtime.evaluate through page.evaluate
-    browsers/{firefox,webkit}/    # the evaluate client fixed to its browser, firefox.client.ts and webkit.client.ts
-    helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), page-evaluation (an object read from the page with Runtime.evaluate), request-source (recorded requests per recording target)
+    browsers/firefox/firefox.client.ts # the evaluate client for Firefox, which attaches over WebDriver BiDi when an endpoint is configured
+    browsers/webkit/webkit.client.ts # the evaluate client fixed to WebKit
+    helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), page-evaluation (an object read from the page with Runtime.evaluate), request-source (recorded requests per recording target), bidi-endpoint (find and check the endpoint), bidi-network (BiDi network events to CDP events), bidi-session (a BiDi session as a CDP session)
+    helpers/platform/<helper>/    # bidi-connection (WebDriver BiDi commands and events over the built-in WebSocket), bidi-log (read the endpoint from a Firefox log)
     engines/metrics.engine.ts     # selects the browser client
     fixtures.ts                   # test doubles of the engine, `@test-metrics/metrics-engine/fixtures`
   presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ..., each with its <name>.presenter.ts (register in presenters.consts.ts)

@@ -20,7 +20,7 @@ Requirements:
 
 - Node.js `>= 22`
 - `@playwright/test` 1.50 or later (1.x)
-- Chromium for every observer. Firefox and WebKit are measured in the [fixture mode](https://github.com/ntrotner/test-metrics#fixture-mode) only, by the observers that run without CDP ([browser support](https://github.com/ntrotner/test-metrics#browser-support-and-limitations)).
+- Chromium for every observer. Firefox and WebKit are measured in the [fixture mode](https://github.com/ntrotner/test-metrics#fixture-mode), by the observers that run without CDP ([browser support](https://github.com/ntrotner/test-metrics#browser-support-and-limitations)). Firefox is also measured in the port mode, network activity included, when it launches with `--remote-debugging-port` and `firefoxBidiEndpoint` is set ([Firefox over WebDriver BiDi](https://github.com/ntrotner/test-metrics#firefox-over-webdriver-bidi)).
 
 The package is ESM-only (`"type": "module"`).
 
@@ -95,6 +95,8 @@ The options are typed as `Options`, exported by the package.
 | `steps`           | `{categories?: StepCategory[]; titlePattern?: string; nested?: boolean}` | no | every `test.step()` | Steps measured by `onTestStep` and sampling. See [Measuring without `test.step()`](https://github.com/ntrotner/test-metrics#measuring-without-teststep). |
 | `metadata`        | `Record<string, string> \| () => Record<string, string>` | no | detected | Information about the run, written to the `metadata` field of every test entry. Merged over the detected values: `ci`, `commit`, `branch`, `ciRunId`, `ciRunUrl` (GitHub Actions, GitLab CI, else git), `platform`, `cpu`, `memory`, `node`. |
 | `scoring`         | `{device?: 'mobile' \| 'desktop'} \| false` | no | `{device: 'desktop'}` | Lighthouse-like `performanceScore` of every page at the stop of a test or step. See [Performance score](https://github.com/ntrotner/test-metrics#performance-score). |
+| `firefoxBidiEndpoint` | `string` | no | none | WebDriver BiDi endpoint (`ws://` or `wss://`) of a Firefox launched with `--remote-debugging-port`, e.g. `ws://127.0.0.1:9222`. The port mode then measures Firefox over it, and logs `Firefox is measured via page.evaluate, as WebDriver BiDi is not available` once where it cannot. See [Firefox over WebDriver BiDi](https://github.com/ntrotner/test-metrics#firefox-over-webdriver-bidi). |
+| `firefoxBidiLogPath` | `string` | no | none | Log file of a Firefox you start yourself, read for its `WebDriver BiDi listening on ws://...` line when `firefoxBidiEndpoint` is not set. |
 
 ### Relative budgets
 
@@ -149,7 +151,7 @@ type BrowserOptions = {
 | `onTestStep` | `onStart` at `test.step()` begin, `onStop` at its end. Only steps of category `test.step`, unless [`steps`](https://github.com/ntrotner/test-metrics#measuring-without-teststep) selects others. | `startMetrics` / `stopMetrics` of the step entry                              |
 | `sampling`   | `onSampling` every `samplingTimeoutInMilliseconds`, while a test or step is running   | `samplingMetrics` of the step (or test) that is active at that moment         |
 
-`chromium` runs every observer. `firefox` and `webkit` are measured in the fixture mode only, by `webVitals`, `navigationTiming`, `resourceTiming`, `longTasks` and `requestTiming`. Other observers report `{unsupported: '<name>'}` there, and `longTasks` leaves out its keys where the browser has no long tasks. The observers (`nativeChromiumObservers`), presenters (`nativePresenters`) and their options are listed in the [repository README](https://github.com/ntrotner/test-metrics#chromium-observers).
+`chromium` runs every observer. `firefox` and `webkit` are measured in the fixture mode, by `webVitals`, `navigationTiming`, `resourceTiming`, `longTasks` and `requestTiming`. In the port mode `webkit` collects nothing, and `firefox` only over WebDriver BiDi (`firefoxBidiEndpoint`), by `networkActivity` and the evaluating observers above except `requestTiming`. Other observers report `{unsupported: '<name>'}` there, and `longTasks` leaves out its keys where the browser has no long tasks. The observers (`nativeChromiumObservers`), presenters (`nativePresenters`) and their options are listed in the [repository README](https://github.com/ntrotner/test-metrics#chromium-observers).
 
 ## Agent skill
 

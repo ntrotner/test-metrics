@@ -6,7 +6,7 @@ Every observer is a class of `nativeChromiumObservers`, created with `new` and r
 
 ## Firefox and WebKit
 
-Measured in fixture mode only (`withPerformance`); port mode collects nothing there. Register the same `nativeChromiumObservers` classes under `browsers.firefox` / `browsers.webkit`. Without CDP, observers run through `page.evaluate`:
+Measured in fixture mode (`withPerformance`); port mode collects nothing there, except Firefox over WebDriver BiDi (below). Register the same `nativeChromiumObservers` classes under `browsers.firefox` / `browsers.webkit`. Without CDP, observers run through `page.evaluate`:
 
 - Run there: `webVitals`, `navigationTiming`, `resourceTiming`, `longTasks` (`capabilities: ['evaluate']`) and `requestTiming` (`['playwright']`).
 - Every other observer logs `Observer "<name>" needs the Chrome DevTools Protocol and is not supported in <browser>` once per test, returns nothing on start and sampling, and writes `{unsupported: '<name>'}` per page at stop.
@@ -14,6 +14,17 @@ Measured in fixture mode only (`withPerformance`); port mode collects nothing th
 - `cumulativeLayoutShift` and `interactionToNextPaint` read `0` where the browser records no layout shifts or event timings: compare them within one browser.
 - `conditions` are ignored with a warning.
 - A custom observer runs there with `capabilities: ['evaluate']`, only `Runtime.evaluate` calls and `plugins: []`.
+
+### Firefox over WebDriver BiDi
+
+Port mode only. The Firefox project launches with `--remote-debugging-port=<port>` in `use.launchOptions.args`, the options set `firefoxBidiEndpoint: 'ws://127.0.0.1:<port>'` (the URL Firefox logs as `WebDriver BiDi listening on ...`; `/session` is added to an endpoint without a path) or `firefoxBidiLogPath` (a log file of a Firefox started by hand), and one worker runs. The reporter opens its own BiDi session; Playwright's Firefox talks over a pipe, so it is accepted.
+
+- `networkActivity` (`capabilities: ['cdp', 'bidi-network']`) runs on the BiDi network events, translated to CDP `Network` events: same keys, HAR files and waterfall. HAR phases are approximate; a request without timings counts its total as one phase.
+- `webVitals`, `navigationTiming`, `resourceTiming` and `longTasks` run through `script.evaluate`; `requestTiming` needs the fixture mode. Heap, CPU profile, trace and every other CDP observer stay `{unsupported: '<name>'}`.
+- One target per top-level tab, no iframes or workers.
+- The first measurement of the run comes before Firefox is launched: the reporter retries on every measurement until the session opens, so the first step can count `0` requests.
+- No endpoint, a refused or unanswered `session.new` (Firefox allows one BiDi session) or an unreachable endpoint: one warning `Firefox is measured via page.evaluate, as WebDriver BiDi is not available` with the reason, and the port mode collects nothing in Firefox.
+- WebKit has no endpoint to attach to (Playwright uses `--inspector-pipe`) and stays on `page.evaluate` in fixture mode.
 
 ## Pick by question
 
@@ -55,7 +66,7 @@ Measured in fixture mode only (`withPerformance`); port mode collects nothing th
 
 - `longTasks`, `longAnimationFrames` and `userTiming` reset their buffer at every `onStart`, so each step only reports its own entries and sampling shows the growing values within the step. Registering them in both `onTest` and `onTestStep` makes the steps reset the test's buffer.
 - `totalBlockingTime` sums `max(0, duration - 50)` of all long tasks, not only between FCP and TTI, so it differs from Lighthouse's TBT. `longAnimationFrames` needs Chromium 123 or later, otherwise `loafSupported` is `0`.
-- `networkActivity` counts from the first time its instance saw a target. In port mode the navigation right at the start of a step can be missed. A request is third party if its site differs from the document's site; `firstPartyHosts` decides by host instead (CDNs of the same company count as third party otherwise).
+- `networkActivity` counts from the first time its instance saw a target (in Firefox: over WebDriver BiDi in port mode, see above). In port mode the navigation right at the start of a step can be missed. A request is third party if its site differs from the document's site; `firstPartyHosts` decides by host instead (CDNs of the same company count as third party otherwise).
 - `navigationTiming` describes the latest navigation, so a step without one reports the previous document. `resourceTiming` reads the current document, so a navigation resets it. Cross-origin entries without `Timing-Allow-Origin` report phases of `0` (`timingHidden: true`).
 - `webVitals`: LCP and FCP are left out until the browser recorded them. A navigation step ends at `load`, before the final LCP; sampling or a later step catches it. Attribution selectors are tag, id and up to two classes, e.g. `img#hero.banner`, and empty for removed or cross-origin elements.
 - `userTiming` names are sanitized to letters, digits, `_`, `.`, `:` and `-`; the latest entry of a name wins. Filter with `namePattern`, as libraries emit their own marks.
