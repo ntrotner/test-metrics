@@ -6,7 +6,7 @@ import type {
 } from '@playwright/test';
 import {
   isCdpSessionLike,
-  ChromiumSessionDevelopmentTools,
+  ChromiumSessionClient,
   createCdpSessionClient,
   createRecordingClient,
   playwrightTargetType,
@@ -57,7 +57,7 @@ export class PerformanceCollector {
   /**
    * Browser client on the CDP sessions of the pages
    */
-  private readonly developmentTools: ChromiumSessionDevelopmentTools;
+  private readonly developmentTools: ChromiumSessionClient;
 
   /**
    * Running steps, the innermost last
@@ -77,7 +77,7 @@ export class PerformanceCollector {
   private readonly requestRecorder = new RequestRecorder();
 
   constructor(options: Options, private readonly testInfo: TestInfo) {
-    this.developmentTools = new ChromiumSessionDevelopmentTools(resolveConditions(options.browsers.chromium?.conditions));
+    this.developmentTools = new ChromiumSessionClient(resolveConditions(options.browsers.chromium?.conditions));
 
     const collector: PresenterWriter = {
       write: async content => {

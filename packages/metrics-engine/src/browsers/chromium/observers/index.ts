@@ -1,75 +1,75 @@
 import {
-  AllPerformanceMetrics,
-} from './all-performance-metrics';
+  AllPerformanceMetricsObserver,
+} from './all-performance-metrics.observer';
 import {
   CpuProfilerObserver,
-} from './cpu-profiler';
+} from './cpu-profiler.observer';
 import {
   HeapDiffObserver,
-} from './heap-diff';
+} from './heap-diff.observer';
 import {
-  HeapDump,
-} from './heap-dump';
+  HeapDumpObserver,
+} from './heap-dump.observer';
 import {
   HeapGrowthObserver,
-} from './heap-growth';
+} from './heap-growth.observer';
 import {
-  HeapObjectsTracking,
-} from './heap-objects-tracking';
+  HeapObjectsTrackingObserver,
+} from './heap-objects-tracking.observer';
 import {
-  HeapProfilerSampling,
-} from './heap-profiler-sampling';
+  HeapProfilerSamplingObserver,
+} from './heap-profiler-sampling.observer';
 import {
   LongAnimationFramesObserver,
-} from './long-animation-frames';
+} from './long-animation-frames.observer';
 import {
   LongTasksObserver,
-} from './long-tasks';
+} from './long-tasks.observer';
 import {
   NavigationTimingObserver,
-} from './navigation-timing';
+} from './navigation-timing.observer';
 import {
   NetworkActivityObserver,
-} from './network-activity';
+} from './network-activity.observer';
 import {
   RequestTimingObserver,
-} from './request-timing';
+} from './request-timing.observer';
 import {
   ResourceTimingObserver,
-} from './resource-timing';
+} from './resource-timing.observer';
 import {
   TraceCaptureObserver,
-} from './trace-capture';
+} from './trace-capture.observer';
 import {
-  TotalJsHeapSize,
-} from './total-js-heap-size';
+  TotalJsHeapSizeObserver,
+} from './total-js-heap-size.observer';
 import {
-  UsedJsHeapSize,
-} from './used-js-heap-size';
+  UsedJsHeapSizeObserver,
+} from './used-js-heap-size.observer';
 import {
   UserTimingObserver,
-} from './user-timing';
+} from './user-timing.observer';
 import {
   WebVitalsObserver,
-} from './web-vitals';
+} from './web-vitals.observer';
 
 export const nativeChromiumObservers = {
-  allPerformanceMetrics: AllPerformanceMetrics,
+  allPerformanceMetrics: AllPerformanceMetricsObserver,
   cpuProfiler: CpuProfilerObserver,
   heapDiff: HeapDiffObserver,
-  heapDump: HeapDump,
+  heapDump: HeapDumpObserver,
   heapGrowth: HeapGrowthObserver,
-  heapObjectsTracking: HeapObjectsTracking,
-  heapProfilerSampling: HeapProfilerSampling,
+  heapObjectsTracking: HeapObjectsTrackingObserver,
+  heapProfilerSampling: HeapProfilerSamplingObserver,
   longAnimationFrames: LongAnimationFramesObserver,
   longTasks: LongTasksObserver,
   navigationTiming: NavigationTimingObserver,
   networkActivity: NetworkActivityObserver,
   requestTiming: RequestTimingObserver,
   resourceTiming: ResourceTimingObserver,
-  totalJsHeapSize: TotalJsHeapSize,
+  totalJsHeapSize: TotalJsHeapSizeObserver,
   traceCapture: TraceCaptureObserver,
-  usedJsHeapSize: UsedJsHeapSize,
+  usedJsHeapSize: UsedJsHeapSizeObserver,
   userTiming: UserTimingObserver,
   webVitals: WebVitalsObserver,
 } as const;
