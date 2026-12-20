@@ -295,6 +295,8 @@ export default [
       // More arguments become one object, deeper blocks a function of their own
       'max-params': ['error', 3],
       'max-depth': ['error', 3],
+      // A file over 500 lines of code has more than one job, split it by its seams
+      'max-lines': ['error', {max: 500, skipComments: true}],
     },
   },
   {
@@ -315,6 +317,8 @@ export default [
       '@typescript-eslint/no-magic-numbers': 'off',
       'id-denylist': 'off',
       'max-params': ['warn', {max: 4}],
+      // Specs keep xo's ceiling: one spec per file they test, however many cases it has
+      'max-lines': ['warn', {max: 1500, skipComments: true}],
     },
   },
   {
