@@ -39,7 +39,7 @@ import {
 } from '../helpers/platform/run-history';
 import {
   classifyMetric,
-} from './comparison.consts';
+} from '../helpers/performance/classify-metric';
 import {
   type MetricComparison,
   type RunSummary,

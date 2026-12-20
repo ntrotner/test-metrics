@@ -7,9 +7,11 @@ import {
   entityDurationMetric,
 } from '@test-metrics/core';
 import {
-  classifyMetric,
   ignoredMetrics,
 } from '../../../comparison/comparison.consts';
+import {
+  classifyMetric,
+} from '../classify-metric';
 import {
   type EntitySummary,
   type LongAnimationFrameScript,

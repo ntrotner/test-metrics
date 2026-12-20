@@ -3,7 +3,7 @@ import {
 } from '@test-metrics/core';
 import {
   classifyMetric,
-} from '../../../comparison/comparison.consts';
+} from '../classify-metric';
 import {
   type MetricKind,
   type MetricSummary,
