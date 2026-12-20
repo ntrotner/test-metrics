@@ -117,6 +117,50 @@ function weightedPercentile(samples: WeightedValue[], fraction: number): number 
 }
 
 /**
+ * Observations of a target within the time window, between the values estimated at its boundaries
+ *
+ * @param points ordered observations of the target
+ * @param timeWindow start and end of the test or step
+ * @param kind kind of metric
+ * @returns undefined if the target was observed neither within nor around the window
+ */
+function windowOf(points: Point[], timeWindow: {start: number; end: number}, kind: MetricKind): {window: Point[]; observations: number} | undefined {
+  const {start, end} = timeWindow;
+  const [first] = points;
+  const last = points.at(-1);
+  if (first === undefined || last === undefined) {
+    return undefined;
+  }
+
+  const inside = points.filter(point => point.time >= start && point.time <= end);
+  const surrounds = first.time < start && last.time > end;
+  if (inside.length === 0 && !surrounds) {
+    return undefined;
+  }
+
+  const window = [
+    {time: start, value: valueAt(points, start, kind)},
+    ...inside,
+    {time: end, value: valueAt(points, end, kind)},
+  ];
+  return {window, observations: inside.length > 0 ? inside.length : window.length};
+}
+
+/**
+ * Values of a gauge with the time each one was observed for
+ *
+ * @param window observations within the time window, boundaries included
+ */
+function weightedValuesOf(window: Point[]): WeightedValue[] {
+  // Each value counts for half the time to its neighbours, the boundaries only towards the inside
+  return window.map((point, index) => {
+    const next = window[index + 1] ?? point;
+    const previous = window[index - 1] ?? point;
+    return {value: point.value, weight: (next.time - previous.time) / 2};
+  });
+}
+
+/**
  * Condense a metric within the time window of a test or step.
  * The boundaries are estimated from the surrounding observations and gauges are weighted by time,
  * so the result doesn't depend on how many samples were taken within the window.
@@ -133,36 +177,19 @@ export function summarizeMetric(metricName: string, pointsPerTarget: Point[][], 
   let observations = 0;
 
   for (const points of pointsPerTarget) {
-    const inside = points.filter(point => point.time >= start && point.time <= end);
-    const [first] = points;
-    const last = points.at(-1);
-    if (first === undefined || last === undefined) {
+    const target = windowOf(points, metricWindow, kind);
+    if (target === undefined) {
       continue;
     }
 
-    const surrounds = first.time < start && last.time > end;
-    if (inside.length === 0 && !surrounds) {
-      continue;
-    }
-
-    const window = [
-      {time: start, value: valueAt(points, start, kind)},
-      ...inside,
-      {time: end, value: valueAt(points, end, kind)},
-    ];
-    observations += inside.length > 0 ? inside.length : window.length;
+    observations += target.observations;
     if (kind === 'cumulative') {
-      value += computeGrowth(window.map(point => point.value));
+      value += computeGrowth(target.window.map(point => point.value));
       continue;
     }
 
-    value += computeTimeWeightedMean(window);
-    // Each value counts for half the time to its neighbours, the boundaries only towards the inside
-    for (const [index, point] of window.entries()) {
-      const next = window[index + 1] ?? point;
-      const previous = window[index - 1] ?? point;
-      samples.push({value: point.value, weight: (next.time - previous.time) / 2});
-    }
+    value += computeTimeWeightedMean(target.window);
+    samples.push(...weightedValuesOf(target.window));
   }
 
   if (observations === 0) {
