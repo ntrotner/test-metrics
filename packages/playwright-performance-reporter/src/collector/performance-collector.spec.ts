@@ -96,7 +96,7 @@ describe('Performance collector', () => {
 
   it('should measure firefox through page.evaluate without CDP sessions or throttling', async () => {
     const page = new PageFixture('https://example.com');
-    page.evaluate.mockResolvedValue({domInteractive: 5});
+    page.evaluate.mockResolvedValue({timeToFirstByte: 5});
     const context = new BrowserContextFixture([page]);
     const firefoxOptions: Options = {
       ...options,
@@ -120,7 +120,7 @@ describe('Performance collector', () => {
     const [stop] = Object.values(chunks.at(-1)!['test-1']);
     expect(stop.stopMetrics).toEqual([
       {
-        metric: {domInteractive: 5}, id: 'page-1', type: 'page', url: 'https://example.com',
+        metric: {timeToFirstByte: 5}, id: 'page-1', type: 'page', url: 'https://example.com',
       },
       {
         metric: {unsupported: 'usedJsHeapSize'}, id: 'page-1', type: 'page', url: 'https://example.com',

@@ -198,4 +198,23 @@ describe('Resource timing observer', () => {
 
     expect(metricUnit('totalTransferSize')).toEqual('bytes');
   });
+
+  it('should only copy the known metrics of their type from the page', async () => {
+    const value: unknown = JSON.parse(`{
+      "__proto__": {"polluted": 1},
+      "</script>": 5,
+      "totalResources": 1,
+      "cacheHits": "1",
+      "resourceTimings": [{"__proto__": {"polluted": 1}, "</script>": 5, "name": "app.js", "transferSize": "1", "dnsTime": 4, "cached": true, "timingHidden": "no"}]
+    }`);
+    mockClient.send.mockImplementation((_command: string, _parameters: unknown, callback: (error: boolean, response: unknown) => void) => {
+      callback(false, {result: {type: 'object', value}});
+    });
+    const accumulator: Metric = {};
+
+    await new nativeChromiumObservers.resourceTiming().onStop(accumulator, client);
+
+    expect(accumulator).toEqual({totalResources: 1, resourceTimings: [{name: 'app.js', dnsTime: 4, cached: true}]});
+    expect(Object.getPrototypeOf(accumulator)).toBe(Object.prototype);
+  });
 });

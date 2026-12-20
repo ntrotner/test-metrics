@@ -144,4 +144,15 @@ describe('Navigation timing observer', () => {
     expect(metricUnit('loadEventTime')).toEqual('ms');
     expect(metricUnit('navigationTransferSize')).toEqual('bytes');
   });
+
+  it('should only copy the known metrics of their type from the page', async () => {
+    const value: unknown = JSON.parse('{"__proto__": {"polluted": 1}, "</script>": 5, "timeToFirstByte": 12, "tlsTime": "3", "nextHopProtocol": "h2", "loadEventTime": 1e999}');
+    respondWith(false, {result: {type: 'object', value}});
+    const accumulator = {};
+
+    await new nativeChromiumObservers.navigationTiming().onStop(accumulator, client);
+
+    expect(accumulator).toEqual({timeToFirstByte: 12, nextHopProtocol: 'h2'});
+    expect(Object.getPrototypeOf(accumulator)).toBe(Object.prototype);
+  });
 });

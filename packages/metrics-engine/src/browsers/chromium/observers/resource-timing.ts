@@ -1,6 +1,7 @@
 import type CDP from 'chrome-remote-interface';
 import {
   type Metric,
+  pickMetrics,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -61,12 +62,35 @@ type ResourceTimingAggregate = {
   timingHiddenResources: number;
 };
 
-/**
- * Resource timing observer result
- */
-type ResourceTimingResult = ResourceTimingAggregate & {
-  resourceTimings: ResourceTimingDetail[];
-};
+const aggregateMetrics: Array<keyof ResourceTimingAggregate> = [
+  'totalResources',
+  'totalTransferSize',
+  'totalEncodedBodySize',
+  'totalDecodedBodySize',
+  'totalDnsTime',
+  'totalTcpTime',
+  'totalTlsTime',
+  'totalRequestTime',
+  'totalResponseTime',
+  'totalRedirectTime',
+  'totalBlockedTime',
+  'cacheHits',
+  'timingHiddenResources',
+];
+const detailNumbers: Array<keyof ResourceTimingDetail> = [
+  'transferSize',
+  'encodedBodySize',
+  'decodedBodySize',
+  'dnsTime',
+  'tcpTime',
+  'tlsTime',
+  'requestTime',
+  'responseTime',
+  'redirectTime',
+  'blockedTime',
+];
+const detailStrings: Array<keyof ResourceTimingDetail> = ['name', 'initiatorType', 'nextHopProtocol'];
+const detailBooleans: Array<keyof ResourceTimingDetail> = ['cached', 'timingHidden'];
 
 export class ResourceTimingObserver implements ChromiumMetricObserver {
   public readonly name = 'resourceTiming';
@@ -120,11 +144,27 @@ export class ResourceTimingObserver implements ChromiumMetricObserver {
           return;
         }
 
-        const {resourceTimings, ...aggregates}: Partial<ResourceTimingResult> = value;
-        Object.assign(accumulator, aggregates, this.includeDetails ? {resourceTimings} : {});
+        const resourceTimings: unknown = Reflect.get(value, 'resourceTimings');
+        Object.assign(
+          accumulator,
+          pickMetrics(value, aggregateMetrics),
+          this.includeDetails && Array.isArray(resourceTimings) ? {resourceTimings: resourceTimings.map(detail => this.pickDetail(detail))} : {},
+        );
         resolve(true);
       });
     });
+  }
+
+  /**
+   * Copies the known keys of a resource read from the page, as the page controls the value
+   */
+  private pickDetail(detail: unknown): Record<string, string | number | boolean> {
+    const flags = detailBooleans.flatMap((key): Array<[string, boolean]> => {
+      const flag: unknown = typeof detail === 'object' && detail !== null && Object.hasOwn(detail, key) ? Reflect.get(detail, key) : undefined;
+      return typeof flag === 'boolean' ? [[key, flag]] : [];
+    });
+
+    return {...pickMetrics(detail, detailNumbers, detailStrings), ...Object.fromEntries(flags)};
   }
 
   /**

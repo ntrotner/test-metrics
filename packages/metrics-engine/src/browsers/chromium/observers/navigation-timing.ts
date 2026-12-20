@@ -1,6 +1,7 @@
 import type CDP from 'chrome-remote-interface';
 import {
   type Metric,
+  pickMetrics,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -22,6 +23,21 @@ type NavigationTimingObserverOptions = {
 };
 
 const sizeMetrics = ['nextHopProtocol', 'navigationTransferSize', 'navigationEncodedBodySize', 'navigationDecodedBodySize'];
+const timingMetrics = [
+  'timeToFirstByte',
+  'redirectTime',
+  'dnsLookupTime',
+  'tcpConnectTime',
+  'tlsTime',
+  'requestTime',
+  'responseTime',
+  'domContentLoadedTime',
+  'domCompleteTime',
+  'loadEventTime',
+  'navigationTransferSize',
+  'navigationEncodedBodySize',
+  'navigationDecodedBodySize',
+];
 const loadMilestoneMetrics = ['domContentLoadedTime', 'domCompleteTime', 'loadEventTime'];
 
 export class NavigationTimingObserver implements ChromiumMetricObserver {
@@ -33,13 +49,16 @@ export class NavigationTimingObserver implements ChromiumMetricObserver {
    */
   public readonly capabilities = ['evaluate'] as const;
 
-  private readonly excludedMetrics: Set<string>;
+  private readonly numberMetrics: string[];
+  private readonly stringMetrics: string[];
 
   constructor(protected options?: NavigationTimingObserverOptions) {
-    this.excludedMetrics = new Set([
+    const excludedMetrics = new Set([
       ...(options?.includeSizes ?? true ? [] : sizeMetrics),
       ...(options?.includeLoadMilestones ?? true ? [] : loadMilestoneMetrics),
     ]);
+    this.numberMetrics = timingMetrics.filter(metric => !excludedMetrics.has(metric));
+    this.stringMetrics = ['nextHopProtocol'].filter(metric => !excludedMetrics.has(metric));
   }
 
   /**
@@ -77,8 +96,7 @@ export class NavigationTimingObserver implements ChromiumMetricObserver {
           return;
         }
 
-        const entries = Object.entries(value).filter(([key]) => !this.excludedMetrics.has(key));
-        Object.assign(accumulator, Object.fromEntries(entries));
+        Object.assign(accumulator, pickMetrics(value, this.numberMetrics, this.stringMetrics));
         resolve(true);
       });
     });

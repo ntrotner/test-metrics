@@ -214,4 +214,20 @@ describe('Web vitals observer', () => {
       expect(accumulator).not.toHaveProperty('inpTarget');
     });
   });
+
+  it('should only copy the known metrics of their type from the page', async () => {
+    const value: unknown = JSON.parse('{"__proto__": {"polluted": 1}, "</script>": 5, "largestContentfulPaint": "1", "cumulativeLayoutShift": 0.1, "lcpElement": "img", "lcpSize": 10}');
+    client.send.mockImplementation((_command: string, _parameters: unknown, callback: Callback) => {
+      callback(false, {result: {type: 'object', value}});
+    });
+    const accumulator = {};
+    const attributed = {};
+
+    await new nativeChromiumObservers.webVitals().onStop(accumulator, cdp);
+    await new nativeChromiumObservers.webVitals({attribution: true}).onStop(attributed, cdp);
+
+    expect(accumulator).toEqual({cumulativeLayoutShift: 0.1});
+    expect(attributed).toEqual({cumulativeLayoutShift: 0.1, lcpElement: 'img', lcpSize: 10});
+    expect(Object.getPrototypeOf(accumulator)).toBe(Object.prototype);
+  });
 });

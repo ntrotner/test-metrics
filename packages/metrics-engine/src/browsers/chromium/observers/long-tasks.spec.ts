@@ -191,4 +191,17 @@ describe('LongTasksObserver', () => {
     await expect(observer.onStop(accumulator, cdp)).resolves.toBeUndefined();
     expect(accumulator).toEqual({});
   });
+
+  it('should only copy the known metrics with finite numbers from the page', async () => {
+    const value: unknown = JSON.parse('{"__proto__": {"polluted": 1}, "</script>": 5, "longTaskCount": "2", "totalBlockingTime": 12, "maxLongTaskDuration": null}');
+    client.send.mockImplementation((_command: string, _parameters: unknown, callback: Callback) => {
+      callback(false, {result: {type: 'object', value}});
+    });
+    const accumulator = {};
+
+    await observer.onStop(accumulator, cdp);
+
+    expect(accumulator).toEqual({totalBlockingTime: 12});
+    expect(Object.getPrototypeOf(accumulator)).toBe(Object.prototype);
+  });
 });

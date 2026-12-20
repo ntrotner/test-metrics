@@ -1,6 +1,7 @@
 import type CDP from 'chrome-remote-interface';
 import {
   type Metric,
+  pickMetrics,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -15,6 +16,21 @@ type WebVitalsObserverOptions = {
    */
   attribution?: boolean;
 };
+
+/**
+ * Web Vitals, all finite numbers
+ */
+const webVitalMetrics = ['largestContentfulPaint', 'firstContentfulPaint', 'cumulativeLayoutShift', 'interactionToNextPaint'];
+
+/**
+ * Numbers of the attribution
+ */
+const attributionNumberMetrics = ['lcpRenderDelay', 'lcpSize', 'clsLargestShiftValue', 'inpInputDelay', 'inpProcessingDuration', 'inpPresentationDelay'];
+
+/**
+ * Strings of the attribution, e.g. the selector of an element
+ */
+const attributionStringMetrics = ['lcpElement', 'lcpUrl', 'clsLargestShiftSource', 'inpTarget', 'inpEventType'];
 
 export class WebVitalsObserver implements ChromiumMetricObserver {
   public readonly name = 'webVitals';
@@ -61,7 +77,12 @@ export class WebVitalsObserver implements ChromiumMetricObserver {
           return;
         }
 
-        Object.assign(accumulator, value);
+        const attribution = this.options.attribution ?? false;
+        Object.assign(accumulator, pickMetrics(
+          value,
+          attribution ? [...webVitalMetrics, ...attributionNumberMetrics] : webVitalMetrics,
+          attribution ? attributionStringMetrics : [],
+        ));
         resolve(true);
       });
     });

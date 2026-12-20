@@ -7,6 +7,7 @@ export * from './platform/lock';
 export * from './performance/metric-names';
 export * from './platform/observers';
 export * from './performance/performance-score';
+export * from './performance/pick-metrics';
 export * from './platform/sanitizer';
 export * from './performance/statistics';
 export * from './platform/logger';

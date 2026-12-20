@@ -1,10 +1,16 @@
 import type CDP from 'chrome-remote-interface';
 import {
   type Metric,
+  pickMetrics,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
 } from '../../../types/observers.interfaces';
+
+/**
+ * Metrics of the long tasks, all finite numbers
+ */
+const longTaskMetrics = ['longTaskCount', 'totalLongTasksDuration', 'totalBlockingTime', 'maxLongTaskDuration'];
 
 /**
  * Captures main-thread long tasks and computes the Total Blocking Time of a test or step.
@@ -55,7 +61,7 @@ export class LongTasksObserver implements ChromiumMetricObserver {
           return;
         }
 
-        Object.assign(accumulator, value);
+        Object.assign(accumulator, pickMetrics(value, longTaskMetrics));
         resolve(true);
       });
     });
