@@ -26,16 +26,17 @@ type Page = {
 /**
  * Minimal page context with a controllable PerformanceObserver
  */
-function createPage(supportsLongTasks = true): Page {
+function createPage(supportedEntryTypes: string[] = ['longtask']): Page {
   const callbacks: Array<(list: {getEntries: () => Array<{duration: number}>}) => void> = [];
   const observe = vi.fn(() => {
-    if (!supportsLongTasks) {
+    if (!supportedEntryTypes.includes('longtask')) {
       throw new TypeError('longtask is not supported');
     }
   });
   const context = vm.createContext({
     // eslint-disable-next-line @typescript-eslint/naming-convention
     PerformanceObserver: class {
+      public static readonly supportedEntryTypes = supportedEntryTypes;
       public observe = observe;
 
       constructor(callback: (list: {getEntries: () => Array<{duration: number}>}) => void) {
@@ -151,11 +152,26 @@ describe('LongTasksObserver', () => {
     expect(page.observe).toHaveBeenCalledWith({type: 'longtask', buffered: true});
   });
 
-  it('should report zeros if long tasks are not supported', async () => {
-    evaluateIn(createPage(false), client);
+  it('should omit the long task keys if long tasks are not supported', async () => {
+    const page = createPage(['navigation', 'resource']);
+    evaluateIn(page, client);
+    const start = {};
+    const stop = {heapUsed: 1};
+
+    await observer.onStart(start, cdp);
+    await expect(observer.onStop(stop, cdp)).resolves.toBeUndefined();
+
+    expect(start).toEqual({});
+    expect(stop).toEqual({heapUsed: 1});
+    expect(page.observe).not.toHaveBeenCalled();
+  });
+
+  it('should report zeros if long tasks are supported but none occurred', async () => {
+    evaluateIn(createPage(), client);
     const accumulator = {};
 
-    await expect(observer.onStop(accumulator, cdp)).resolves.toBeUndefined();
+    await observer.onStop(accumulator, cdp);
+
     expect(accumulator).toEqual({
       longTaskCount: 0, totalLongTasksDuration: 0, totalBlockingTime: 0, maxLongTaskDuration: 0,
     });

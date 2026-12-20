@@ -66,13 +66,17 @@ export class LongTasksObserver implements ChromiumMetricObserver {
    *
    * Note: The observer is installed without `buffered` on reset, so long tasks before the start
    * are excluded. If the document changed in between, e.g. by a navigation, it's installed on
-   * read with `buffered: true` to include the long tasks of the new document.
+   * read with `buffered: true` to include the long tasks of the new document. Browsers without
+   * `longtask` in `PerformanceObserver.supportedEntryTypes`, e.g. Firefox and WebKit, return
+   * no keys instead of zeros.
    *
    * @param reset whether to clear the long tasks observed so far
    */
   private getLongTasksExpression(reset: boolean) {
     return `
   ((reset) => {
+    if (!PerformanceObserver.supportedEntryTypes?.includes('longtask')) return {};
+
     const KEY = '__performanceReporterLongTasks';
     const buf = window[KEY] ?? {durations: []};
     window[KEY] = buf;
