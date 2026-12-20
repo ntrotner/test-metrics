@@ -72,6 +72,19 @@ describe('withPerformance', () => {
     expect(base.step.skip).toHaveBeenCalledWith('Skipped', expect.any(Function));
   });
 
+  it('should hand out the API request context wrapped by the collector', async () => {
+    const base = new PlaywrightTestFixture();
+    withPerformance(base.test, options);
+    const request = {};
+    const wrapped = {};
+    const wrapApiRequest = vi.fn(() => wrapped);
+    const use = vi.fn();
+
+    await base.requestFixture({request, performanceCollector: {wrapApiRequest}}, use);
+
+    expect({wrapped: wrapApiRequest.mock.calls, used: use.mock.calls}).toStrictEqual({wrapped: [[request]], used: [[wrapped]]});
+  });
+
   it('should reject a test type that does not extend its base', () => {
     const base = new PlaywrightTestFixture(false);
 

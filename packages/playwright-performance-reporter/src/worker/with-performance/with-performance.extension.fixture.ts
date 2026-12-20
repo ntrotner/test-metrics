@@ -15,6 +15,14 @@ export type CollectorFixture = [
 ];
 
 /**
+ * Fixture of `withPerformance` that hands out the API request context, as the specs call it
+ */
+export type RequestFixture = (
+  fixtures: {request: unknown; performanceCollector: {wrapApiRequest: Mock}},
+  use: Mock,
+) => Promise<void>;
+
+/**
  * Test type of Playwright that records the fixtures it's extended with
  */
 export class PlaywrightTestFixture {
@@ -37,6 +45,13 @@ export class PlaywrightTestFixture {
    */
   public get test(): typeof playwrightTest {
     return this as unknown as typeof playwrightTest;
+  }
+
+  /**
+   * Fixture of the extension that hands out the API request context
+   */
+  public get requestFixture(): RequestFixture {
+    return this.extension['request'] as RequestFixture;
   }
 
   /**
