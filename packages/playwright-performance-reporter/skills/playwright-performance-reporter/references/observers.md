@@ -4,6 +4,17 @@ Every observer is a class of `nativeChromiumObservers`, created with `new` and r
 
 `ObserverOptions` is `{triggerGarbageCollectionOnObserve: boolean}`: the argument is optional, but the field is required when an object is passed. `true` forces a garbage collection before every measurement, which makes heap values comparable.
 
+## Firefox and WebKit
+
+Measured in fixture mode only (`withPerformance`); port mode collects nothing there. Register the same `nativeChromiumObservers` classes under `browsers.firefox` / `browsers.webkit`. Without CDP, observers run through `page.evaluate`:
+
+- Run there: `webVitals`, `navigationTiming`, `resourceTiming`, `longTasks` (`capabilities: ['evaluate']`) and `requestTiming` (`['playwright']`).
+- Every other observer logs `Observer "<name>" needs the Chrome DevTools Protocol and is not supported in <browser>` once per test, returns nothing on start and sampling, and writes `{unsupported: '<name>'}` per page at stop.
+- `longTasks` leaves out its four keys where `PerformanceObserver.supportedEntryTypes` lacks `longtask` (Firefox, WebKit); Chromium without long tasks still reports `0`.
+- `cumulativeLayoutShift` and `interactionToNextPaint` read `0` where the browser records no layout shifts or event timings: compare them within one browser.
+- `conditions` are ignored with a warning.
+- A custom observer runs there with `capabilities: ['evaluate']`, only `Runtime.evaluate` calls and `plugins: []`.
+
 ## Pick by question
 
 | Question | Observer |
@@ -26,7 +37,7 @@ Every observer is a class of `nativeChromiumObservers`, created with `new` and r
 | `usedJsHeapSize` / `totalJsHeapSize` | `usedJsHeapSize` / `totalJsHeapSize` | bytes | start, sampling, stop | `ObserverOptions` |
 | `cpuProfiler` | `cpuProfileDuration`, `cpuProfileSampleCount`, `cpuProfileActiveTime`, `cpuProfileScriptTime`, `cpuProfileGarbageCollectorTime`, `cpuProfileProgramTime`, `cpuProfileIdleTime` | ms | stop (start begins profiling) | `{samplingIntervalInMicroseconds?: 1000, triggerGarbageCollectionOnObserve?: true}` |
 | `webVitals` | `largestContentfulPaint`, `firstContentfulPaint`, `cumulativeLayoutShift`, `interactionToNextPaint`; with `attribution`: `lcpElement`, `lcpUrl`, `lcpRenderDelay`, `lcpSize`, `clsLargestShiftSource`, `clsLargestShiftValue`, `inpTarget`, `inpEventType`, `inpInputDelay`, `inpProcessingDuration`, `inpPresentationDelay` | ms since time origin, CLS score, selectors as strings | start, sampling, stop | `{attribution?: false}` |
-| `longTasks` | `longTaskCount`, `totalLongTasksDuration`, `totalBlockingTime`, `maxLongTaskDuration` | count, ms | start (0), sampling, stop | none |
+| `longTasks` | `longTaskCount`, `totalLongTasksDuration`, `totalBlockingTime`, `maxLongTaskDuration`; left out without `longtask` support | count, ms | start (0), sampling, stop | none |
 | `longAnimationFrames` | `loafSupported`, `loafCount`, `totalLoafDuration`, `totalLoafBlockingDuration`, `maxLoafDuration`, `totalForcedStyleAndLayoutDuration`, `loafTopScripts` (JSON string of `[{sourceURL, sourceFunctionName, invoker, invokerType, duration, forcedStyleAndLayoutDuration, count}]`), `loafFrames` (with `includeFrames`) | count, ms | start (0), sampling, stop | `{topScripts?: 5, includeFrames?: false}` |
 | `userTiming` | `userTiming:measure:<name>`, `userTiming:mark:<name>`, `userTiming:element:<identifier>`, `userTimingMarkCount`, `userTimingMeasureCount`, `userTimingElementCount`, `userTimingDroppedNames` | ms, counts | start, sampling, stop | `{namePattern?: '*', entryTypes?: ['mark', 'measure', 'element'], prefix?: 'userTiming', maxNames?: 50}` |
 | `navigationTiming` | `timeToFirstByte`, `redirectTime`, `dnsLookupTime`, `tcpConnectTime`, `tlsTime`, `requestTime`, `responseTime`, `domContentLoadedTime`, `domCompleteTime`, `loadEventTime`, `nextHopProtocol`, `navigationTransferSize`, `navigationEncodedBodySize`, `navigationDecodedBodySize` | ms, bytes | start, sampling, stop | `{includeSizes?: true, includeLoadMilestones?: true}` |

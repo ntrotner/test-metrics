@@ -20,7 +20,7 @@ Requirements:
 
 - Node.js `>= 22`
 - `@playwright/test` 1.50 or later (1.x)
-- Chromium. Other browsers run, but no metrics are collected for them.
+- Chromium for every observer. Firefox and WebKit are measured in the [fixture mode](https://github.com/ntrotner/test-metrics#fixture-mode) only, by the observers that run without CDP ([browser support](https://github.com/ntrotner/test-metrics#browser-support-and-limitations)).
 
 The package is ESM-only (`"type": "module"`).
 
@@ -149,7 +149,7 @@ type BrowserOptions = {
 | `onTestStep` | `onStart` at `test.step()` begin, `onStop` at its end. Only steps of category `test.step`, unless [`steps`](https://github.com/ntrotner/test-metrics#measuring-without-teststep) selects others. | `startMetrics` / `stopMetrics` of the step entry                              |
 | `sampling`   | `onSampling` every `samplingTimeoutInMilliseconds`, while a test or step is running   | `samplingMetrics` of the step (or test) that is active at that moment         |
 
-Only `chromium` collects data today. The observers (`nativeChromiumObservers`), presenters (`nativePresenters`) and their options are listed in the [repository README](https://github.com/ntrotner/test-metrics#chromium-observers).
+`chromium` runs every observer. `firefox` and `webkit` are measured in the fixture mode only, by `webVitals`, `navigationTiming`, `resourceTiming`, `longTasks` and `requestTiming`. Other observers report `{unsupported: '<name>'}` there, and `longTasks` leaves out its keys where the browser has no long tasks. The observers (`nativeChromiumObservers`), presenters (`nativePresenters`) and their options are listed in the [repository README](https://github.com/ntrotner/test-metrics#chromium-observers).
 
 ## Agent skill
 

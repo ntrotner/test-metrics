@@ -25,7 +25,7 @@ budgets: {
 | `aggregate` | `each` (default) checks every execution. `median`, `mean`, `min`, `max`, `p0` to `p100` (e.g. `p75`, `p99.9`) condense all executions of the same test or step first, e.g. of `repeatEach` |
 | `namePattern` | Glob (`*`, `?`), default `*`. A test is named by its title path, e.g. `" > chromium > profile.spec.ts > Profile"`, a step by its title, e.g. `"Open profile"`, nested steps joined by ` > ` |
 
-- Invalid rules throw when the reporter is created. A metric no observer emits only logs a warning. Sampling values are never checked.
+- Invalid rules throw when the reporter is created. A metric no observer emits only logs a warning; so do the `longTasks` keys and `{unsupported}` observers in Firefox and WebKit, which never count as `0`. Sampling values are never checked.
 - With `deleteOnFailure: true` a violation deletes all reports like any other failure.
 
 ### Relative budgets
