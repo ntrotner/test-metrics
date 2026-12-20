@@ -41,7 +41,7 @@
   },
   "homepage": "https://github.com/ntrotner/test-metrics#readme",
   "devDependencies": {
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "commitizen": "~5.0.1",
     "cz-conventional-changelog": "4.0.0",
