@@ -233,7 +233,7 @@ describe('Comparison presenter', () => {
 
   // Compact record of a previous run, as the presenter writes it
   const writeRun = (file: string, chunks: ResultAccumulator[]) => {
-    writeHistory(file, toRunRecord(summarizeRun(chunks, file, 0.05, 0)));
+    writeHistory(file, toRunRecord(summarizeRun(chunks, {file, bandPercentile: 0.05, fallbackStartedAt: 0})));
   };
 
   const runPresenter = async (chunks: ResultAccumulator[]) => {
@@ -509,7 +509,7 @@ describe('Comparison presenter', () => {
       const legacy = JSON.stringify(buildRun(baselineInputs[2]));
       writeHistory('legacy.json', legacy);
       writeHistory('truncated.json', '{"version":');
-      writeHistory('future.json', {...toRunRecord(summarizeRun(buildRun(baselineInputs[0]), 'future.json', 0.05, 0)), version: 2});
+      writeHistory('future.json', {...toRunRecord(summarizeRun(buildRun(baselineInputs[0]), {file: 'future.json', bandPercentile: 0.05, fallbackStartedAt: 0})), version: 2});
       writeHistory('object.json', {version: 1, not: 'a run'});
       writeHistory('ignored.json', {version: 1, not: 'a run'});
       writeHistory('notes.txt', 'ignored');
@@ -551,7 +551,7 @@ describe('Comparison presenter', () => {
 
     it('should keep the final values of every target and repeat for budgets', () => {
       const repeat = (caseId: string, repeatEachIndex: number, cpuActiveTime: number) => asRepeat(buildRun({...baselineInputs[0], cpuActiveTime}), caseId, repeatEachIndex);
-      const {entities} = summarizeRun([...repeat('case', 0, 20), ...repeat('case-repeat-1', 1, 30)], 'run.json', 0.05, 0);
+      const {entities} = summarizeRun([...repeat('case', 0, 20), ...repeat('case-repeat-1', 1, 30)], {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0});
 
       expect(entities['case|open page|0']?.finalMetrics?.['cpuProfileActiveTime']).toStrictEqual([20, 30]);
       expect(entities['case|open page|0']?.finalMetrics?.['TaskDuration']).toStrictEqual([2, 2]);

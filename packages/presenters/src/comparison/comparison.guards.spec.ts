@@ -80,7 +80,7 @@ describe('Comparison guards', () => {
   describe('isRunRecord', () => {
     it('should accept a record of the supported version', () => {
       expect(isRunRecord(record('run', 1))).toBe(true);
-      expect(isRunRecord(toRunRecord(summarizeRun(checkoutRun, 'run.json', 0.05, 0)))).toBe(true);
+      expect(isRunRecord(toRunRecord(summarizeRun(checkoutRun, {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0})))).toBe(true);
     });
 
     const valid = record('run', 1);

@@ -106,7 +106,7 @@ describe('Run history', () => {
 
   describe('toRunRecord', () => {
     it('should write the record with the version first and keep the order of every field', () => {
-      const json = JSON.stringify(toRunRecord(summarizeRun(checkoutRun, 'run-1.json', 0.05, 0)));
+      const json = JSON.stringify(toRunRecord(summarizeRun(checkoutRun, {file: 'run-1.json', bandPercentile: 0.05, fallbackStartedAt: 0})));
 
       expect(json).toBe('{"version":1,"id":"run-1","file":"run-1.json","startedAt":1000,"conditions":"cpu 4x","metadata":{"commit":"abc"},"entities":{'
         + '"case":{"key":"case","kind":"test","testId":"case","testName":"checkout","order":0,"duration":2000,"metrics":{'
@@ -151,7 +151,8 @@ describe('Run history', () => {
     it('should summarize a list of json chunks', async () => {
       write('staged.json', JSON.stringify(checkoutRun));
 
-      expect(await readStagedRun(path.join(historyDir, 'staged.json'), 'run-1.json', 0.05)).toStrictEqual({run: summarizeRun(checkoutRun, 'run-1.json', 0.05, 0)});
+      const run = summarizeRun(checkoutRun, {file: 'run-1.json', bandPercentile: 0.05, fallbackStartedAt: 0});
+      expect(await readStagedRun(path.join(historyDir, 'staged.json'), 'run-1.json', 0.05)).toStrictEqual({run});
     });
 
     it('should exclude a missing file as unreadable', async () => {

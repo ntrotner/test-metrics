@@ -76,7 +76,7 @@ describe('Summarize run', () => {
       // Heap timeline: 100 at 1000, 200 at 1500, 250 at 2500, 300 at 3000.
       // Test: area 437500 over 2000 ms = 218.75, weights 0/250/750/750/250/0 of 100/100/200/250/300/300.
       // Step: area 225000 over 1000 ms = 225, weights 0/500/500/0 of 200/200/250/250.
-      expect(summarizeRun(checkoutRun, 'run-1.json', 0.05, 0)).toStrictEqual({
+      expect(summarizeRun(checkoutRun, {file: 'run-1.json', bandPercentile: 0.05, fallbackStartedAt: 0})).toStrictEqual({
         id: 'run-1',
         file: 'run-1.json',
         startedAt: 1000,
@@ -122,7 +122,7 @@ describe('Summarize run', () => {
     });
 
     it('should date a run without chunks by the fallback and assume no throttling', () => {
-      const run = summarizeRun([], 'empty.json', 0.05, 42);
+      const run = summarizeRun([], {file: 'empty.json', bandPercentile: 0.05, fallbackStartedAt: 42});
 
       expect(run).toStrictEqual({
         id: 'empty', file: 'empty.json', startedAt: 42, conditions: 'unthrottled', entities: {},
@@ -140,7 +140,7 @@ describe('Summarize run', () => {
             stopMetrics: page({TaskDuration: 50, cpuProfileActiveTime: 120, Timestamp: 7}),
           }),
         },
-      }], 'run.json', 0.05, 0);
+      }], {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0});
 
       // 40 of growth within 2 seconds
       expect(entities['case']?.metrics).toStrictEqual({

@@ -33,6 +33,7 @@ import {
 } from '../summarize-metric';
 import {
   type RawEntity,
+  type RunSummarySettings,
   type Timelines,
 } from './summarize-run.interfaces';
 
@@ -385,12 +386,9 @@ function summarizeLongAnimationFrameScripts(observations: Observation[]): LongAn
  * Condense the json chunks of a run
  *
  * @param chunks json chunks of the run
- * @param file name of the compact record of the run in the history
- * @param bandPercentile percentile of the lower band
- * @param fallbackStartedAt start of the run without measurements
+ * @param settings record name, band percentile and fallback start of the run
  */
-// eslint-disable-next-line max-params -- the characterization specs of the record format call it with these four positional arguments
-export function summarizeRun(chunks: ResultAccumulator[], file: string, bandPercentile: number, fallbackStartedAt: number): RunSummary {
+export function summarizeRun(chunks: ResultAccumulator[], {file, bandPercentile, fallbackStartedAt}: RunSummarySettings): RunSummary {
   const measurements = chunks.flatMap(chunk => Object.values(chunk).flatMap(steps => Object.values(steps).map(performance => performance.startMeasurement)))
     .filter(value => typeof value === 'number');
 

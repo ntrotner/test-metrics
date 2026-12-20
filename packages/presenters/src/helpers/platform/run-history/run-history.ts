@@ -51,7 +51,7 @@ export async function readStagedRun(filePath: string, file: string, bandPercenti
   }
 
   const {mtimeMs} = await fs.promises.stat(filePath);
-  return {run: summarizeRun(results, file, bandPercentile, mtimeMs)};
+  return {run: summarizeRun(results, {file, bandPercentile, fallbackStartedAt: mtimeMs})};
 }
 
 /**
