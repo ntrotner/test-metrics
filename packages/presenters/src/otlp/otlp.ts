@@ -1,9 +1,10 @@
-import fs from 'node:fs';
 import {
-  type PresenterWriter,
   type ResultAccumulator,
   Logger,
 } from '@test-metrics/core';
+import {
+  ExportOncePresenter,
+} from '../helpers/platform/export-once';
 import {
   type OtlpExportMetricsServiceRequest,
   type OtlpPresenterOptions,
@@ -21,35 +22,17 @@ import {
 } from './otlp-payload';
 
 /**
- * Export the final metric values of every test and step as OTLP gauges on close, to a collector, a file or both
+ * Export the final metric values of every test and step as OTLP gauges on close, to a collector, a file or both.
+ * Delete removes the file, metrics already sent to the endpoint stay there.
  */
-export class OtlpPresenter implements PresenterWriter {
+export class OtlpPresenter extends ExportOncePresenter {
   /**
    * Final measurements per test and step
    */
   private readonly rows = new Map<string, OtlpRow>();
 
-  /**
-   * Status whether writer is usable
-   */
-  private isClosed = false;
-
-  /**
-   * Status whether the output was discarded
-   */
-  private isDeleted = false;
-
-  /**
-   * Status whether the file was created by this presenter
-   */
-  private isWritten = false;
-
-  /**
-   * Result of closing, to export only once
-   */
-  private closing: Promise<boolean> | undefined;
-
   constructor(private readonly options: OtlpPresenterOptions) {
+    super();
     if (options.endpoint === undefined && options.file === undefined) {
       Logger.error('OTLP presenter has neither an endpoint nor a file, nothing will be exported');
     }
@@ -69,39 +52,7 @@ export class OtlpPresenter implements PresenterWriter {
       addChunk(this.rows, content);
       return true;
     } catch (error) {
-      Logger.error(`OTLP presenter could not collect a chunk: ${describeError(error)}`);
-      return false;
-    }
-  }
-
-  /**
-   * Export the collected metrics
-   */
-  public async close(): Promise<boolean> {
-    this.isClosed = true;
-    this.closing ??= this.flush();
-    return this.closing;
-  }
-
-  /**
-   * Discard the metrics and delete the file if it was written. Metrics already sent to the endpoint stay there.
-   */
-  public async delete(): Promise<boolean> {
-    this.isClosed = true;
-    this.isDeleted = true;
-    this.rows.clear();
-    await this.closing;
-
-    if (!this.isWritten || this.options.file === undefined) {
-      return true;
-    }
-
-    try {
-      fs.rmSync(this.options.file, {force: true, maxRetries: 5, retryDelay: 500});
-      this.isWritten = false;
-      return true;
-    } catch (error) {
-      Logger.error(`OTLP presenter could not delete the file: ${describeError(error)}`);
+      this.logError('could not collect a chunk', error);
       return false;
     }
   }
@@ -109,11 +60,7 @@ export class OtlpPresenter implements PresenterWriter {
   /**
    * Export to every configured output, each independent of the others
    */
-  private async flush(): Promise<boolean> {
-    if (this.isDeleted) {
-      return true;
-    }
-
+  protected async flush(): Promise<boolean> {
     if (this.options.endpoint === undefined && this.options.file === undefined) {
       return false;
     }
@@ -121,32 +68,30 @@ export class OtlpPresenter implements PresenterWriter {
     try {
       const request = buildExportRequest([...this.rows.values()], this.options);
       const body = JSON.stringify(request);
-      const results = await Promise.all([this.writeFile(body), this.post(request, body)]);
+      const file = this.options.file === undefined ? true : this.writeFile(this.options.file, body);
+      const results = await Promise.all([file, this.post(request, body)]);
       return results.every(Boolean);
     } catch (error) {
-      Logger.error(`OTLP presenter could not build the export: ${describeError(error)}`);
+      this.logError('could not build the export', error);
       return false;
     }
   }
 
   /**
-   * Write the request to the file, if one is configured
-   *
-   * @param body OTLP request of the collected metrics as JSON
+   * @inheritdoc
    */
-  private async writeFile(body: string): Promise<boolean> {
-    if (this.options.file === undefined) {
-      return true;
-    }
+  protected discard(): void {
+    this.rows.clear();
+  }
 
-    try {
-      await fs.promises.writeFile(this.options.file, body);
-      this.isWritten = true;
-      return true;
-    } catch (error) {
-      Logger.error(`OTLP presenter could not write the file: ${describeError(error)}`);
-      return false;
-    }
+  /**
+   * Log the failure with the name and code of the error, never its message that may contain paths or credentials
+   *
+   * @param action what failed
+   * @param error thrown value
+   */
+  protected logError(action: string, error: unknown): void {
+    Logger.error(`OTLP presenter ${action}: ${describeError(error)}`);
   }
 
   /**
@@ -183,7 +128,7 @@ export class OtlpPresenter implements PresenterWriter {
 
       return true;
     } catch (error) {
-      Logger.error(`OTLP presenter could not send to ${target}: ${describeError(error)}`);
+      this.logError(`could not send to ${target}`, error);
       return false;
     }
   }
