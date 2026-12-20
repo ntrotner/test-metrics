@@ -1,30 +1,8 @@
-/**
- * Device profile of the Lighthouse scoring curves
- */
-type ScoringDevice = 'mobile' | 'desktop';
-
-/**
- * Metric of the performance score with its weight and the control points of its log-normal curve
- */
-type ScoringCurve = {
-  metric: string;
-  weight: number;
-
-  /**
-   * Value with a score of 0.9
-   */
-  p10: number;
-
-  /**
-   * Value with a score of 0.5
-   */
-  median: number;
-
-  /**
-   * Whether 0 means "not measured yet", e.g. a paint that did not happen
-   */
-  zeroIsMissing: boolean;
-};
+import {
+  type ScoringDevice,
+  type ScoringCurve,
+  type PerformanceScore,
+} from './performance-score.interfaces';
 
 /**
  * Speed Index, which is part of the Lighthouse score, but not measured by an observer
@@ -113,26 +91,6 @@ export function logNormalScore(curve: {p10: number; median: number}, value: numb
 
   return Math.max(0, Math.min(0.499_999_999_999_99, complementaryPercentile));
 }
-
-/**
- * Lighthouse-like performance score of measured metrics
- */
-type PerformanceScore = {
-  /**
-   * Score between 0 and 100
-   */
-  score: number;
-
-  /**
-   * Score between 0 and 1 per available metric
-   */
-  breakdown: Record<string, number>;
-
-  /**
-   * Metrics of the score that were not measured. Their weight is distributed over the measured ones.
-   */
-  missing: string[];
-};
 
 /**
  * Compute a Lighthouse-like performance score from Web Vitals and Total Blocking Time
