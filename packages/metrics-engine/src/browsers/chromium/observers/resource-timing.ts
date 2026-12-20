@@ -72,6 +72,11 @@ export class ResourceTimingObserver implements ChromiumMetricObserver {
   public readonly name = 'resourceTiming';
   public readonly plugins = [];
 
+  /**
+   * Only sends `Runtime.evaluate`, so it also runs in browsers without the Chrome DevTools Protocol
+   */
+  public readonly capabilities = ['evaluate'] as const;
+
   private readonly includeDetails: boolean;
   private readonly bufferSize: number;
 

@@ -91,6 +91,7 @@ describe('Resource timing observer', () => {
     await observer.onStop({}, client);
 
     expect(observer.plugins).toEqual([]);
+    expect(observer.capabilities).toEqual(['evaluate']);
     expect(mockClient.send.mock.calls.map((call: unknown[]) => call[0])).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate']);
     expect(mockClient.send.mock.calls[0][1]).toEqual(expect.objectContaining({returnByValue: true}));
   });

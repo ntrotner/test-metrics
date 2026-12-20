@@ -66,6 +66,7 @@ describe('Navigation timing observer', () => {
     await observer.onStop(accumulator, client);
 
     expect(observer.plugins).toEqual([]);
+    expect(observer.capabilities).toEqual(['evaluate']);
     expect(executedCommands).toEqual(['Runtime.evaluate']);
     expect(accumulator).toEqual(navigationTiming);
   });

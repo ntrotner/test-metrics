@@ -15,6 +15,7 @@ import {
 import {
   ChromiumSessionDevelopmentTools,
   createCdpSessionClient,
+  playwrightTargetType,
 } from './session-client';
 import {
   nativeChromiumObservers,
@@ -96,6 +97,28 @@ describe('CDP session client', () => {
 
     expect(metrics).toEqual([{
       metric: {usedJsHeapSize: 10}, id: 'page-1', type: 'page', url: 'https://example.com',
+    }]);
+  });
+
+  it('should run observers that only evaluate on the pages and not on the recording target', async () => {
+    const developmentTools = new ChromiumSessionDevelopmentTools();
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://example.com'}, createCdpSessionClient(session));
+    developmentTools.addTarget({id: 'playwright', type: playwrightTargetType, url: ''}, createCdpSessionClient(new SessionFixture()));
+
+    await developmentTools.connect();
+    const metrics = await developmentTools.getMetric({
+      name: 'evaluateProbe',
+      capabilities: ['evaluate'],
+      plugins: [],
+      async onStart() {},
+      async onSampling() {},
+      async onStop(accumulator) {
+        accumulator.probe = 1;
+      },
+    }, 'onStop');
+
+    expect(metrics).toEqual([{
+      metric: {probe: 1}, id: 'page-1', type: 'page', url: 'https://example.com',
     }]);
   });
 

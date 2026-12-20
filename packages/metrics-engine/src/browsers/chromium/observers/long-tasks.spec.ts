@@ -86,6 +86,7 @@ describe('LongTasksObserver', () => {
 
     expect(observer.name).toEqual('longTasks');
     expect(observer.plugins).toEqual([]);
+    expect(observer.capabilities).toEqual(['evaluate']);
     expect(client.send.mock.calls.map((call: unknown[]) => call[0])).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate']);
     expect(client.send.mock.calls[0][1]).toEqual(expect.objectContaining({returnByValue: true}));
   });

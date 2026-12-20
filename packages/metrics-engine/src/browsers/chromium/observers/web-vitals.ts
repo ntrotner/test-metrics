@@ -20,6 +20,11 @@ export class WebVitalsObserver implements ChromiumMetricObserver {
   public readonly name = 'webVitals';
   public readonly plugins = [];
 
+  /**
+   * Only sends `Runtime.evaluate`, so it also runs in browsers without the Chrome DevTools Protocol
+   */
+  public readonly capabilities = ['evaluate'] as const;
+
   constructor(private readonly options: WebVitalsObserverOptions = {}) {}
 
   /**

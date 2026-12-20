@@ -17,6 +17,11 @@ export class LongTasksObserver implements ChromiumMetricObserver {
   public readonly plugins = [];
 
   /**
+   * Only sends `Runtime.evaluate`, so it also runs in browsers without the Chrome DevTools Protocol
+   */
+  public readonly capabilities = ['evaluate'] as const;
+
+  /**
    * @inheritdoc
    */
   public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {

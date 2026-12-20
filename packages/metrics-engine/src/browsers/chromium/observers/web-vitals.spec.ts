@@ -104,6 +104,7 @@ describe('Web vitals observer', () => {
     ]);
     await observer.onStop(second, cdp);
 
+    expect(observer.capabilities).toEqual(['evaluate']);
     expect(first.largestContentfulPaint).toBe(1000);
     expect(second).toEqual({
       largestContentfulPaint: 1500, cumulativeLayoutShift: 0.1, interactionToNextPaint: 120,

@@ -28,6 +28,11 @@ export class NavigationTimingObserver implements ChromiumMetricObserver {
   public readonly name = 'navigationTiming';
   public readonly plugins = [];
 
+  /**
+   * Only sends `Runtime.evaluate`, so it also runs in browsers without the Chrome DevTools Protocol
+   */
+  public readonly capabilities = ['evaluate'] as const;
+
   private readonly excludedMetrics: Set<string>;
 
   constructor(protected options?: NavigationTimingObserverOptions) {
