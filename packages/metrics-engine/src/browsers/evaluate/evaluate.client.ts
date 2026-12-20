@@ -2,6 +2,7 @@ import type CDP from 'chrome-remote-interface';
 import {
   type HookOrder,
   type MetricObserver,
+  type ObserverCapability,
   type SupportedBrowsers,
   type TargetMetric,
   Logger,
@@ -65,7 +66,7 @@ export class EvaluateClient extends ChromiumSessionClient {
    * @param hookOrder which hook to run
    */
   public override async getMetric(metric: MetricObserver<CDP.Client>, hookOrder: HookOrder): Promise<TargetMetric[]> {
-    if (supportsObserver(metric.capabilities, ['evaluate', 'playwright'])) {
+    if (supportsObserver(metric.capabilities, this.availableCapabilities())) {
       return super.getMetric(metric, hookOrder);
     }
 
@@ -86,5 +87,12 @@ export class EvaluateClient extends ChromiumSessionClient {
    */
   public override getBrowserName(): SupportedBrowsers {
     return this.browser;
+  }
+
+  /**
+   * Capabilities this client offers, which a subclass extends when it connects to a protocol of its browser
+   */
+  protected availableCapabilities(): readonly ObserverCapability[] {
+    return ['evaluate', 'playwright'];
   }
 }

@@ -41,6 +41,7 @@ const harCreator = {name: 'playwright-performance-reporter', version: '1'};
  */
 export class NetworkActivityObserver implements ChromiumMetricObserver {
   public readonly name = 'networkActivity';
+  public readonly capabilities = ['cdp', 'bidi-network'] as const;
   public readonly plugins = [
     nativeChromiumPlugins.networkDomainPlugin,
   ];

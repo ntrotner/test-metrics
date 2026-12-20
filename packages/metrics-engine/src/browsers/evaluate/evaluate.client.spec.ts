@@ -7,6 +7,7 @@ import {
 } from 'vitest';
 import {
   type MetricObserver,
+  type ObserverCapability,
   Logger,
 } from '@test-metrics/core';
 import {
@@ -15,6 +16,9 @@ import {
 import {
   playwrightTargetType,
 } from '../chromium/chromium-session.consts';
+import {
+  NetworkActivityObserver,
+} from '../chromium/observers/network-activity/network-activity.observer';
 import {
   createEvaluateClient,
   EvaluateClient,
@@ -118,6 +122,15 @@ function probeObserver(name: string, capabilities?: MetricObserver<CDP.Client>['
   };
 }
 
+/**
+ * Evaluate client that also offers the network events of WebDriver BiDi, like a connected Firefox
+ */
+class BidiNetworkClient extends EvaluateClient {
+  protected override availableCapabilities(): readonly ObserverCapability[] {
+    return [...super.availableCapabilities(), 'bidi-network'];
+  }
+}
+
 describe('Evaluate development tools for browsers without CDP', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -184,5 +197,38 @@ describe('Evaluate development tools for browsers without CDP', () => {
       metric: {onStart: 1}, id: 'playwright', type: playwrightTargetType, url: '',
     }]);
     expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('should keep networkActivity unsupported with one warning on the evaluate path', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const developmentTools = new EvaluateClient('firefox');
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://example.com'}, createEvaluateClient(async () => 'Example', 'firefox'));
+    const observer = new NetworkActivityObserver();
+
+    await developmentTools.getMetric(observer, 'onStart');
+    await developmentTools.getMetric(observer, 'onSampling');
+
+    await expect(developmentTools.getMetric(observer, 'onStop')).resolves.toStrictEqual([{
+      metric: {unsupported: 'networkActivity'}, id: 'page-1', type: 'page', url: 'https://example.com',
+    }]);
+    expect(warning.mock.calls).toStrictEqual([
+      ['Observer "networkActivity" needs the Chrome DevTools Protocol and is not supported in firefox'],
+    ]);
+  });
+
+  it('should run observers of a capability that a subclass adds to the available ones', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const developmentTools = new BidiNetworkClient('firefox');
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://example.com'}, createEvaluateClient(async () => 'Example', 'firefox'));
+
+    await expect(developmentTools.getMetric(probeObserver('bidiProbe', ['cdp', 'bidi-network']), 'onStop')).resolves.toStrictEqual([{
+      metric: {title: 'Example'}, id: 'page-1', type: 'page', url: 'https://example.com',
+    }]);
+    await expect(developmentTools.getMetric(probeObserver('cdpProbe'), 'onStop')).resolves.toStrictEqual([{
+      metric: {unsupported: 'cdpProbe'}, id: 'page-1', type: 'page', url: 'https://example.com',
+    }]);
+    expect(warning.mock.calls).toStrictEqual([
+      ['Observer "cdpProbe" needs the Chrome DevTools Protocol and is not supported in firefox'],
+    ]);
   });
 });
