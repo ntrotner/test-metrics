@@ -1226,7 +1226,7 @@ Its other dead-code checks are off, as `--fail-on-issues` fails on warnings too.
 
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, ...), scoped by package or area, e.g. `feat(observers): ...`, `refactor(metrics-engine): ...` or `test(e2e): ...`.
 - New observers and presenters need an entry in their registry map (`observers.consts.ts`, `plugins.consts.ts`, `presenters.consts.ts`), a spec next to them (`*.spec.ts`), and a row in the tables of this README.
-- The file layout rules (specs, fixtures, helpers, types and constants, imports between packages) are in [`AGENTS.md`](AGENTS.md#code-conventions). Every file under `packages/*/src` has a role from the closed list in [File roles](AGENTS.md#file-roles) (`.observer.ts`, `.consts.ts`, `.guards.ts`, ...), which `pnpm run lint` enforces: its name, folder, class name and the statements it may contain.
+- The file layout rules (specs, fixtures, helpers, types and constants, imports between packages) are in [`AGENTS.md`](AGENTS.md#code-conventions). Every file under `packages/*/src` has a role from the closed list in [File roles](AGENTS.md#file-roles) (`.observer.ts`, `.consts.ts`, `.guards.ts`, ...), which `pnpm run lint` enforces: its name, folder, class name and the statements it may contain. Lint also enforces the code rules listed in [`AGENTS.md`](AGENTS.md#commands): no empty `catch`, no `console` outside the logger, no type assertions in production code, named numbers, at most 3 parameters and 500 lines of code per source file, and more.
 
 ### Releasing
 
