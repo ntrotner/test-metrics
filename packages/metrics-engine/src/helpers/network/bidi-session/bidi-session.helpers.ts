@@ -17,6 +17,18 @@ import {
 } from './bidi-session.guards';
 
 /**
+ * Whether an event belongs to another browsing context, which its own session translates. Events without a context
+ * pass, so the translation logs the malformed ones.
+ *
+ * @param parameters params of a BiDi network event, still unchecked
+ * @param context id of the browsing context of the session
+ */
+function isOfOtherContext(parameters: unknown, context: string): boolean {
+  return typeof parameters === 'object' && parameters !== null && 'context' in parameters
+    && typeof parameters.context === 'string' && parameters.context !== context;
+}
+
+/**
  * Result of `Runtime.evaluate` for a value taken by value
  *
  * @param value value the expression returned
@@ -79,6 +91,10 @@ export function createBidiSession(connection: BidiConnection, context: string): 
   const listeners = new Map<string, Set<(parameters: unknown) => void>>();
   let state = emptyBidiNetworkState;
   const receive = (method: string, parameters: unknown): void => {
+    if (isOfOtherContext(parameters, context)) {
+      return;
+    }
+
     const {event, state: next} = translateBidiNetworkEvent(method, parameters, state);
     state = next;
     if (event === undefined) {

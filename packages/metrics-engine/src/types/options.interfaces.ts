@@ -77,6 +77,18 @@ export type Options = {
    */
   scoring?: {device?: 'mobile' | 'desktop'} | false | undefined;
 
+  /**
+   * WebDriver BiDi endpoint (`ws://` or `wss://`) of a Firefox started with `--remote-debugging-port`, over which
+   * the reporter measures the network activity of Firefox in the port mode. Without it, Firefox is measured via `page.evaluate`.
+   */
+  firefoxBidiEndpoint?: string | undefined;
+
+  /**
+   * Log file of a Firefox started with `--remote-debugging-port`, read for its `WebDriver BiDi listening on` line
+   * when `firefoxBidiEndpoint` is not set.
+   */
+  firefoxBidiLogPath?: string | undefined;
+
   presenters?: PresenterWriter[] | undefined;
   browsers: BrowserOptions;
 

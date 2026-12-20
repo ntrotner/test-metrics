@@ -30,6 +30,27 @@ export class WebSocketFixture {
   }
 
   /**
+   * Answers every command sent from now on with the result of its method, and with an error for any other method
+   *
+   * @param results result of the browser per BiDi method
+   */
+  public answer(results: Record<string, unknown>): void {
+    this.send.mockImplementation(frame => {
+      const command: unknown = JSON.parse(frame);
+      if (typeof command !== 'object' || command === null || !('id' in command) || !('method' in command) || typeof command.method !== 'string') {
+        return;
+      }
+
+      const result = results[command.method];
+      this.receive(result === undefined
+        ? {
+          type: 'error', id: command.id, error: 'unknown command', message: `${command.method} is not answered`,
+        }
+        : {type: 'success', id: command.id, result});
+    });
+  }
+
+  /**
    * Delivers a frame from the browser as a JSON message
    *
    * @param message the BiDi message the browser sends

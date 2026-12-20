@@ -12,6 +12,7 @@ import {
   type BrowserClient,
 } from '../browsers/browser.interfaces';
 import {
+  type FirefoxBidiOptions,
   FirefoxClient,
 } from '../browsers/firefox';
 import {
@@ -39,6 +40,11 @@ export class MetricsEngine {
   private browserOptions: ProjectSettings = {};
 
   /**
+   * @param firefox where the Firefox client finds the WebDriver BiDi endpoint, and how it connects to it
+   */
+  constructor(private readonly firefox: FirefoxBidiOptions = {}) {}
+
+  /**
    * Starts client
    *
    * @param browser which client to setup
@@ -55,7 +61,7 @@ export class MetricsEngine {
       }
 
       case 'firefox': {
-        this.browser = new FirefoxClient();
+        this.browser = new FirefoxClient(this.firefox);
         break;
       }
 

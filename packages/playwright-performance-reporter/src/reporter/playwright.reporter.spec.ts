@@ -200,6 +200,17 @@ describe('Playwright Performance Reporter', () => {
     expect(playwrightPerformanceReporter['options']).toStrictEqual(options);
   });
 
+  it('should hand the WebDriver BiDi options of Firefox to the engine of every worker', () => {
+    const reporter = new PlaywrightPerformanceReporter({
+      ...options, firefoxBidiEndpoint: 'ws://127.0.0.1:9222/session', firefoxBidiLogPath: 'firefox.log', debuggingPort: {perWorker: true},
+    });
+
+    expect([reporter['metricsEngine']['firefox'], reporter['getWorker']({parallelIndex: 1}).metricsEngine['firefox']]).toStrictEqual([
+      {endpoint: 'ws://127.0.0.1:9222/session', logPath: 'firefox.log'},
+      {endpoint: 'ws://127.0.0.1:9222/session', logPath: 'firefox.log'},
+    ]);
+  });
+
   it('should fall back to json chunk presenter when no presenters are passed', async () => {
     const cwd = process.cwd();
     const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'reporter-'));

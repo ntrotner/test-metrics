@@ -157,4 +157,17 @@ describe('createBidiSession', () => {
 
     expect(requests).toStrictEqual([]);
   });
+
+  it('should emit only the network events of its own browsing context', () => {
+    const socket = new WebSocketFixture();
+    const connection = new BidiConnection(socket.socket);
+    const session = createBidiSession(connection, 'context-1');
+    createBidiSession(connection, 'context-2');
+    const requests: unknown[] = [];
+    session.on('Network.requestWillBeSent', parameters => requests.push(parameters));
+
+    socket.receive({type: 'event', method: 'network.beforeRequestSent', params: {...bidiRequest('1', 'https://shop.com/', 'document'), context: 'context-2'}});
+
+    expect(requests).toStrictEqual([]);
+  });
 });

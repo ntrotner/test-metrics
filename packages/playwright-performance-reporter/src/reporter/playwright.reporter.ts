@@ -128,7 +128,7 @@ export class PerformanceReporter implements Reporter {
     }
 
     this.metadata = collectRunMetadata(options.metadata);
-    this.metricsEngine = new MetricsEngine();
+    this.metricsEngine = this.createMetricsEngine();
     this.presenters = presentersOf(options.presenters);
   }
 
@@ -459,6 +459,13 @@ export class PerformanceReporter implements Reporter {
   }
 
   /**
+   * Engine that connects Firefox over the configured WebDriver BiDi endpoint
+   */
+  private createMetricsEngine(): MetricsEngine {
+    return new MetricsEngine({endpoint: this.options.firefoxBidiEndpoint, logPath: this.options.firefoxBidiLogPath});
+  }
+
+  /**
    * Context of the worker that runs a test
    *
    * @param result result of the test, which contains the parallel index of the worker
@@ -467,7 +474,7 @@ export class PerformanceReporter implements Reporter {
     const index = this.options.debuggingPort?.perWorker ? result.parallelIndex : 0;
     let worker = this.workers.get(index);
     if (!worker) {
-      worker = {metricsEngine: index === 0 ? this.metricsEngine : new MetricsEngine(), hookQueue: Promise.resolve()};
+      worker = {metricsEngine: index === 0 ? this.metricsEngine : this.createMetricsEngine(), hookQueue: Promise.resolve()};
       this.workers.set(index, worker);
     }
 
