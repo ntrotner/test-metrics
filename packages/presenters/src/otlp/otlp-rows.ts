@@ -1,8 +1,10 @@
 import {
   type ResultAccumulator,
   type TargetMetric,
-  testCaseParent,
 } from '@test-metrics/core';
+import {
+  mergeChunk,
+} from '../helpers/performance/result-rows';
 import {
   type OtlpRow,
 } from './otlp.interfaces';
@@ -38,19 +40,5 @@ const collectValues = (row: OtlpRow, stopMetrics: TargetMetric[]): void => {
  * @param chunk results written to the presenter
  */
 export const addChunk = (rows: Map<string, OtlpRow>, chunk: ResultAccumulator): void => {
-  for (const [caseId, steps] of Object.entries(chunk)) {
-    for (const [stepId, performance] of Object.entries(steps ?? {})) {
-      const key = `${caseId}|${stepId}`;
-      const row = rows.get(key) ?? {
-        caseId, stepId, name: performance.name, isTest: stepId === testCaseParent, start: performance.startMeasurement, end: performance.endMeasurement, values: {}, pageMetrics: new Set<string>(),
-      };
-      row.start = Math.min(row.start, performance.startMeasurement);
-      row.end = Math.max(row.end, performance.endMeasurement);
-      row.metadata ??= performance.metadata;
-      row.repeatEachIndex ??= performance.execution?.repeatEachIndex;
-
-      collectValues(row, performance.stopMetrics ?? []);
-      rows.set(key, row);
-    }
-  }
+  mergeChunk(rows, chunk, row => ({...row, pageMetrics: new Set<string>()}), collectValues);
 };

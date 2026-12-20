@@ -1,41 +1,15 @@
+import {
+  type ResultRow,
+} from '../helpers/performance/result-rows';
+
 /**
  * Final measurements of a test or step, the input of the OTLP export
  */
-export type OtlpRow = {
-  caseId: string;
-  stepId: string;
-  name: string;
-  isTest: boolean;
-
-  /**
-   * Unix timestamp in milliseconds of the earliest start
-   */
-  start: number;
-
-  /**
-   * Unix timestamp in milliseconds of the latest end, the time of the data points
-   */
-  end: number;
-
-  /**
-   * Latest stop value per metric, preferring pages over other targets
-   */
-  values: Record<string, number>;
-
+export type OtlpRow = ResultRow & {
   /**
    * Metrics whose value came from a page, which later values of other targets do not replace
    */
   pageMetrics: Set<string>;
-
-  /**
-   * Information about the run, recorded on the test
-   */
-  metadata?: Record<string, string>;
-
-  /**
-   * Index of the repeat with `repeatEach`, recorded on the test
-   */
-  repeatEachIndex?: number;
 };
 
 /**
