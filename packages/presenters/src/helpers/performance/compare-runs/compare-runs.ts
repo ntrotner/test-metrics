@@ -179,6 +179,23 @@ export function splitRuns(
 }
 
 /**
+ * Kind of every metric an entity has in any of the runs
+ *
+ * @param runs runs to look into
+ * @param entityKey key of the entity
+ */
+function metricKindsOf(runs: RunSummary[], entityKey: string): Map<string, MetricKind> {
+  const metrics = new Map<string, MetricKind>();
+  for (const run of runs) {
+    for (const [metric, summary] of Object.entries(run.entities[entityKey]?.metrics ?? {})) {
+      metrics.set(metric, summary.kind);
+    }
+  }
+
+  return metrics;
+}
+
+/**
  * Compare every metric of every entity of the recent runs against the baseline
  *
  * @param recent recent runs, oldest first and the current run last
@@ -188,7 +205,10 @@ export function splitRuns(
 export function compareRuns(recent: RunSummary[], baseline: RunSummary[], settings: ComparisonSettings): MetricComparison[] {
   const comparisons: MetricComparison[] = [];
   const context: ComparisonContext = {recent, baseline, settings};
-  const current = recent.at(-1)!;
+  const current = recent.at(-1);
+  if (!current) {
+    return comparisons;
+  }
 
   for (const entity of collectEntities([...baseline, ...recent])) {
     // Entity that vanished from the current run is reported once instead of for every metric
@@ -197,14 +217,7 @@ export function compareRuns(recent: RunSummary[], baseline: RunSummary[], settin
       continue;
     }
 
-    const metrics = new Map<string, MetricKind>();
-    for (const run of [...baseline, ...recent]) {
-      for (const [metric, summary] of Object.entries(run.entities[entity.key]?.metrics ?? {})) {
-        metrics.set(metric, summary.kind);
-      }
-    }
-
-    for (const [metric, kind] of metrics) {
+    for (const [metric, kind] of metricKindsOf([...baseline, ...recent], entity.key)) {
       if (metric === entityDurationMetric || !settings.comparedMetrics || settings.comparedMetrics.includes(metric)) {
         comparisons.push(compareMetric(entity, metric, kind, context));
       }

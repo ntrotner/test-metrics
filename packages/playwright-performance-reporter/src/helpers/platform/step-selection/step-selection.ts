@@ -16,7 +16,7 @@ import {
 export function createStepFilter(selection: StepSelection = {}): (step: ReportedTestStep) => boolean {
   const categories = new Set<string>(selection.categories ?? ['test.step']);
   for (const category of categories) {
-    if (!(stepCategories as readonly string[]).includes(category)) {
+    if (!new Set<string>(stepCategories).has(category)) {
       throw new Error(`Invalid steps: unknown category "${category}", use one of ${stepCategories.join(', ')}`);
     }
   }

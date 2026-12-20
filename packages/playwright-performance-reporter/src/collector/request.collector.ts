@@ -114,7 +114,7 @@ export class RequestCollector {
     };
 
     try {
-      const response = await send() as TimedApiResponse;
+      const response: TimedApiResponse = await send();
       record(response.status(), false, response);
       return response;
     } catch (error) {

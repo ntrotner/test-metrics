@@ -147,6 +147,7 @@ export function siteOf(url: string): string {
   }
 
   const labels = hostname.split('.');
-  const keep = labels.length > 2 && labels.at(-2)!.length <= 3 && labels.at(-1)!.length === 2 ? 3 : 2;
+  const [secondLevel = '', topLevel = ''] = labels.slice(-2);
+  const keep = labels.length > 2 && secondLevel.length <= 3 && topLevel.length === 2 ? 3 : 2;
   return labels.slice(-keep).join('.');
 }

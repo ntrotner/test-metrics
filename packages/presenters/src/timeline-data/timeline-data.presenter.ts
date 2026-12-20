@@ -182,7 +182,7 @@ export class TimelineDataPresenter implements PresenterWriter {
 
     return timelineData.map(d => ({
       ...d,
-      timestamp: d.timestamp - executionStart.get(d.execution)!,
+      timestamp: d.timestamp - (executionStart.get(d.execution) ?? d.timestamp),
     }));
   }
 }

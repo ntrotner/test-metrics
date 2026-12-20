@@ -28,7 +28,8 @@ function valueAt(points: Point[], time: number, kind: MetricKind): number {
 
   const nextIndex = points.findIndex(point => point.time > time);
   if (nextIndex === -1) {
-    return points.at(-1)!.value;
+    const [last] = points.slice(-1);
+    return last.value;
   }
 
   const previous = points[nextIndex - 1];
@@ -62,7 +63,8 @@ function computeGrowth(values: number[]): number {
  * @param points ordered observations
  */
 function computeTimeWeightedMean(points: Point[]): number {
-  const totalTime = points.at(-1)!.time - points[0].time;
+  const [last] = points.slice(-1);
+  const totalTime = last.time - points[0].time;
   if (totalTime <= 0) {
     return points.reduce((sum, point) => sum + point.value, 0) / points.length;
   }
@@ -99,7 +101,8 @@ function weightedPercentile(values: number[], weights: number[], fraction: numbe
     }
   }
 
-  return values[order.at(-1)!];
+  const [lastIndex] = order.slice(-1);
+  return values[lastIndex];
 }
 
 /**
@@ -122,7 +125,8 @@ export function summarizeMetric(metricName: string, pointsPerTarget: Point[][], 
 
   for (const points of pointsPerTarget) {
     const inside = points.filter(point => point.time >= start && point.time <= end);
-    const surrounds = points[0].time < start && points.at(-1)!.time > end;
+    const [last] = points.slice(-1);
+    const surrounds = points[0].time < start && last.time > end;
     if (inside.length === 0 && !surrounds) {
       continue;
     }

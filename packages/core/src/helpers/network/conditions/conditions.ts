@@ -22,7 +22,7 @@ function validateConditions(conditions: ThrottlingOptions): void {
     throw new Error('Invalid conditions: "cpuSlowdown" must be a finite number of at least 1');
   }
 
-  if (typeof network === 'string' && !(networkPresetNames as readonly string[]).includes(network)) {
+  if (typeof network === 'string' && !new Set<string>(networkPresetNames).has(network)) {
     throw new Error(`Invalid conditions: unknown network preset "${network}", use one of ${networkPresetNames.join(', ')}`);
   }
 

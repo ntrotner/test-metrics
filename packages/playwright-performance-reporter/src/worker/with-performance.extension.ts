@@ -35,7 +35,8 @@ let activeCollector: PerformanceCollector | undefined;
  * @param options same options as passed to the reporter
  */
 export function withPerformance<T extends BaseTestType>(base: T, options: Options): T {
-  const test = (base as BaseTestType).extend<{performanceCollector: PerformanceCollector | undefined}>({
+  const baseTest: BaseTestType = base;
+  const test = baseTest.extend<{performanceCollector: PerformanceCollector | undefined}>({
     // The requests of the API request context are recorded for `requestTiming`
     async request({request, performanceCollector}, use) {
       await use(performanceCollector ? performanceCollector.wrapApiRequest(request) : request);

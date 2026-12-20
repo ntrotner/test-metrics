@@ -237,6 +237,22 @@ export default [
     },
   },
   {
+    // Production code narrows with type guards and checks instead of asserting a type or that a value exists
+    files: [sourceFiles],
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      '@typescript-eslint/consistent-type-assertions': ['error', {assertionStyle: 'never'}],
+    },
+  },
+  {
+    // Specs and fixtures build their inputs and doubles inline, xo's defaults apply to them
+    files: ['**/*.spec.ts', '**/*.fixture.ts'],
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'off',
+      '@typescript-eslint/consistent-type-assertions': ['error', {assertionStyle: 'as', objectLiteralTypeAssertions: 'allow-as-parameter'}],
+    },
+  },
+  {
     // Output goes through Logger, so it has one prefix and format and specs can spy on it
     files: [sourceFiles],
     rules: {
