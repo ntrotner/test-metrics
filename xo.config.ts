@@ -114,6 +114,8 @@ export default [
         capIsNewExceptionPattern: String.raw`^CDP(?:$|\.)`,
       }],
       'import-newlines/enforce': ['error', {items: 0}],
+      // A caught error is logged with context, removed, or its catch says why it is harmless
+      'no-empty': ['error', {allowEmptyCatch: false}],
       // The hooks an observer does not need are empty, as are the no-op mocks of the specs
       '@typescript-eslint/no-empty-function': 'off',
       // Observers expose their name as a readonly field, part of the shape of the public observer classes

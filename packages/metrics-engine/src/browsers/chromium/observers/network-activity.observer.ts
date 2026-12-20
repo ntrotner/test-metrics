@@ -299,7 +299,9 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
       let hostname = '';
       try {
         ({hostname} = new URL(record.url));
-      } catch {}
+      } catch {
+        // A URL that does not parse has no host, so it counts as third party
+      }
 
       return !this.firstPartyHosts.some(pattern => pattern.test(hostname));
     }

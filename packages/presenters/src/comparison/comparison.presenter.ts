@@ -283,7 +283,9 @@ export class ComparisonPresenter implements PresenterWriter {
         .filter(run => run.file !== current.file && pattern.test(run.file))
         .toSorted((a, b) => b.startedAt - a.startedAt);
       await Promise.all(previous.slice(this.options.maxHistoryRuns - 1).map(async run => fs.promises.rm(path.join(this.options.historyDir, run.file), {force: true})));
-    } catch {}
+    } catch (error) {
+      Logger.warning(`Failed to prune the comparison history: ${String(error)}`);
+    }
   }
 
   /**

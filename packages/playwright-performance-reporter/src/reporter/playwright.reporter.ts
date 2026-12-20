@@ -258,7 +258,9 @@ export class PerformanceReporter implements Reporter {
     if (browserDetails?.defaultBrowserType) {
       try {
         await worker.metricsEngine.setupBrowser(browserDetails.defaultBrowserType, this.withDebuggingPort(browserDetails, result), this.conditions[browserDetails.defaultBrowserType]);
-      } catch {}
+      } catch (error) {
+        Logger.warning(`Failed to connect to ${browserDetails.defaultBrowserType}`, String(error));
+      }
     }
 
     const browserName = worker.metricsEngine.getBrowser();
@@ -427,7 +429,9 @@ export class PerformanceReporter implements Reporter {
       await previous;
       try {
         await running;
-      } catch {}
+      } catch {
+        // The caller of the hook awaits `running` and gets its error, the queue only keeps the order
+      }
     })();
 
     return running;

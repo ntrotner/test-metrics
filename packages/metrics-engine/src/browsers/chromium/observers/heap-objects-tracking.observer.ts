@@ -4,6 +4,7 @@ import {
   type Metric,
   type ObserverOptions,
   enhanceGarbageCollectionPlugin,
+  Logger,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -58,7 +59,9 @@ export class HeapObjectsTrackingObserver implements ChromiumMetricObserver {
       subscriptions.push(this.listenForNextChunk(developmentTools, chunks));
       await this.stopTrackingHeapObjects(developmentTools);
       accumulator.heapObjectsTracking = chunks.join('');
-    } catch {} finally {
+    } catch (error) {
+      Logger.warning('Heap objects tracking could not be stopped', String(error));
+    } finally {
       for (const subscription of subscriptions) {
         subscription();
       }

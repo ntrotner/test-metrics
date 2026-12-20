@@ -70,7 +70,9 @@ export class RequestCollector {
       try {
         const response = await request.response();
         status = response?.status() ?? 0;
-      } catch {}
+      } catch {
+        // The page closed before the response arrived, the request keeps status 0
+      }
     }
 
     const end = timing.responseEnd >= 0 ? timing.responseEnd : Date.now() - timing.startTime;

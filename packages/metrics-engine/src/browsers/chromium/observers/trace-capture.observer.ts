@@ -241,7 +241,9 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
 
       try {
         await client.IO.close({handle});
-      } catch {}
+      } catch {
+        // The stream is read to its end, the browser releases it with the session
+      }
     }
 
     return size;

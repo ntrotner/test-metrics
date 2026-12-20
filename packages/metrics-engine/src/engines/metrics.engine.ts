@@ -3,6 +3,7 @@ import {
   type HookOrder,
   type TargetMetric,
   type AppliedConditions,
+  Logger,
 } from '@test-metrics/core';
 import {
   ChromiumClient,
@@ -103,7 +104,9 @@ export class MetricsEngine {
   public async getMetric(metric: BrowserMetricObserver, hookOrder: HookOrder): Promise<TargetMetric[] | undefined> {
     try {
       return await this.browser?.getMetric(metric, hookOrder);
-    } catch {}
+    } catch (error) {
+      Logger.warning(`Failed to fetch metric ${metric.name}`, String(error));
+    }
 
     return undefined;
   }

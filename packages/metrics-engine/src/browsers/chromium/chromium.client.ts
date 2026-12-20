@@ -64,7 +64,9 @@ export class ChromiumClient implements BrowserClient {
       const customOptions = this.buildOptions();
       const targetList = await CDP.List(customOptions);
       await Promise.allSettled(targetList.map(async target => this.connectToTarget(target)));
-    } catch {}
+    } catch {
+      // The browser is not listening yet; the next measurement connects again
+    }
 
     unlockCallback();
   }
@@ -126,7 +128,9 @@ export class ChromiumClient implements BrowserClient {
 
       try {
         client.send('IO.close', () => {});
-      } catch {}
+      } catch {
+        // The client is already disconnected and is dropped below anyway
+      }
 
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       delete this.clients[id];
@@ -247,7 +251,9 @@ export class ChromiumClient implements BrowserClient {
       client.on('disconnect', async () => {
         await this.destroy(target.id);
       });
-    } catch {}
+    } catch {
+      // A target can close between CDP.List() and the connection, it is then not measured
+    }
   }
 
   /**
@@ -267,7 +273,9 @@ export class ChromiumClient implements BrowserClient {
         // Plugins can depend on the execution order
         // eslint-disable-next-line no-await-in-loop
         await plugin(client);
-      } catch {}
+      } catch (error) {
+        Logger.warning('Plugin failed for target', targetId, String(error));
+      }
     }
   }
 }
