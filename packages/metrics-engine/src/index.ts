@@ -1,6 +1,7 @@
 export * from './types';
 export type * from './browsers/client';
 export * from './browsers/chromium/session-client';
+export * from './browsers/evaluate';
 export {
   nativeChromiumObservers,
 } from './browsers/chromium/observers';
