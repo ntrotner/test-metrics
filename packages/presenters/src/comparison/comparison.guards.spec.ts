@@ -1,0 +1,120 @@
+/* eslint-disable @typescript-eslint/naming-convention -- the test data uses the CDP metric names */
+import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  testCaseParent,
+  type Metric,
+  type ResultAccumulator,
+  type TestPerformance,
+} from '@test-metrics/core';
+import {
+  summarizeRun,
+} from '../helpers/performance/summarize-run';
+import {
+  toRunRecord,
+} from '../helpers/performance/run-record';
+import {
+  type MetricSummary,
+} from './comparison.interfaces';
+import {
+  isRunRecord,
+} from './comparison.guards';
+
+/**
+ * Chunk of a test or step with fixed measurement times
+ */
+function performance(name: string, fields: Partial<TestPerformance>): TestPerformance {
+  return {
+    name, startMeasurement: 0, endMeasurement: 0, startMetrics: [], stopMetrics: [], samplingMetrics: [], ...fields,
+  };
+}
+
+const page = (metric: Metric) => [{id: 'page', metric}];
+
+/**
+ * Metric summary of a total or of the duration, where every band equals the value
+ */
+function flat(kind: MetricSummary['kind'], value: number, observations: number): MetricSummary {
+  return {
+    kind, value, lower: value, upper: value, median: value, observations,
+  };
+}
+
+/**
+ * Valid compact record of a run in the history
+ */
+function record(id: string, startedAt: number): Record<string, unknown> {
+  return {
+    version: 1, id, file: `${id}.json`, startedAt, conditions: 'unthrottled', entities: {
+      case: {
+        key: 'case', kind: 'test', testId: 'case', testName: 'checkout', order: 0, duration: 10, metrics: {entityDuration: flat('cumulative', 10, 1)},
+      },
+    },
+  };
+}
+
+// One test from 1000 to 3000 with one step from 1500 to 2500, the heap measured at every start and stop
+const checkoutRun: ResultAccumulator[] = [{
+  case: {
+    [testCaseParent]: performance('checkout', {
+      startMeasurement: 1000,
+      endMeasurement: 3000,
+      startMetrics: page({JSHeapUsedSize: 100}),
+      stopMetrics: page({JSHeapUsedSize: 300}),
+      metadata: {commit: 'abc'},
+      conditions: {cpuSlowdown: 4, disableCache: false, description: 'cpu 4x'},
+    }),
+    step: performance('open', {
+      startMeasurement: 1500,
+      endMeasurement: 2500,
+      startMetrics: page({JSHeapUsedSize: 200}),
+      stopMetrics: page({JSHeapUsedSize: 250}),
+    }),
+  },
+}];
+
+describe('Comparison guards', () => {
+  describe('isRunRecord', () => {
+    it('should accept a record of the supported version', () => {
+      expect(isRunRecord(record('run', 1))).toBe(true);
+      expect(isRunRecord(toRunRecord(summarizeRun(checkoutRun, {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0})))).toBe(true);
+    });
+
+    const valid = record('run', 1);
+    it.each([
+      ['null', null],
+      ['a list', [valid]],
+      ['another version', {...valid, version: 2}],
+      ['an id that is no string', {...valid, id: 1}],
+      ['a file that is no string', {...valid, file: undefined}],
+      ['a start that is no number', {...valid, startedAt: '1'}],
+      ['conditions that are no string', {...valid, conditions: 4}],
+      ['entities that are a list', {...valid, entities: []}],
+      ['an entity without test name', {...valid, entities: {case: {key: 'case', metrics: {}}}}],
+      ['an entity without metrics', {...valid, entities: {case: {key: 'case', testName: 'checkout'}}}],
+      ['final values that are no list', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, finalMetrics: {lcp: 1},
+          },
+        },
+      }],
+      ['final values that are null', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, finalMetrics: null,
+          },
+        },
+      }],
+    ])('should reject %s', (_, value) => {
+      expect(isRunRecord(value)).toBe(false);
+    });
+
+    it('should accept a record without conditions', () => {
+      expect(isRunRecord({...valid, conditions: undefined})).toBe(true);
+    });
+  });
+});

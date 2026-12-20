@@ -1,0 +1,143 @@
+import path from 'node:path';
+import {
+  HookOrderToMeasurementOffsetOrder,
+  HookOrderToMeasurementOrder,
+  type ResultAccumulator,
+  type TestPerformance,
+  isResultAccumulator,
+  Logger,
+} from '@test-metrics/core';
+import {
+  ExportOncePresenter,
+} from '../helpers/platform/export-once';
+import {
+  type JsonAggregatePresenterOptions,
+} from './json-aggregate.interfaces';
+
+/**
+ * Merge all JSON chunks into one object per test and step, written once on close
+ */
+export class JsonAggregatePresenter extends ExportOncePresenter {
+  /**
+   * Locator where to store the output
+   */
+  private readonly filePath: string;
+
+  /**
+   * Indent the output
+   */
+  private readonly pretty: boolean;
+
+  /**
+   * Merged chunks
+   */
+  private results: ResultAccumulator = {};
+
+  constructor(options: JsonAggregatePresenterOptions) {
+    super();
+    this.filePath = path.join(options.outputDir, options.outputFile);
+    this.pretty = options.pretty ?? false;
+  }
+
+  /**
+   * Merge a serializable chunk into the aggregate.
+   *
+   * @param content metrics of the tests and steps measured since the last write
+   */
+  public async write(content: ResultAccumulator): Promise<boolean> {
+    if (this.isClosed) {
+      return false;
+    }
+
+    try {
+      // Serialize now to reject content that cannot be written on close, the copy is detached from the caller
+      const serialized = JSON.stringify(content);
+      const copy: unknown = JSON.parse(serialized);
+      if (!isResultAccumulator(copy)) {
+        throw new TypeError('Content is not an object of tests');
+      }
+
+      this.merge(copy);
+      return true;
+    } catch (error) {
+      Logger.error(String(error));
+      return false;
+    }
+  }
+
+  /**
+   * Write the aggregate as a single JSON document
+   */
+  protected async flush(): Promise<boolean> {
+    return this.writeFile(this.filePath, JSON.stringify(this.results, undefined, this.pretty ? 2 : undefined));
+  }
+
+  /**
+   * @inheritdoc
+   */
+  protected discard(): void {
+    this.results = {};
+  }
+
+  /**
+   * @inheritdoc
+   */
+  protected logError(_action: string, error: unknown): void {
+    Logger.error(String(error));
+  }
+
+  /**
+   * Chunks only contain the metrics of one event, so the metrics are appended in arrival order.
+   * Measurements a chunk did not trigger default to its creation time without an offset, so the earliest
+   * measured start and the latest measured end are kept, and placeholders only if nothing was measured.
+   *
+   * @param chunk partial results of one event
+   */
+  private merge(chunk: ResultAccumulator) {
+    for (const [caseId, steps] of Object.entries(chunk)) {
+      this.results[caseId] ??= {};
+
+      for (const [stepId, performance] of Object.entries(steps)) {
+        const target = this.results[caseId][stepId];
+        if (target === undefined) {
+          this.results[caseId][stepId] = {
+            ...performance,
+            startMetrics: performance.startMetrics,
+            stopMetrics: performance.stopMetrics,
+            samplingMetrics: performance.samplingMetrics,
+          };
+          continue;
+        }
+
+        this.mergePerformance(target, performance);
+      }
+    }
+  }
+
+  /**
+   * Merge a chunk of a test or step into the existing entry
+   *
+   * @param target merged entry
+   * @param performance chunk of the same test or step
+   */
+  private mergePerformance(target: TestPerformance, performance: TestPerformance) {
+    target.name ||= performance.name;
+    target.startMetrics.push(...(performance.startMetrics));
+    target.stopMetrics.push(...(performance.stopMetrics));
+    target.samplingMetrics.push(...(performance.samplingMetrics));
+
+    for (const hookOrder of ['onStart', 'onStop'] as const) {
+      const measurement = HookOrderToMeasurementOrder[hookOrder];
+      const offset = HookOrderToMeasurementOffsetOrder[hookOrder];
+      const isMeasured = performance[offset] !== undefined;
+      const isFurther = hookOrder === 'onStart'
+        ? performance[measurement] < target[measurement]
+        : performance[measurement] >= target[measurement];
+
+      if ((isMeasured && target[offset] === undefined) || (isMeasured === (target[offset] !== undefined) && isFurther)) {
+        target[measurement] = performance[measurement];
+        target[offset] = performance[offset];
+      }
+    }
+  }
+}

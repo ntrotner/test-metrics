@@ -1,1 +1,1 @@
-export * from './export-once';
+export * from './export-once.helpers';

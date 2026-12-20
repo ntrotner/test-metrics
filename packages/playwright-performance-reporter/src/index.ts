@@ -71,4 +71,4 @@ export {
   type WebkitMeasurePlugin,
   type WebkitMetricObserver,
 } from '@test-metrics/metrics-engine';
-export {PerformanceReporter as default} from './reporter/playwright-reporter';
+export {PerformanceReporter as default} from './reporter/playwright.reporter';

@@ -1,1 +1,1 @@
-export * from './performance-score';
+export * from './performance-score.helpers';

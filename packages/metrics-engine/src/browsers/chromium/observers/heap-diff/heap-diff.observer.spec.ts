@@ -1,0 +1,86 @@
+/* eslint-disable @typescript-eslint/naming-convention -- mirrors the CDP client, its metric names and the heap snapshot format */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  ChromiumCDPFixture,
+} from '../../chromium.client.fixture';
+import {
+  nativeChromiumObservers,
+} from '..';
+
+const snapshotOf = (ids: number[], className = 'Cart') => JSON.stringify({
+  snapshot: {meta: {node_fields: ['type', 'name', 'id', 'self_size'], node_types: [['object']]}},
+  nodes: ids.flatMap(id => [0, 0, id, 10]),
+  strings: [className],
+});
+
+describe('Memory leak observers', () => {
+  describe('heapDiff', () => {
+    let outputDir: string;
+
+    beforeEach(() => {
+      outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'heap-diff-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(outputDir, {recursive: true, force: true});
+    });
+
+    const clientWith = (...snapshots: string[]) => {
+      const chunks: {listener: (event: {chunk: string}) => void} = {listener() {}};
+      const cdp = new ChromiumCDPFixture();
+      for (const snapshot of snapshots) {
+        cdp.HeapProfiler.takeHeapSnapshot.mockImplementationOnce(async () => {
+          // Chunks arrive before the command returns
+          chunks.listener({chunk: snapshot.slice(0, 10)});
+          chunks.listener({chunk: snapshot.slice(10)});
+          return {};
+        });
+      }
+
+      cdp.HeapProfiler.addHeapSnapshotChunk.mockImplementation((listener: typeof chunks.listener) => {
+        chunks.listener = listener;
+        return () => {
+          chunks.listener = () => {};
+        };
+      });
+
+      return cdp.client;
+    };
+
+    it('should report the classes added between start and stop and write the snapshot on request', async () => {
+      const observer = new nativeChromiumObservers.heapDiff({topClasses: 5, writeSnapshots: true, outputDir: path.join(outputDir, 'heap')});
+      const client = clientWith(snapshotOf([1, 2]), snapshotOf([1, 2, 3, 4]));
+      const accumulator: Record<string, string | number> = {};
+
+      await observer.onStart({}, client);
+      await observer.onStop(accumulator, client);
+
+      expect(accumulator).toStrictEqual(expect.objectContaining({
+        heapDiffAddedObjects: 2, heapDiffAddedBytes: 20, heapDiffDetachedNodes: 0, heapDiffTopClasses: JSON.stringify([{name: 'Cart', count: 2, selfSize: 20}]),
+      }));
+      expect(fs.readFileSync(String(accumulator['heapDiffFile']), 'utf8')).toBe(snapshotOf([1, 2, 3, 4]));
+    });
+
+    it('should fail on unreadable snapshots and do nothing without a start', async () => {
+      const observer = new nativeChromiumObservers.heapDiff();
+      const accumulator = {};
+
+      await observer.onStop(accumulator, clientWith());
+      expect(accumulator).toStrictEqual({});
+      await expect(observer.onStart({}, clientWith('{"broken"'))).rejects.toThrow('HeapDiffObserver.onStart command failed');
+
+      const client = clientWith(snapshotOf([1]), '{}');
+      await observer.onStart({}, client);
+      await expect(observer.onStop({}, client)).rejects.toThrow('HeapDiffObserver.onStop command failed');
+    });
+  });
+});

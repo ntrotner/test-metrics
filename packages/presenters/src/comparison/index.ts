@@ -1,2 +1,2 @@
-export * from './comparison';
+export * from './comparison.presenter';
 export type * from './comparison.interfaces';

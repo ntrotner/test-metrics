@@ -1,1 +1,1 @@
-export * from './html-assets';
+export * from './html-assets.helpers';

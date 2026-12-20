@@ -45,7 +45,7 @@ export type PerformanceMetrics = {
   /**
    * Amount of milliseconds between metric trigger and when it was measured
    */
-  startMeasurementOffset?: number;
+  startMeasurementOffset?: number | undefined;
 
   /**
    * Unix timestamp of end of capture
@@ -55,7 +55,7 @@ export type PerformanceMetrics = {
   /**
    * Amount of milliseconds between metric trigger and when it was measured
    */
-  endMeasurementOffset?: number;
+  endMeasurementOffset?: number | undefined;
 
   /**
    * Metrics gathered from the extractors

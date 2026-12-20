@@ -44,3 +44,8 @@ export const defaultTimeoutMs = 10_000;
  * Path of the metrics service of an OTLP/HTTP collector
  */
 export const metricsPath = '/v1/metrics';
+
+/**
+ * Nanoseconds in a millisecond, the unit of OTLP timestamps
+ */
+export const nanosecondsPerMillisecond = 1_000_000n;

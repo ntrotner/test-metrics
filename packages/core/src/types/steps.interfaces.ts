@@ -12,7 +12,7 @@ export type StepSelection = {
    * Step categories to measure, e.g. `pw:api` for Playwright API calls like navigations. Defaults to `['test.step']`.
    * The fixture mode only measures `test.step()`.
    */
-  categories?: StepCategory[];
+  categories?: StepCategory[] | undefined;
 
   /**
    * Glob pattern (supports `*` and `?`) matched against the title of the step. Defaults to `'*'`.
