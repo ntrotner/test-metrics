@@ -63,7 +63,7 @@ export class StatisticsPresenter implements PresenterWriter {
   public async write(content: ResultAccumulator): Promise<boolean> {
     for (const [caseId, steps] of Object.entries(content)) {
       // The start of a test carries its execution, so a retry begins a new execution
-      const isStart = steps?.[testCaseParent]?.execution !== undefined;
+      const isStart = steps[testCaseParent]?.execution !== undefined;
       let execution = this.currentExecutions.get(caseId);
       if (!execution || isStart) {
         execution = {entries: new Map<string, ExecutionEntry>()};
@@ -71,7 +71,7 @@ export class StatisticsPresenter implements PresenterWriter {
         this.currentExecutions.set(caseId, execution);
       }
 
-      for (const [stepId, performance] of Object.entries(steps ?? {})) {
+      for (const [stepId, performance] of Object.entries(steps)) {
         if (stepId === testCaseParent) {
           execution.name ??= performance.name;
           execution.execution ??= performance.execution;
@@ -82,7 +82,7 @@ export class StatisticsPresenter implements PresenterWriter {
         };
         entry.start = Math.min(entry.start, performance.startMeasurement);
         entry.end = Math.max(entry.end, performance.endMeasurement);
-        collectValues(entry, performance.stopMetrics ?? []);
+        collectValues(entry, performance.stopMetrics);
         execution.entries.set(stepId, entry);
       }
     }
@@ -221,7 +221,7 @@ export class StatisticsPresenter implements PresenterWriter {
  */
 function collectValues(entry: ExecutionEntry, stopMetrics: TargetMetric[]): void {
   for (const targetMetric of stopMetrics) {
-    for (const [metric, value] of Object.entries(targetMetric?.metric ?? {})) {
+    for (const [metric, value] of Object.entries(targetMetric.metric)) {
       if (typeof value === 'number' && Number.isFinite(value) && (targetMetric.type === 'page' || !(metric in entry.values))) {
         entry.values[metric] = value;
       }

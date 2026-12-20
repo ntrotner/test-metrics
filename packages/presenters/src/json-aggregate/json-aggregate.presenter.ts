@@ -144,14 +144,14 @@ export class JsonAggregatePresenter implements PresenterWriter {
     for (const [caseId, steps] of Object.entries(chunk)) {
       this.results[caseId] ??= {};
 
-      for (const [stepId, performance] of Object.entries(steps ?? {})) {
+      for (const [stepId, performance] of Object.entries(steps)) {
         const target = this.results[caseId][stepId];
         if (target === undefined) {
           this.results[caseId][stepId] = {
             ...performance,
-            startMetrics: performance.startMetrics ?? [],
-            stopMetrics: performance.stopMetrics ?? [],
-            samplingMetrics: performance.samplingMetrics ?? [],
+            startMetrics: performance.startMetrics,
+            stopMetrics: performance.stopMetrics,
+            samplingMetrics: performance.samplingMetrics,
           };
           continue;
         }
@@ -169,9 +169,9 @@ export class JsonAggregatePresenter implements PresenterWriter {
    */
   private mergePerformance(target: TestPerformance, performance: TestPerformance) {
     target.name ||= performance.name;
-    target.startMetrics.push(...(performance.startMetrics ?? []));
-    target.stopMetrics.push(...(performance.stopMetrics ?? []));
-    target.samplingMetrics.push(...(performance.samplingMetrics ?? []));
+    target.startMetrics.push(...(performance.startMetrics));
+    target.stopMetrics.push(...(performance.stopMetrics));
+    target.samplingMetrics.push(...(performance.samplingMetrics));
 
     for (const hookOrder of ['onStart', 'onStop'] as const) {
       const measurement = HookOrderToMeasurementOrder[hookOrder];

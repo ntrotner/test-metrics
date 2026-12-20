@@ -43,11 +43,9 @@ import {
  * @param metrics metrics of a measurement
  * @param time time of the measurement
  */
-function addObservations(entity: RawEntity, metrics: TargetMetric[] | undefined, time: number): void {
-  for (const targetMetric of metrics ?? []) {
-    if (targetMetric?.metric !== undefined) {
-      entity.observations.push({time, target: targetMetric.id ?? 'default', metric: targetMetric.metric});
-    }
+function addObservations(entity: RawEntity, metrics: TargetMetric[], time: number): void {
+  for (const targetMetric of metrics) {
+    entity.observations.push({time, target: targetMetric.id ?? 'default', metric: targetMetric.metric});
   }
 }
 
@@ -58,8 +56,8 @@ function addObservations(entity: RawEntity, metrics: TargetMetric[] | undefined,
  * @param entity merged test or step
  * @param metrics stop metrics of a chunk
  */
-function addFinalMetrics(entity: RawEntity, metrics: TargetMetric[] | undefined): void {
-  for (const [metricName, value] of (metrics ?? []).flatMap(targetMetric => Object.entries(targetMetric?.metric ?? {}))) {
+function addFinalMetrics(entity: RawEntity, metrics: TargetMetric[]): void {
+  for (const [metricName, value] of metrics.flatMap(targetMetric => Object.entries(targetMetric.metric))) {
     if (typeof value === 'number' && Number.isFinite(value)) {
       entity.finalMetrics[metricName] = [...(entity.finalMetrics[metricName] ?? []), value];
     }
@@ -74,11 +72,11 @@ function addFinalMetrics(entity: RawEntity, metrics: TargetMetric[] | undefined)
  */
 function addPerformance(entity: RawEntity, performance: TestPerformance): void {
   entity.firstSeen = Math.min(entity.firstSeen, performance.startMeasurement);
-  if (performance.startMetrics?.length > 0 || performance.startMeasurementOffset !== undefined) {
+  if (performance.startMetrics.length > 0 || performance.startMeasurementOffset !== undefined) {
     entity.start = performance.startMeasurement;
   }
 
-  if (performance.stopMetrics?.length > 0 || (performance.endMeasurementOffset !== undefined && performance.samplingMetrics?.length === 0)) {
+  if (performance.stopMetrics.length > 0 || (performance.endMeasurementOffset !== undefined && performance.samplingMetrics.length === 0)) {
     entity.end = performance.endMeasurement;
   }
 
@@ -96,7 +94,7 @@ function addPerformance(entity: RawEntity, performance: TestPerformance): void {
 function mergeChunks(chunks: ResultAccumulator[]): RawEntity[] {
   const entities = new Map<string, RawEntity>();
   const performances = chunks.flatMap(chunk => Object.entries(chunk)
-    .flatMap(([caseId, steps]) => Object.entries(steps ?? {}).map(([stepId, performance]) => ({caseId, stepId, performance}))));
+    .flatMap(([caseId, steps]) => Object.entries(steps).map(([stepId, performance]) => ({caseId, stepId, performance}))));
 
   for (const {caseId, stepId, performance} of performances) {
     const key = `${caseId}|${stepId}`;
@@ -284,7 +282,7 @@ export function summarizeEntities(chunks: ResultAccumulator[], bandPercentile: n
 function conditionsOf(chunks: ResultAccumulator[]): string {
   for (const chunk of chunks) {
     for (const steps of Object.values(chunk)) {
-      const description = steps?.[testCaseParent]?.conditions?.description;
+      const description = steps[testCaseParent]?.conditions?.description;
       if (typeof description === 'string') {
         return description;
       }
@@ -303,7 +301,7 @@ function repeatsOf(chunks: ResultAccumulator[]): Map<string, number> {
   const repeats = new Map<string, number>();
   for (const chunk of chunks) {
     for (const [caseId, steps] of Object.entries(chunk)) {
-      const repeatEachIndex = steps?.[testCaseParent]?.execution?.repeatEachIndex;
+      const repeatEachIndex = steps[testCaseParent]?.execution?.repeatEachIndex;
       if (typeof repeatEachIndex === 'number') {
         repeats.set(caseId, repeatEachIndex);
       }
@@ -321,7 +319,7 @@ function repeatsOf(chunks: ResultAccumulator[]): Map<string, number> {
 function metadataOf(chunks: ResultAccumulator[]): {metadata?: Record<string, string>} {
   for (const chunk of chunks) {
     for (const steps of Object.values(chunk)) {
-      const metadata = steps?.[testCaseParent]?.metadata;
+      const metadata = steps[testCaseParent]?.metadata;
       if (metadata && typeof metadata === 'object') {
         return {metadata};
       }
@@ -393,7 +391,7 @@ function summarizeLongAnimationFrameScripts(observations: Observation[]): LongAn
  */
 // eslint-disable-next-line max-params -- the characterization specs of the record format call it with these four positional arguments
 export function summarizeRun(chunks: ResultAccumulator[], file: string, bandPercentile: number, fallbackStartedAt: number): RunSummary {
-  const measurements = chunks.flatMap(chunk => Object.values(chunk).flatMap(steps => Object.values(steps ?? {}).map(performance => performance?.startMeasurement)))
+  const measurements = chunks.flatMap(chunk => Object.values(chunk).flatMap(steps => Object.values(steps).map(performance => performance.startMeasurement)))
     .filter(value => typeof value === 'number');
 
   return {

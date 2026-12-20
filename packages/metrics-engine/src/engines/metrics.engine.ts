@@ -67,7 +67,7 @@ export class MetricsEngine {
       }
     }
 
-    await this.browser?.connect();
+    await this.browser.connect();
     return true;
   }
 

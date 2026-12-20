@@ -267,7 +267,7 @@ export class PerformanceReporter implements Reporter {
     Object.assign(worker, {latestCaseId: id, latestStepId: testCaseParent, latestName: name});
     this.testNames.set(id, name);
     const results = this.createTestPerformance(id, testCaseParent, name);
-    const testPerformance = results?.[id]?.[testCaseParent];
+    const testPerformance = results[id]?.[testCaseParent];
     if (testPerformance !== undefined) {
       const conditions = this.conditions[browserName];
       Object.assign(testPerformance, {execution: {repeatEachIndex: test.repeatEachIndex, retry: result.retry}, metadata: this.metadata}, conditions ? {conditions} : {});
@@ -376,8 +376,8 @@ export class PerformanceReporter implements Reporter {
    * @param content the content to write
    */
   private async writeToPresenters(content: ResultAccumulator): Promise<void> {
-    this.runCondition ??= Object.values(content ?? {})
-      .map(steps => steps?.[testCaseParent]?.conditions?.description)
+    this.runCondition ??= Object.values(content)
+      .map(steps => steps[testCaseParent]?.conditions?.description)
       .find(description => typeof description === 'string');
     await Promise.allSettled(this.presenters.map(async presenter => presenter.write(content)));
   }

@@ -285,13 +285,13 @@ describe('Playwright Performance Reporter', () => {
 
     it('should create TestPerformance when identifier is filled in onTestBegin', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      const createTestPerformance = vi.fn();
+      const createTestPerformance = vi.fn(() => ({}));
       const executeMetrics = vi.fn();
       Object.assign(playwrightPerformanceReporter, {createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onTestBegin(mockTestCase, mockTestResult);
 
       expect(createTestPerformance).toHaveBeenCalledWith('1f', 'TEST_CASE_PARENT', 'title > path');
-      expect(executeMetrics).toHaveBeenCalledWith(undefined, '1f', 'TEST_CASE_PARENT', 'onTest', 'onStart', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledWith({}, '1f', 'TEST_CASE_PARENT', 'onTest', 'onStart', 'chromium');
     });
 
     it('should skip TestPerformance creation when identifier is empty in onTestEnd', async () => {
@@ -325,13 +325,13 @@ describe('Playwright Performance Reporter', () => {
 
     it('should create TestPerformance when identifier is filled in onStepBegin', async () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
-      const createTestPerformance = vi.fn();
+      const createTestPerformance = vi.fn(() => ({}));
       const executeMetrics = vi.fn();
       Object.assign(playwrightPerformanceReporter, {createTestPerformance, executeMetrics});
       await playwrightPerformanceReporter.onStepBegin(mockTestCase, mockTestResult, mockTestStep);
 
       expect(createTestPerformance).toHaveBeenCalledWith('1f', expect.anything(), 'file > path');
-      expect(executeMetrics).toHaveBeenCalledWith(undefined, '1f', expect.anything(), 'onTestStep', 'onStart', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledWith({}, '1f', expect.anything(), 'onTestStep', 'onStart', 'chromium');
     });
 
     it('should skip TestPerformance creation when identifier is empty in onStepEnd', async () => {

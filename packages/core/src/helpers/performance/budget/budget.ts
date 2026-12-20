@@ -112,15 +112,17 @@ function validateStaticBounds(rule: StaticBudgetRule): void {
  * @param rule budget rule with relative limits
  */
 function validateRelativeBounds(rule: RelativeBudgetRule): void {
-  if (rule.max !== undefined || rule.min !== undefined) {
+  // A config written in JavaScript is not type-checked, so the fields its type rules out are checked as well
+  const untypedRule: {max?: unknown; min?: unknown; relative: unknown} = rule;
+  if (untypedRule.max !== undefined || untypedRule.min !== undefined) {
     throw new Error(`Invalid budget rule for "${rule.metric}": static "max"/"min" and "relative" are separate rules`);
   }
 
-  const {relative} = rule;
-  if (typeof relative !== 'object' || relative === null || Array.isArray(relative)) {
+  if (typeof untypedRule.relative !== 'object' || untypedRule.relative === null || Array.isArray(untypedRule.relative)) {
     throw new TypeError(`Invalid budget rule for "${rule.metric}": "relative" must be an object with "max" and/or "min"`);
   }
 
+  const {relative} = rule;
   if (relative.max === undefined && relative.min === undefined) {
     throw new Error(`Invalid budget rule for "${rule.metric}": "relative" requires at least one of "max" or "min"`);
   }

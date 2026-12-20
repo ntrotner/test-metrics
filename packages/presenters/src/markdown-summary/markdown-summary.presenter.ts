@@ -103,7 +103,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    */
   public async write(content: ResultAccumulator): Promise<boolean> {
     for (const [caseId, steps] of Object.entries(content)) {
-      for (const [stepId, performance] of Object.entries(steps ?? {})) {
+      for (const [stepId, performance] of Object.entries(steps)) {
         const key = `${caseId}|${stepId}`;
         const row = this.rows.get(key) ?? {
           caseId, stepId, name: performance.name, isTest: stepId === testCaseParent, start: performance.startMeasurement, end: performance.endMeasurement, values: {},
@@ -113,7 +113,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
         row.metadata ??= performance.metadata;
         row.repeatEachIndex ??= performance.execution?.repeatEachIndex;
 
-        this.collectValues(row, performance.stopMetrics ?? []);
+        this.collectValues(row, performance.stopMetrics);
         this.rows.set(key, row);
       }
     }
@@ -160,7 +160,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    */
   private collectValues(row: SummaryRow, stopMetrics: TargetMetric[]): void {
     for (const targetMetric of stopMetrics) {
-      for (const [metric, value] of Object.entries(targetMetric?.metric ?? {})) {
+      for (const [metric, value] of Object.entries(targetMetric.metric)) {
         // Pages describe the test better than workers or frames
         if (typeof value === 'number' && (targetMetric.type === 'page' || !(metric in row.values))) {
           row.values[metric] = value;

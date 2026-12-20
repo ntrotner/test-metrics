@@ -90,7 +90,7 @@ export class ChartPresenter extends TimelineDataPresenter {
 
         const targetMetrics = [...testPerformance.startMetrics, ...testPerformance.stopMetrics, ...testPerformance.samplingMetrics];
         const files = targetMetrics
-          .flatMap(targetMetric => Object.entries(targetMetric?.metric ?? {}))
+          .flatMap(targetMetric => Object.entries(targetMetric.metric))
           .filter((entry): entry is [string, string] => entry[0].endsWith('File') && typeof entry[1] === 'string' && entry[1] !== '');
         for (const [metric, file] of files) {
           this.artifacts.push({

@@ -86,8 +86,8 @@ export class WaterfallPresenter implements PresenterWriter {
         this.testNames.set(caseId, performance.name);
       }
 
-      for (const targetMetric of performance.stopMetrics ?? []) {
-        const file = targetMetric?.metric?.['harFile'];
+      for (const targetMetric of performance.stopMetrics) {
+        const file = targetMetric.metric['harFile'];
         if (typeof file === 'string') {
           this.references.push({testName: caseId, stepName: performance.name, file});
         }

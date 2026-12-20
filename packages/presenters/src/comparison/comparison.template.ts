@@ -62,10 +62,12 @@ function buildValueMatrix(runs: RunSummary[]): EmbeddedData['values'] {
   const values: EmbeddedData['values'] = {};
   for (const [runIndex, run] of runs.entries()) {
     for (const [entityKey, entity] of Object.entries(run.entities)) {
-      values[entityKey] ||= {};
+      const entityValues = values[entityKey] ?? {};
+      values[entityKey] = entityValues;
       for (const [metric, summary] of Object.entries(entity.metrics)) {
-        values[entityKey][metric] ||= runs.map(() => undefined);
-        values[entityKey][metric][runIndex] = {
+        const metricValues = entityValues[metric] ?? runs.map(() => undefined);
+        entityValues[metric] = metricValues;
+        metricValues[runIndex] = {
           median: summary.median,
           lower: summary.lower,
           upper: summary.upper,

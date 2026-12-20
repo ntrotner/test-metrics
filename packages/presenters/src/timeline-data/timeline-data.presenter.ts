@@ -141,7 +141,7 @@ export class TimelineDataPresenter implements PresenterWriter {
     ];
     const numericMetrics = metricSources
       .flatMap(metrics => Array.isArray(metrics) ? metrics : [])
-      .flatMap(targetMetric => Object.entries(targetMetric?.metric ?? {}))
+      .flatMap(targetMetric => Object.entries(targetMetric.metric))
       .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && !Number.isNaN(entry[1]));
 
     if (numericMetrics.length === 0) {

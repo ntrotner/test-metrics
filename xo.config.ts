@@ -288,6 +288,9 @@ export default [
       // A condition is a boolean: zero, NaN, a missing entry and an untyped value are checked for explicitly.
       // An optional flag or string stays a condition, as `undefined` and `''` both mean "not set" there.
       '@typescript-eslint/strict-boolean-expressions': ['error', {allowNullableBoolean: true, allowNullableString: true}],
+      // A check the types already rule out is dead code, and a type parameter used once is just its constraint
+      '@typescript-eslint/no-unnecessary-condition': 'error',
+      '@typescript-eslint/no-unnecessary-type-parameters': 'error',
       // A number other than -1, 0, 1 and 2 gets a name in a .consts.ts file, which says what it is
       '@typescript-eslint/no-magic-numbers': ['error', {ignore: [-1, 0, 1, 2], ignoreEnums: true, ignoreReadonlyClassProperties: true, ignoreTypeIndexes: true, ignoreNumericLiteralTypes: true}],
       // A name says what the value is, not that it is one
