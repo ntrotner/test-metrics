@@ -30,6 +30,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Stable numbers | Playwright `repeatEach`, `aggregate: 'median'` or `'p75'` in budgets, `statisticsPresenter` | Budgets on the condensed value, count/min/max/mean/MAD/percentiles per metric |
 | Track every metric across runs | `comparisonPresenter({historyDir, outputDir})` | Verdict per test and step (`regressed`, `improved`, `noisy`, ...), HTML chart across runs, compact history |
 | Summary for a pull request | `markdownSummaryPresenter({comparison})` | Markdown table with verdicts and budget violations, appended to the GitHub Actions job summary |
+| Metrics in an observability backend | `otlpPresenter({endpoint, headers, file})` | One OTLP gauge per metric with a data point per test and step, sent to an OTLP/HTTP collector or written as JSON |
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
 | Parallel workers, sharding | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
 | Anything else over CDP | A class implementing `ChromiumMetricObserver` or `PresenterWriter` | Custom metrics and output formats |
