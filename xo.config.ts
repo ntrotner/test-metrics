@@ -9,6 +9,44 @@ import {type FlatXoConfig, type XoConfigItem} from 'xo';
 const importNewlines: NonNullable<XoConfigItem['plugins']>[string] = createRequire(import.meta.url)('eslint-plugin-import-newlines');
 
 /**
+ * A line comment that starts like an instruction to the computer and gives no reason narrates the code below it, e.g. `// Get the targets`
+ */
+const narratingComment = /^(?:Add|Assign|Call|Check|Create|Declare|Define|Get|Handle|Import|Increment|Initialize|Iterate|Listen|Loop|Parse|Process|Push|Return|Save|Serialize|Set|Store|Update|Wait)s?\b/;
+
+/**
+ * Words and clauses that say why, which keep a comment that starts like an instruction
+ */
+const givesReason = /\b(?:because|so|as|since|before|after|otherwise|unless|until|instead|only|to (?!be\b))\b|[,;:]/;
+
+const isNarrating = (text: string): boolean => narratingComment.test(text) && !givesReason.test(text);
+
+/**
+ * Local rules of the repository, see "Coding patterns" in AGENTS.md
+ */
+const local: NonNullable<XoConfigItem['plugins']>[string] = {
+  rules: {
+    'no-narrating-comment': {
+      meta: {
+        type: 'suggestion',
+        docs: {description: 'Disallow line comments that narrate the code instead of saying why'},
+        messages: {narrating: 'This comment narrates the code below it. Say why the code does it, or remove the comment.'},
+        schema: [],
+      },
+      create(context) {
+        return {
+          Program() {
+            const narrating = context.sourceCode.getAllComments().filter(comment => comment.type === 'Line' && isNarrating(comment.value.trim()));
+            for (const comment of narrating) {
+              context.report({loc: comment.loc!, messageId: 'narrating'});
+            }
+          },
+        };
+      },
+    },
+  },
+};
+
+/**
  * The closed list of file roles under packages/*\/src, see "File roles" in AGENTS.md
  */
 const roleSuffixes = 'observer|plugin|presenter|client|engine|reporter|collector|extension|guards|template|interfaces|consts';
@@ -106,6 +144,7 @@ export default [
   {
     plugins: {
       'import-newlines': importNewlines,
+      local,
     },
     rules: {
       // The observer and presenter maps of the public API construct lowercase classes, chrome-remote-interface has CDP.List()
@@ -114,6 +153,8 @@ export default [
         capIsNewExceptionPattern: String.raw`^CDP(?:$|\.)`,
       }],
       'import-newlines/enforce': ['error', {items: 0}],
+      // A comment says why, the code says what
+      'local/no-narrating-comment': 'error',
       // A caught error is logged with context, removed, or its catch says why it is harmless
       'no-empty': ['error', {allowEmptyCatch: false}],
       // The hooks an observer does not need are empty, as are the no-op mocks of the specs

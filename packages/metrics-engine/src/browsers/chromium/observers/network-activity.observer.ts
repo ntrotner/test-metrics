@@ -136,7 +136,6 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
     this.records.set(client, []);
     this.runningRecords.set(client, new Map());
 
-    // Listen for request start
     this.subscriptions.push(
       this.setupRequestWillBeSent(client),
       this.setupResponseReceived(client),

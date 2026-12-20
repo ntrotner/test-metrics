@@ -52,7 +52,7 @@ export class ChartPresenter extends TimelineDataPresenter {
   protected override generate(): string {
     const testNames = this.getUniqueTestNames();
 
-    // Get available comparison metrics for the first test (default selection)
+    // The first test is selected when the report opens
     const defaultTest = testNames[0] ?? '';
     const summary = computeMetricsSummary(this.timelineData, defaultTest);
 
@@ -60,7 +60,6 @@ export class ChartPresenter extends TimelineDataPresenter {
       inlineAssets: this.options.inlineAssets ?? true,
       testNames,
       uniqueMetrics: this.getUniqueMetrics(),
-      // Serialize chart data for JavaScript consumption
       chartDataJson: JSON.stringify(this.toRelativeTimeline(this.timelineData).map(d => ({
         name: d.name,
         execution: d.execution,
@@ -68,7 +67,6 @@ export class ChartPresenter extends TimelineDataPresenter {
         labels: d.labels,
         values: d.values,
       }))),
-      // Serialize metrics summary for JavaScript consumption
       metricsSummaryJson: JSON.stringify([...summary.entries()].map(([key, value]) => ({
         name: key,
         ...value,

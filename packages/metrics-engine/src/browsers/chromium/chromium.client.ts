@@ -86,17 +86,15 @@ export class ChromiumClient implements BrowserClient {
     const targetMetric: Record<string, TargetMetric> = {};
     const metricRequests = [];
 
-    // Get metrics from available targets
+    // The known targets are measured while the connection looks for new ones
     metricRequests.push(...currentAvailableTargets.map(async targetId => this.runPredefinedMetricFetch(targetId, targetMetric, metric, hookOrder)));
 
-    // Check if new targets were yielded from connection
     await newConnectionRequests;
     const newTargets = this.targetsFor(metric).filter(targetId => !currentAvailableTargets.includes(targetId));
     if (newTargets.length > 0) {
       metricRequests.push(...newTargets.map(async targetId => this.runPredefinedMetricFetch(targetId, targetMetric, metric, hookOrder)));
     }
 
-    // Wait for metric request to be done and fill targets with metadata
     await Promise.allSettled(metricRequests);
     for (const targetId of Object.keys(targetMetric)) {
       Object.assign(targetMetric[targetId], {...this.targets[targetId]});
