@@ -1,57 +1,57 @@
 import {
   AllPerformanceMetricsObserver,
-} from './all-performance-metrics.observer';
+} from './all-performance-metrics/all-performance-metrics.observer';
 import {
   CpuProfilerObserver,
-} from './cpu-profiler.observer';
+} from './cpu-profiler/cpu-profiler.observer';
 import {
   HeapDiffObserver,
-} from './heap-diff.observer';
+} from './heap-diff/heap-diff.observer';
 import {
   HeapDumpObserver,
-} from './heap-dump.observer';
+} from './heap-dump/heap-dump.observer';
 import {
   HeapGrowthObserver,
-} from './heap-growth.observer';
+} from './heap-growth/heap-growth.observer';
 import {
   HeapObjectsTrackingObserver,
-} from './heap-objects-tracking.observer';
+} from './heap-objects-tracking/heap-objects-tracking.observer';
 import {
   HeapProfilerSamplingObserver,
-} from './heap-profiler-sampling.observer';
+} from './heap-profiler-sampling/heap-profiler-sampling.observer';
 import {
   LongAnimationFramesObserver,
-} from './long-animation-frames.observer';
+} from './long-animation-frames/long-animation-frames.observer';
 import {
   LongTasksObserver,
-} from './long-tasks.observer';
+} from './long-tasks/long-tasks.observer';
 import {
   NavigationTimingObserver,
-} from './navigation-timing.observer';
+} from './navigation-timing/navigation-timing.observer';
 import {
   NetworkActivityObserver,
-} from './network-activity.observer';
+} from './network-activity/network-activity.observer';
 import {
   RequestTimingObserver,
-} from './request-timing.observer';
+} from './request-timing/request-timing.observer';
 import {
   ResourceTimingObserver,
-} from './resource-timing.observer';
+} from './resource-timing/resource-timing.observer';
 import {
   TraceCaptureObserver,
-} from './trace-capture.observer';
+} from './trace-capture/trace-capture.observer';
 import {
   TotalJsHeapSizeObserver,
-} from './total-js-heap-size.observer';
+} from './total-js-heap-size/total-js-heap-size.observer';
 import {
   UsedJsHeapSizeObserver,
-} from './used-js-heap-size.observer';
+} from './used-js-heap-size/used-js-heap-size.observer';
 import {
   UserTimingObserver,
-} from './user-timing.observer';
+} from './user-timing/user-timing.observer';
 import {
   WebVitalsObserver,
-} from './web-vitals.observer';
+} from './web-vitals/web-vitals.observer';
 
 export const nativeChromiumObservers = {
   allPerformanceMetrics: AllPerformanceMetricsObserver,

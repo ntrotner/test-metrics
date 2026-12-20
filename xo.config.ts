@@ -219,15 +219,16 @@ export default [
       'check-file/filename-naming-convention': ['error', {
         [sourceFiles]: `@(index|fixtures|+([a-z0-9-]).@(${roleSuffixes})?(.@(spec|fixture))|+([a-z0-9-]).@(spec|fixture))`,
       }],
-      // The files of a helper take the name of its folder (<2>); the plugin is registered twice, as this check compares the name without its extensions
+      // The files of a helper, an observer or a plugin take the name of its folder; the plugin is registered twice, as this check compares the name without its extensions
       'check-helper-file/filename-naming-convention': ['error', {
         'packages/*/src/helpers/*/*/!(index).ts': '<2>',
+        'packages/*/src/browsers/*/@(observers|plugins)/*/*.ts': '<3>',
       }, {ignoreMiddleExtensions: true}],
       // Each role lives in its own folder
       'check-file/folder-match-with-fex': ['error', {
         [withRole('helpers')]: `packages/*/src/helpers/@(${helperGroups})/*/`,
-        [withRole('observer')]: 'packages/*/src/browsers/*/observers/',
-        [withRole('plugin')]: 'packages/*/src/browsers/*/plugins/',
+        [withRole('observer')]: 'packages/*/src/browsers/*/observers/*/',
+        [withRole('plugin')]: 'packages/*/src/browsers/*/plugins/*/',
         [withRole('client')]: 'packages/*/src/browsers/*/',
         [withRole('engine')]: 'packages/*/src/engines/',
         [withRole('presenter')]: 'packages/*/src/*/',

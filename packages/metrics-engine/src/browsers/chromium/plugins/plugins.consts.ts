@@ -1,21 +1,21 @@
 import {
   heapGarbageCollectorPlugin,
-} from './heap-garbage-collect.plugin';
+} from './heap-garbage-collect/heap-garbage-collect.plugin';
 import {
   heapProfilerDomainPlugin,
-} from './heap-profiler-domain.plugin';
+} from './heap-profiler-domain/heap-profiler-domain.plugin';
 import {
   networkDomainPlugin,
-} from './network-domain.plugin';
+} from './network-domain/network-domain.plugin';
 import {
   createThrottlingPlugin,
-} from './throttling.plugin';
+} from './throttling/throttling.plugin';
 import {
   performanceDomainPlugin,
-} from './performance-domain.plugin';
+} from './performance-domain/performance-domain.plugin';
 import {
   profilerDomainPlugin,
-} from './profiler-domain.plugin';
+} from './profiler-domain/profiler-domain.plugin';
 
 export const nativeChromiumPlugins = {
   heapGarbageCollectorPlugin,

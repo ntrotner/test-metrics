@@ -1019,7 +1019,7 @@ export class DomElementCount implements ChromiumMetricObserver {
 }
 ```
 
-Register it like a native observer: `onTestStep: {metrics: [new DomElementCount()]}`. If an observer throws, its measurement for that target is skipped. Use [`all-performance-metrics.observer.ts`](packages/metrics-engine/src/browsers/chromium/observers/all-performance-metrics.observer.ts) and [`cpu-profiler.observer.ts`](packages/metrics-engine/src/browsers/chromium/observers/cpu-profiler.observer.ts) as references.
+Register it like a native observer: `onTestStep: {metrics: [new DomElementCount()]}`. If an observer throws, its measurement for that target is skipped. Use [`all-performance-metrics.observer.ts`](packages/metrics-engine/src/browsers/chromium/observers/all-performance-metrics/all-performance-metrics.observer.ts) and [`cpu-profiler.observer.ts`](packages/metrics-engine/src/browsers/chromium/observers/cpu-profiler/cpu-profiler.observer.ts) as references.
 
 #### Custom presenter
 
@@ -1151,8 +1151,8 @@ packages/
     browsers/browser.interfaces.ts # BrowserClient, the contract of every browser client
     browsers/chromium/chromium.client.ts # CDP connection, target discovery, plugin execution
     browsers/chromium/chromium-session.client.ts # chrome-remote-interface style client on Playwright CDP sessions
-    browsers/chromium/observers/  # native observers, <name>.observer.ts, their types in <name>.interfaces.ts (register new ones in observers.consts.ts)
-    browsers/chromium/plugins/    # CDP domain plugins, <name>.plugin.ts (register in plugins.consts.ts)
+    browsers/chromium/observers/  # native observers, one folder each: <name>/<name>.observer.ts, its types in <name>.interfaces.ts, constants and spec next to it (register new ones in observers.consts.ts)
+    browsers/chromium/plugins/    # CDP domain plugins, one folder each: <name>/<name>.plugin.ts with its constants and spec (register in plugins.consts.ts)
     browsers/{firefox,webkit}/    # stub clients, firefox.client.ts and webkit.client.ts
     helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), page-evaluation (an object read from the page with Runtime.evaluate), request-source (recorded requests per recording target)
     engines/metrics.engine.ts     # selects the browser client

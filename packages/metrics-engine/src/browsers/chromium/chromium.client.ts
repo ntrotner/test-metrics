@@ -18,7 +18,7 @@ import {
 } from '../../types/observers.interfaces';
 import {
   createThrottlingPlugin,
-} from './plugins/throttling.plugin';
+} from './plugins/throttling/throttling.plugin';
 
 /**
  * Targets that load content and therefore can be throttled
