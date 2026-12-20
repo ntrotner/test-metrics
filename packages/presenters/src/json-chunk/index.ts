@@ -1,1 +1,1 @@
-export * from './json-chunk';
+export * from './json-chunk.presenter';

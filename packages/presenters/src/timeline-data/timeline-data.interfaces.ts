@@ -34,5 +34,5 @@ export type ChartPresenterOptions = {
    * HTML reports only: embed Chart.js, so the report works offline. `false` loads the
    * installed version from cdn.jsdelivr.net instead. Defaults to true.
    */
-  inlineAssets?: boolean;
+  inlineAssets?: boolean | undefined;
 };

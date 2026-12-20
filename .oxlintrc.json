@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "node", "promise", "vitest"],
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "node", "promise", "vitest", "jsdoc"],
   "categories": {
     "correctness": "error",
     "suspicious": "warn",
@@ -24,6 +24,65 @@
     "vitest/require-mock-type-parameters": "off"
   },
   "overrides": [
+    {
+      // JSDoc in the packages is checked for broken and empty tags; a @param without a description only restates the signature.
+      // The scripts keep their types in JSDoc, so the rules stay off there. The rules oxlint lacks, e.g. informative-docs, are in xo.config.ts.
+      "files": ["packages/*/src/**/*.ts"],
+      "rules": {
+        "jsdoc/check-access": "error",
+        "jsdoc/check-property-names": "error",
+        "jsdoc/check-tag-names": "error",
+        "jsdoc/empty-tags": "error",
+        "jsdoc/implements-on-classes": "error",
+        "jsdoc/no-bad-blocks": "error",
+        "jsdoc/no-blank-blocks": "error",
+        "jsdoc/no-defaults": "error",
+        "jsdoc/require-param-description": "error",
+        "jsdoc/require-param-name": "error",
+        "jsdoc/require-property": "error",
+        "jsdoc/require-property-description": "error",
+        "jsdoc/require-property-name": "error",
+        "jsdoc/require-returns-description": "error",
+        "jsdoc/require-yields": "error",
+        "jsdoc/require-throws-description": "error",
+        "jsdoc/require-template-description": "error"
+      }
+    },
+    {
+      // Specs import vitest's functions, sit in one top-level describe per file, name each test uniquely,
+      // assert something specific (a thrown message, not just a throw) and keep hooks at the top in order.
+      // Every test asserts, unconditionally, with strict equality and at most a handful of expects, so it checks one behaviour.
+      "files": ["**/*.spec.ts"],
+      "rules": {
+        "vitest/no-identical-title": "error",
+        "vitest/valid-title": "error",
+        "vitest/valid-expect": "error",
+        "vitest/valid-expect-in-promise": "error",
+        "vitest/valid-describe-callback": "error",
+        "vitest/require-top-level-describe": "error",
+        "vitest/max-nested-describe": "error",
+        "vitest/no-test-return-statement": "error",
+        "vitest/no-test-prefixes": "error",
+        "vitest/no-duplicate-hooks": "error",
+        "vitest/prefer-hooks-on-top": "error",
+        "vitest/prefer-hooks-in-order": "error",
+        "vitest/consistent-test-it": "error",
+        "vitest/prefer-importing-vitest-globals": "error",
+        "vitest/no-mocks-import": "error",
+        "vitest/no-large-snapshots": "error",
+        "vitest/require-to-throw-message": "error",
+        "vitest/no-unneeded-async-expect-function": "error",
+        "vitest/prefer-each": "error",
+        "vitest/prefer-to-contain": "error",
+        "vitest/prefer-equality-matcher": "error",
+        "vitest/prefer-comparison-matcher": "error",
+        "vitest/expect-expect": "error",
+        "vitest/no-conditional-expect": "error",
+        "vitest/no-conditional-in-test": "error",
+        "vitest/prefer-strict-equal": "error",
+        "vitest/max-expects": "error"
+      }
+    },
     {
       // Like xo, which has the rule off: spec helpers stay next to the tests that use them
       "files": ["**/*.spec.ts"],

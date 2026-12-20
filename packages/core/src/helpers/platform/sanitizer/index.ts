@@ -1,1 +1,1 @@
-export * from './sanitizer';
+export * from './sanitizer.helpers';

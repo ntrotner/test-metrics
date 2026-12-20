@@ -1,0 +1,25 @@
+/**
+ * Numeric attribution of the Web Vitals, which like the Web Vitals describe the whole page
+ */
+export const webVitalsAttributionMetrics = new Set([
+  'lcpRenderDelay',
+  'lcpSize',
+  'clsLargestShiftValue',
+  'inpInputDelay',
+  'inpProcessingDuration',
+  'inpPresentationDelay',
+]);
+
+/**
+ * Memory kept alive by a test or step, measured once between its start and stop
+ */
+export const memoryGrowthMetrics = new Set([
+  'heapGrowthBytes',
+  'nodeGrowth',
+  'listenerGrowth',
+  'documentGrowth',
+  'heapGrowthPerSecond',
+  'heapDiffAddedObjects',
+  'heapDiffAddedBytes',
+  'heapDiffDetachedNodes',
+]);

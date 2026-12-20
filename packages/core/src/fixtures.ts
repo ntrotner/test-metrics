@@ -1,1 +1,1 @@
-export * from './helpers/platform/lock/lock.fixture';
+export * from './helpers/platform/lock/lock.helpers.fixture';
