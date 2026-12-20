@@ -2,7 +2,6 @@ import type CDP from 'chrome-remote-interface';
 import type Protocol from 'devtools-protocol/types/protocol';
 import {
   type Metric,
-  type ObserverOptions,
   microsecondsToMilliseconds,
   enhanceGarbageCollectionPlugin,
   assignConfig,
@@ -14,52 +13,10 @@ import {
 import {
   nativeChromiumPlugins,
 } from '../plugins';
-
-/**
- * Options for the CpuProfilerObserver
- */
-type CpuProfilerObserverOptions = ObserverOptions & {
-  /**
-   * Sampling interval of the V8 CPU profiler in microseconds.
-   */
-  samplingIntervalInMicroseconds: number;
-};
-
-/**
- * General CPU usage of a profile, all times in milliseconds
- */
-type CpuProfileSummary = {
-  /**
-   * Duration of the profile
-   */
-  cpuProfileDuration: number;
-  cpuProfileSampleCount: number;
-
-  /**
-   * Time the CPU was not idle
-   */
-  cpuProfileActiveTime: number;
-
-  /**
-   * Time spent executing JavaScript
-   */
-  cpuProfileScriptTime: number;
-
-  /**
-   * Time spent in garbage collection
-   */
-  cpuProfileGarbageCollectorTime: number;
-
-  /**
-   * Time spent in native browser code
-   */
-  cpuProfileProgramTime: number;
-
-  /**
-   * Time the CPU was idle
-   */
-  cpuProfileIdleTime: number;
-};
+import {
+  type CpuProfilerObserverOptions,
+  type CpuProfileSummary,
+} from './cpu-profiler.interfaces';
 
 export class CpuProfilerObserver implements ChromiumMetricObserver {
   public readonly name = 'cpuProfiler';

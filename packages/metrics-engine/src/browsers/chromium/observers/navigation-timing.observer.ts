@@ -5,21 +5,9 @@ import {
 import {
   type ChromiumMetricObserver,
 } from '../../../types/observers.interfaces';
-
-/**
- * Options for the NavigationTimingObserver
- */
-type NavigationTimingObserverOptions = {
-  /**
-   * When true (default), include the transfer, encoded and decoded body size and the nextHopProtocol of the document.
-   */
-  includeSizes?: boolean;
-
-  /**
-   * When true (default), include the domContentLoaded, domComplete and loadEvent milestones.
-   */
-  includeLoadMilestones?: boolean;
-};
+import {
+  type NavigationTimingObserverOptions,
+} from './navigation-timing.interfaces';
 
 const sizeMetrics = ['nextHopProtocol', 'navigationTransferSize', 'navigationEncodedBodySize', 'navigationDecodedBodySize'];
 const loadMilestoneMetrics = ['domContentLoadedTime', 'domCompleteTime', 'loadEventTime'];

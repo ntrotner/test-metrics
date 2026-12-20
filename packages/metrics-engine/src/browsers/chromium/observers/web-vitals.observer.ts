@@ -5,16 +5,9 @@ import {
 import {
   type ChromiumMetricObserver,
 } from '../../../types/observers.interfaces';
-
-/**
- * Options for the WebVitalsObserver
- */
-type WebVitalsObserverOptions = {
-  /**
-   * Emit what caused the Web Vitals, e.g. the element of the largest contentful paint. Defaults to false.
-   */
-  attribution?: boolean;
-};
+import {
+  type WebVitalsObserverOptions,
+} from './web-vitals.interfaces';
 
 export class WebVitalsObserver implements ChromiumMetricObserver {
   public readonly name = 'webVitals';

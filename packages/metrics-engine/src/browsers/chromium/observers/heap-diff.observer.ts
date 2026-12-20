@@ -16,26 +16,9 @@ import {
   heapSnapshotIds,
   takeHeapSnapshot,
 } from '../../../helpers/performance/heap-snapshot';
-
-/**
- * Options for the HeapDiffObserver
- */
-type HeapDiffObserverOptions = {
-  /**
-   * Amount of classes in `heapDiffTopClasses`. Defaults to 20.
-   */
-  topClasses: number;
-
-  /**
-   * Write the snapshot of the stop into `outputDir`, e.g. to inspect retainers in DevTools. Defaults to false.
-   */
-  writeSnapshots: boolean;
-
-  /**
-   * Folder of the snapshots. Defaults to `./heap`.
-   */
-  outputDir: string;
-};
+import {
+  type HeapDiffObserverOptions,
+} from './heap-diff.interfaces';
 
 /**
  * Compares heap snapshots of the start and the stop, and reports the classes of the objects that were
