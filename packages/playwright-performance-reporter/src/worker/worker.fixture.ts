@@ -59,7 +59,7 @@ export class PlaywrightTestFixture {
    * Collector fixture of the extension
    */
   public get collectorFixture(): CollectorFixture {
-    return this.extension.performanceCollector as CollectorFixture;
+    return this.extension['performanceCollector'] as CollectorFixture;
   }
 }
 

@@ -127,7 +127,7 @@ export class RequestTimingObserver implements ChromiumMetricObserver {
 
     // Unknown for requests without timing, e.g. of the API request context in older Playwright versions
     if (timesToFirstByte.length > 0) {
-      result.requestTtfbP95 = percentile(timesToFirstByte, p95Fraction);
+      result['requestTtfbP95'] = percentile(timesToFirstByte, p95Fraction);
     }
 
     for (const endpoint of this.endpoints) {

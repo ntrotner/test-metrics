@@ -61,7 +61,7 @@ export type NetworkRequestRecord = {
   /**
    * Monotonic time of the end in seconds
    */
-  endTimestamp?: number;
+  endTimestamp?: number | undefined;
   errorText?: string;
   redirectURL?: string;
 };

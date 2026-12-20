@@ -13,6 +13,7 @@ import {
 import {
   type Observation,
   type Point,
+  type WeightedValue,
 } from './summarize-metric.interfaces';
 
 /**
@@ -24,18 +25,23 @@ import {
  * @param kind kind of metric
  */
 function valueAt(points: Point[], time: number, kind: MetricKind): number {
-  if (time <= points[0].time) {
-    return points[0].value;
+  const [first] = points;
+  const last = points.at(-1);
+  if (first === undefined || last === undefined) {
+    throw new RangeError('A value can only be estimated from at least one observation');
+  }
+
+  if (time <= first.time) {
+    return first.value;
   }
 
   const nextIndex = points.findIndex(point => point.time > time);
-  if (nextIndex === -1) {
-    const [last] = points.slice(-1);
+  const previous = points[nextIndex - 1];
+  const next = points[nextIndex];
+  if (previous === undefined || next === undefined) {
     return last.value;
   }
 
-  const previous = points[nextIndex - 1];
-  const next = points[nextIndex];
   // A counter reset in between can't be interpolated
   if (kind === 'cumulative' && next.value < previous.value) {
     return previous.value;
@@ -51,9 +57,12 @@ function valueAt(points: Point[], time: number, kind: MetricKind): number {
  */
 function computeGrowth(values: number[]): number {
   let growth = 0;
-  for (let index = 1; index < values.length; index++) {
-    const difference = values[index] - values[index - 1];
-    growth += difference >= 0 ? difference : values[index];
+  for (const [index, current] of values.entries()) {
+    const previous = values[index - 1];
+    if (previous !== undefined) {
+      const difference = current - previous;
+      growth += difference >= 0 ? difference : current;
+    }
   }
 
   return growth;
@@ -65,17 +74,19 @@ function computeGrowth(values: number[]): number {
  * @param points ordered observations
  */
 function computeTimeWeightedMean(points: Point[]): number {
-  const [last] = points.slice(-1);
-  const totalTime = last.time - points[0].time;
+  const [first] = points;
+  const last = points.at(-1);
+  const totalTime = first !== undefined && last !== undefined ? last.time - first.time : 0;
   if (totalTime <= 0) {
     return points.reduce((sum, point) => sum + point.value, 0) / points.length;
   }
 
   let area = 0;
-  for (let index = 1; index < points.length; index++) {
+  for (const [index, current] of points.entries()) {
     const previous = points[index - 1];
-    const current = points[index];
-    area += (current.time - previous.time) * (previous.value + current.value) / 2;
+    if (previous !== undefined) {
+      area += (current.time - previous.time) * (previous.value + current.value) / 2;
+    }
   }
 
   return area / totalTime;
@@ -84,27 +95,25 @@ function computeTimeWeightedMean(points: Point[]): number {
 /**
  * Percentile of weighted values, e.g. weighted by the time they were observed for
  *
- * @param values list of numbers
- * @param weights weight of each value
+ * @param samples values with their weight
  * @param fraction between 0 and 1
  */
-function weightedPercentile(values: number[], weights: number[], fraction: number): number {
-  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+function weightedPercentile(samples: WeightedValue[], fraction: number): number {
+  const totalWeight = samples.reduce((sum, sample) => sum + sample.weight, 0);
   if (totalWeight <= 0) {
-    return percentile(values, fraction);
+    return percentile(samples.map(sample => sample.value), fraction);
   }
 
-  const order = [...values.keys()].toSorted((a, b) => values[a] - values[b]);
+  const sorted = samples.toSorted((a, b) => a.value - b.value);
   let cumulativeWeight = 0;
-  for (const index of order) {
-    cumulativeWeight += weights[index];
+  for (const sample of sorted) {
+    cumulativeWeight += sample.weight;
     if (cumulativeWeight >= fraction * totalWeight) {
-      return values[index];
+      return sample.value;
     }
   }
 
-  const [lastIndex] = order.slice(-1);
-  return values[lastIndex];
+  return sorted.at(-1)?.value ?? Number.NaN;
 }
 
 /**
@@ -119,15 +128,19 @@ function weightedPercentile(values: number[], weights: number[], fraction: numbe
 export function summarizeMetric(metricName: string, pointsPerTarget: Point[][], metricWindow: {start: number; end: number; bandPercentile: number}): MetricSummary | undefined {
   const {start, end, bandPercentile} = metricWindow;
   const kind = classifyMetric(metricName);
-  const values: number[] = [];
-  const weights: number[] = [];
+  const samples: WeightedValue[] = [];
   let value = 0;
   let observations = 0;
 
   for (const points of pointsPerTarget) {
     const inside = points.filter(point => point.time >= start && point.time <= end);
-    const [last] = points.slice(-1);
-    const surrounds = points[0].time < start && last.time > end;
+    const [first] = points;
+    const last = points.at(-1);
+    if (first === undefined || last === undefined) {
+      continue;
+    }
+
+    const surrounds = first.time < start && last.time > end;
     if (inside.length === 0 && !surrounds) {
       continue;
     }
@@ -144,9 +157,11 @@ export function summarizeMetric(metricName: string, pointsPerTarget: Point[][], 
     }
 
     value += computeTimeWeightedMean(window);
+    // Each value counts for half the time to its neighbours, the boundaries only towards the inside
     for (const [index, point] of window.entries()) {
-      values.push(point.value);
-      weights.push((window[Math.min(index + 1, window.length - 1)].time - window[Math.max(index - 1, 0)].time) / 2);
+      const next = window[index + 1] ?? point;
+      const previous = window[index - 1] ?? point;
+      samples.push({value: point.value, weight: (next.time - previous.time) / 2});
     }
   }
 
@@ -159,9 +174,9 @@ export function summarizeMetric(metricName: string, pointsPerTarget: Point[][], 
   const band = kind === 'cumulative'
     ? {lower: value, median: value, upper: value}
     : {
-      lower: weightedPercentile(values, weights, bandPercentile),
-      median: weightedPercentile(values, weights, medianFraction),
-      upper: weightedPercentile(values, weights, 1 - bandPercentile),
+      lower: weightedPercentile(samples, bandPercentile),
+      median: weightedPercentile(samples, medianFraction),
+      upper: weightedPercentile(samples, 1 - bandPercentile),
     };
 
   return {

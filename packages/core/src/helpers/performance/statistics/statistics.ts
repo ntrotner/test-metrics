@@ -25,7 +25,10 @@ export function percentile(values: number[], fraction: number): number {
   const lower = Math.floor(index);
   const upper = Math.ceil(index);
   const weight = index - lower;
-  return (sorted[lower] * (1 - weight)) + (sorted[upper] * weight);
+  // An empty list has no percentile
+  const lowerValue = sorted[lower] ?? Number.NaN;
+  const upperValue = sorted[upper] ?? Number.NaN;
+  return (lowerValue * (1 - weight)) + (upperValue * weight);
 }
 
 /**

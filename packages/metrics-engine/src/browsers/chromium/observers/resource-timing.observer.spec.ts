@@ -92,7 +92,7 @@ describe('Resource timing observer', () => {
 
     expect(observer.plugins).toEqual([]);
     expect(mockClient.send.mock.calls.map((call: unknown[]) => call[0])).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate']);
-    expect(mockClient.send.mock.calls[0][1]).toEqual(expect.objectContaining({returnByValue: true}));
+    expect(mockClient.send.mock.calls[0]?.[1]).toEqual(expect.objectContaining({returnByValue: true}));
   });
 
   it('should break down the phases of each resource and aggregate them', async () => {
@@ -147,7 +147,7 @@ describe('Resource timing observer', () => {
     await observer.onSampling(accumulator, client);
 
     expect(accumulator).not.toHaveProperty('resourceTimings');
-    expect(accumulator.totalResources).toEqual(1);
+    expect(accumulator['totalResources']).toEqual(1);
   });
 
   it('should write zero aggregates for an empty buffer', async () => {

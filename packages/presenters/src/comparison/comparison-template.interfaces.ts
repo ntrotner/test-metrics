@@ -23,7 +23,7 @@ export type RunAxis = {
 export type EmbeddedData = {
   currentRunId: string | undefined;
   runs: Array<{id: string; label: string}>;
-  steps: Array<{key: string; name: string; kind: string; attribution?: WebVitalsAttribution; scripts?: LongAnimationFrameScript[]}>;
+  steps: Array<{key: string; name: string; kind: string; attribution?: WebVitalsAttribution | undefined; scripts?: LongAnimationFrameScript[] | undefined}>;
   metrics: Array<{name: string; label: string; unit: string}>;
   thresholds: Record<string, {good: number; poor: number}>;
   bandPercentile: number;

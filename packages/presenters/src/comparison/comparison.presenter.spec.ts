@@ -79,7 +79,7 @@ function buildRun(input: RunInput): ResultAccumulator[] {
   };
 
   const startMetric = target({
-    JSHeapUsedSize: input.heapSamples[0], TaskDuration: 1, ScriptDuration: 0.5, Timestamp: input.start, ...network(stepStart),
+    JSHeapUsedSize: input.heapSamples[0]!, TaskDuration: 1, ScriptDuration: 0.5, Timestamp: input.start, ...network(stepStart),
   });
   const stopMetric = target({
     JSHeapUsedSize: input.heapSamples.at(-1)!, TaskDuration: 1 + input.taskDuration, ScriptDuration: 0.5 + (input.taskDuration / 2), Timestamp: stepEnd, ...network(stepEnd),
@@ -129,7 +129,7 @@ function buildRun(input: RunInput): ResultAccumulator[] {
   ] as ResultAccumulator[];
 }
 
-const baselineInputs: RunInput[] = [
+const baselineInputs: [RunInput, RunInput, RunInput] = [
   {
     start: 1000, taskDuration: 1, heapSamples: [100, 100, 100], networkRequests: 10, cpuActiveTime: 20,
   },
@@ -202,7 +202,7 @@ describe('Comparison presenter', () => {
     });
     const statusOf = (...comparisons: MetricComparison[]) => buildStepComparisons([{
       key: 'case', kind: 'test', testId: 'case', testName: 'test', order: 0,
-    }], comparisons)[0].status;
+    }], comparisons)[0]!.status;
 
     it('should treat a higher performance score as improvement', () => {
       expect(statusOf(comparison('performanceScore', 'increased'))).toBe('improved');
@@ -299,10 +299,10 @@ describe('Comparison presenter', () => {
     it('should only compare the configured metrics and the duration', () => {
       const runWithHeap = (id: string) => {
         const summary = run(id, 1);
-        summary.entities.case.metrics.JSHeapUsedSize = {
+        summary.entities['case']!.metrics['JSHeapUsedSize'] = {
           kind: 'gauge', value: 1, lower: 1, upper: 1, median: 1, observations: 1,
         };
-        summary.entities.case.metrics.entityDuration = {
+        summary.entities['case']!.metrics['entityDuration'] = {
           kind: 'cumulative', value: 1, lower: 1, upper: 1, median: 1, observations: 1,
         };
         return summary;
@@ -328,16 +328,16 @@ describe('Comparison presenter', () => {
     const settings = {recentRuns: 3, baselineWindow: 4, minBaselineRuns: 3};
 
     it('should compare the latest runs against the runs before them', () => {
-      expect(ids(splitRuns(runs(9), {...runs(10)[9]}, settings))).toEqual({
+      expect(ids(splitRuns(runs(9), {...runs(10)[9]!}, settings))).toEqual({
         recent: ['run-7', 'run-8', 'run-9'],
         baseline: ['run-3', 'run-4', 'run-5', 'run-6'],
       });
     });
 
     it('should shrink the recent runs first while the history is short', () => {
-      expect(ids(splitRuns(runs(4), runs(5)[4], settings))).toEqual({recent: ['run-3', 'run-4'], baseline: ['run-0', 'run-1', 'run-2']});
-      expect(ids(splitRuns(runs(2), runs(3)[2], settings))).toEqual({recent: ['run-2'], baseline: ['run-0', 'run-1']});
-      expect(ids(splitRuns([], runs(1)[0], settings))).toEqual({recent: ['run-0'], baseline: []});
+      expect(ids(splitRuns(runs(4), runs(5)[4]!, settings))).toEqual({recent: ['run-3', 'run-4'], baseline: ['run-0', 'run-1', 'run-2']});
+      expect(ids(splitRuns(runs(2), runs(3)[2]!, settings))).toEqual({recent: ['run-2'], baseline: ['run-0', 'run-1']});
+      expect(ids(splitRuns([], runs(1)[0]!, settings))).toEqual({recent: ['run-0'], baseline: []});
     });
   });
 
@@ -354,20 +354,20 @@ describe('Comparison presenter', () => {
       expect(Object.keys(few)).toEqual(['case', stepKey, 'case|submit form|0']);
       expect(Object.values(few).map(entity => entity.order)).toEqual([0, 1, 2]);
       for (const metric of ['JSHeapUsedSize', 'TaskDuration', 'totalNetworkRequests', 'entityDuration', 'cpuProfileActiveTime']) {
-        expect(many[stepKey].metrics[metric].value).toBeCloseTo(few[stepKey].metrics[metric].value);
+        expect(many[stepKey]?.metrics[metric]?.value).toBeCloseTo(few[stepKey]!.metrics[metric]!.value);
       }
 
       // Band of a counter is its growth, not the absolute counter values
-      expect(few[stepKey].metrics.TaskDuration).toEqual(expect.objectContaining({
+      expect(few[stepKey]?.metrics['TaskDuration']).toEqual(expect.objectContaining({
         kind: 'cumulative', value: 1, rate: 1, lower: 1, median: 1, upper: 1,
       }));
-      expect(few[stepKey].metrics.JSHeapUsedSize.kind).toBe('gauge');
+      expect(few[stepKey]?.metrics['JSHeapUsedSize']?.kind).toBe('gauge');
       // Totals only belong to the step that measured them
-      expect(few[stepKey].metrics.cpuProfileActiveTime).toEqual(expect.objectContaining({kind: 'total', value: 20}));
-      expect(few['case|submit form|0'].metrics.cpuProfileActiveTime).toBeUndefined();
-      expect(few[stepKey].metrics.Timestamp).toBeUndefined();
-      expect(few[stepKey].stepName).toBe('open page');
-      expect(few[stepKey].testName).toBe('suite > test');
+      expect(few[stepKey]?.metrics['cpuProfileActiveTime']).toEqual(expect.objectContaining({kind: 'total', value: 20}));
+      expect(few['case|submit form|0']?.metrics['cpuProfileActiveTime']).toBeUndefined();
+      expect(few[stepKey]?.metrics['Timestamp']).toBeUndefined();
+      expect(few[stepKey]?.stepName).toBe('open page');
+      expect(few[stepKey]?.testName).toBe('suite > test');
     });
 
     it('should weight gauges by time instead of by the amount of samples', () => {
@@ -379,31 +379,31 @@ describe('Comparison presenter', () => {
           start: 0, taskDuration: 1, heapSamples: [100, 200], networkRequests: 10, cpuActiveTime: 20,
         });
         // Keep start and stop chunks, replace the evenly spaced samples
-        return summarizeEntities([...run.slice(0, 2), ...samples, ...run.slice(-4)], 0.05)['case|open page|0'].metrics.JSHeapUsedSize;
+        return summarizeEntities([...run.slice(0, 2), ...samples, ...run.slice(-4)], 0.05)['case|open page|0']!.metrics['JSHeapUsedSize'];
       };
 
       const sparse = withSamples([sample(250, 100), sample(750, 200)]);
       const dense = withSamples([sample(250, 100), ...Array.from({length: 20}, (_, index) => sample(750 + (index * 12), 200))]);
 
-      expect(sparse.value).toBeCloseTo(151);
-      expect(dense.value).toBeCloseTo(sparse.value);
-      expect(dense.observations).toBeGreaterThan(sparse.observations);
+      expect(sparse?.value).toBeCloseTo(151);
+      expect(dense?.value).toBeCloseTo(sparse!.value);
+      expect(dense?.observations).toBeGreaterThan(sparse!.observations);
       expect(sparse).toEqual(expect.objectContaining({lower: 100, upper: 200}));
-      expect([dense.lower, dense.median, dense.upper]).toEqual([sparse.lower, sparse.median, sparse.upper]);
+      expect([dense?.lower, dense?.median, dense?.upper]).toEqual([sparse!.lower, sparse!.median, sparse!.upper]);
     });
 
     it('should condense a step without duration', () => {
       const run = buildRun({
         start: 0, taskDuration: 1, heapSamples: [100, 200], networkRequests: 10, cpuActiveTime: 20,
       });
-      run.at(-2)!.case.second.endMeasurement = run.at(-3)!.case.second.startMeasurement;
-      const {metrics} = summarizeEntities(run, 0.05)['case|submit form|0'];
+      run.at(-2)!['case']!['second']!.endMeasurement = run.at(-3)!['case']!['second']!.startMeasurement;
+      const {metrics} = summarizeEntities(run, 0.05)['case|submit form|0']!;
 
-      expect(metrics.entityDuration.value).toBe(0);
-      expect(metrics.JSHeapUsedSize).toEqual(expect.objectContaining({
+      expect(metrics['entityDuration']?.value).toBe(0);
+      expect(metrics['JSHeapUsedSize']).toEqual(expect.objectContaining({
         value: 200, lower: 200, median: 200, upper: 200,
       }));
-      expect(metrics.TaskDuration.rate).toBeUndefined();
+      expect(metrics['TaskDuration']?.rate).toBeUndefined();
     });
 
     it('should estimate the boundaries of a step from surrounding samples', () => {
@@ -413,13 +413,13 @@ describe('Comparison presenter', () => {
       const withoutNetwork = (stepIds: string[]) => summarizeEntities(run.map(chunk => {
         const copy = structuredClone(chunk);
         for (const stepId of stepIds) {
-          for (const metric of [...(copy.case?.[stepId]?.startMetrics ?? []), ...(copy.case?.[stepId]?.stopMetrics ?? [])]) {
-            delete metric.metric.totalNetworkRequests;
+          for (const metric of [...(copy['case']?.[stepId]?.startMetrics ?? []), ...(copy['case']?.[stepId]?.stopMetrics ?? [])]) {
+            delete metric.metric['totalNetworkRequests'];
           }
         }
 
         return copy;
-      }), 0.05)['case|open page|0'].metrics.totalNetworkRequests.value;
+      }), 0.05)['case|open page|0']!.metrics['totalNetworkRequests']!.value;
 
       // Step boundaries are interpolated between the test boundaries and the samples
       expect(withoutNetwork(['step'])).toBeGreaterThan(9.5);
@@ -436,7 +436,7 @@ describe('Comparison presenter', () => {
       const entities = summarizeEntities(run, 0.05);
 
       // 1 -> reset to 0.25 -> 2
-      expect(entities['case|open page|0'].metrics.TaskDuration.value).toBeCloseTo(2);
+      expect(entities['case|open page|0']?.metrics['TaskDuration']?.value).toBeCloseTo(2);
     });
   });
 
@@ -489,18 +489,18 @@ describe('Comparison presenter', () => {
 
     it('should keep the final values of every target and repeat for budgets', () => {
       const repeat = (caseId: string, repeatEachIndex: number, cpuActiveTime: number) => buildRun({...baselineInputs[0], cpuActiveTime}).map(chunk => {
-        const steps = structuredClone(chunk.case);
-        if (steps.TEST_CASE_PARENT && steps.TEST_CASE_PARENT.startMetrics.length > 0) {
-          steps.TEST_CASE_PARENT.execution = {repeatEachIndex, retry: 0};
+        const steps = structuredClone(chunk['case']);
+        if (steps!['TEST_CASE_PARENT'] && steps!['TEST_CASE_PARENT'].startMetrics.length > 0) {
+          steps!['TEST_CASE_PARENT'].execution = {repeatEachIndex, retry: 0};
         }
 
-        return {[caseId]: steps};
+        return {[caseId]: steps!};
       });
       const {entities} = summarizeRun([...repeat('case', 0, 20), ...repeat('case-repeat-1', 1, 30)], 'run.json', 0.05, 0);
 
-      expect(entities['case|open page|0'].finalMetrics?.cpuProfileActiveTime).toEqual([20, 30]);
-      expect(entities['case|open page|0'].finalMetrics?.TaskDuration).toEqual([2, 2]);
-      expect(entities['case|submit form|0'].finalMetrics).toEqual({TaskDuration: [5.5, 5.5]});
+      expect(entities['case|open page|0']?.finalMetrics?.['cpuProfileActiveTime']).toEqual([20, 30]);
+      expect(entities['case|open page|0']?.finalMetrics?.['TaskDuration']).toEqual([2, 2]);
+      expect(entities['case|submit form|0']?.finalMetrics).toEqual({TaskDuration: [5.5, 5.5]});
     });
   });
 
@@ -528,20 +528,20 @@ describe('Comparison presenter', () => {
       expect(report.message).toContain('Compared 2 step(s)');
 
       const openPage = report.steps[1];
-      const change = (metric: string) => openPage.changes.find(c => c.metric === metric);
-      expect(openPage.status).toBe('mixed');
+      const change = (metric: string) => openPage!.changes.find(c => c.metric === metric);
+      expect(openPage?.status).toBe('mixed');
       expect(change('TaskDuration')).toEqual(expect.objectContaining({
         status: 'increased', unit: 's', current: 2, baselineMedian: 1,
       }));
       for (const [index, expected] of [1, 1.05, 0.95, 2].entries()) {
-        expect(change('TaskDuration')?.series[index].value).toBeCloseTo(expected);
+        expect(change('TaskDuration')?.series[index]?.value).toBeCloseTo(expected);
       }
 
       expect(change('cpuProfileActiveTime')).toEqual(expect.objectContaining({status: 'increased', kind: 'total', unit: 'ms'}));
       expect(change('totalNetworkRequests')).toEqual(expect.objectContaining({status: 'decreased'}));
       // Same heap level with more samples is not a change
       expect(change('JSHeapUsedSize')).toBeUndefined();
-      expect(openPage.changes[0].status).toBe('increased');
+      expect(openPage?.changes[0]?.status).toBe('increased');
       expect(report.steps[2]).toEqual(expect.objectContaining({status: 'unchanged', changes: []}));
 
       expect(html).toContain('<title>Step Performance Comparison</title>');
@@ -583,8 +583,8 @@ describe('Comparison presenter', () => {
       writeRun('run-0.json', buildRun(baselineInputs[0]));
       const current = buildRun(baselineInputs[1]).map(chunk => {
         const renamed = structuredClone(chunk);
-        if (renamed.case?.step) {
-          renamed.case.step.name = 'renamed step';
+        if (renamed['case']?.['step']) {
+          renamed['case']['step'].name = 'renamed step';
         }
 
         return renamed;
@@ -601,7 +601,7 @@ describe('Comparison presenter', () => {
     it('should only compare runs measured under the same conditions', async () => {
       const throttled = (chunks: ResultAccumulator[]) => {
         const [first, ...rest] = chunks;
-        return [{case: {TEST_CASE_PARENT: {...first.case.TEST_CASE_PARENT, conditions: {cpuSlowdown: 4, disableCache: false, description: 'CPU 4x slowdown'}}}}, ...rest];
+        return [{case: {TEST_CASE_PARENT: {...first!['case']!['TEST_CASE_PARENT']!, conditions: {cpuSlowdown: 4, disableCache: false, description: 'CPU 4x slowdown'}}}}, ...rest];
       };
 
       writeRun('run-0.json', buildRun(baselineInputs[0]));
@@ -617,12 +617,12 @@ describe('Comparison presenter', () => {
 
     it('should merge the repeats of a test into its first repeat by the median', async () => {
       const repeat = (caseId: string, repeatEachIndex: number, taskDuration: number) => buildRun({...baselineInputs[0], start: 10_000 + (repeatEachIndex * 5000), taskDuration}).map(chunk => {
-        const steps = structuredClone(chunk.case);
-        if (steps.TEST_CASE_PARENT && steps.TEST_CASE_PARENT.startMetrics.length > 0) {
-          steps.TEST_CASE_PARENT.execution = {repeatEachIndex, retry: 0};
+        const steps = structuredClone(chunk['case']);
+        if (steps!['TEST_CASE_PARENT'] && steps!['TEST_CASE_PARENT'].startMetrics.length > 0) {
+          steps!['TEST_CASE_PARENT'].execution = {repeatEachIndex, retry: 0};
         }
 
-        return {[caseId]: steps};
+        return {[caseId]: steps!};
       });
 
       writeRun('run-0.json', buildRun(baselineInputs[0]));
@@ -638,7 +638,7 @@ describe('Comparison presenter', () => {
     it('should provide the report and the metadata of the runs', async () => {
       const withMetadata = (chunks: ResultAccumulator[]) => {
         const [first, ...rest] = chunks;
-        return [{case: {TEST_CASE_PARENT: {...first.case.TEST_CASE_PARENT, metadata: {commit: 'abc123'}}}}, ...rest];
+        return [{case: {TEST_CASE_PARENT: {...first!['case']!['TEST_CASE_PARENT']!, metadata: {commit: 'abc123'}}}}, ...rest];
       };
 
       writeRun('run-0.json', withMetadata(buildRun(baselineInputs[0])));
@@ -653,7 +653,7 @@ describe('Comparison presenter', () => {
 
       expect(report?.status).toBe('low-confidence');
       expect(await presenter.getReport()).toBe(report);
-      expect(history.metadata).toEqual({commit: 'abc123'});
+      expect(history?.metadata).toEqual({commit: 'abc123'});
       expect(await new nativePresenters.comparisonPresenter({historyDir, outputDir}).getReport()).toBeUndefined();
     });
 
@@ -721,21 +721,21 @@ describe('Comparison presenter', () => {
       const attributed = (lcpElement: string) => target({
         largestContentfulPaint: 1200, lcpElement, lcpUrl: 'hero.png', lcpRenderDelay: 20, inpTarget: 'button.buy', inpEventType: 'click',
       });
-      const openPage = run.findLast(chunk => chunk.case.step?.stopMetrics.length > 0)!.case.step;
-      openPage.stopMetrics.push(attributed('img#hero'));
+      const openPage = run.findLast(chunk => (chunk['case']!['step']?.stopMetrics.length ?? 0) > 0)!['case']!['step'];
+      openPage!.stopMetrics.push(attributed('img#hero'));
       // Older measurement of the same step
-      run[1].case.step.startMetrics.push(attributed('img#old'));
+      run[1]!['case']!['step']!.startMetrics.push(attributed('img#old'));
 
       const entities = summarizeEntities(run, 0.05);
       const {report, html} = await runPresenter(run);
 
-      expect(entities['case|open page|0'].attribution).toEqual({
+      expect(entities['case|open page|0']?.attribution).toEqual({
         lcp: {element: 'img#hero', url: 'hero.png'},
         inp: {target: 'button.buy', eventType: 'click'},
       });
-      expect(entities['case|submit form|0'].attribution).toBeUndefined();
-      expect(entities['case|open page|0'].metrics.lcpRenderDelay).toEqual(expect.objectContaining({kind: 'total', value: 20}));
-      expect(entities['case|open page|0'].metrics).not.toHaveProperty('lcpElement');
+      expect(entities['case|submit form|0']?.attribution).toBeUndefined();
+      expect(entities['case|open page|0']?.metrics['lcpRenderDelay']).toEqual(expect.objectContaining({kind: 'total', value: 20}));
+      expect(entities['case|open page|0']?.metrics).not.toHaveProperty('lcpElement');
       expect(report.steps.flatMap(step => step.changes).some(change => change.metric === 'lcpElement')).toBe(false);
       expect(html).toContain('"attribution":{"lcp":{"element":"img#hero","url":"hero.png"}');
       expect(html).toContain('<div id="attribution" class="attribution" hidden></div>');
@@ -746,17 +746,17 @@ describe('Comparison presenter', () => {
       const scripts = [{
         sourceURL: 'app.js', sourceFunctionName: 'render', invoker: 'BUTTON.onclick', invokerType: 'event-listener', duration: 140, forcedStyleAndLayoutDuration: 15, count: 2,
       }];
-      const openPage = run.findLast(chunk => chunk.case.step?.stopMetrics.length > 0)!.case.step;
-      openPage.stopMetrics.push(target({loafCount: 2, loafTopScripts: JSON.stringify(scripts)}));
-      run[1].case.step.startMetrics.push(target({loafCount: 0, loafTopScripts: '[]'}));
-      run.at(-2)!.case.second.stopMetrics.push(target({loafTopScripts: 'not json'}));
+      const openPage = run.findLast(chunk => (chunk['case']!['step']?.stopMetrics.length ?? 0) > 0)!['case']!['step'];
+      openPage!.stopMetrics.push(target({loafCount: 2, loafTopScripts: JSON.stringify(scripts)}));
+      run[1]!['case']!['step']!.startMetrics.push(target({loafCount: 0, loafTopScripts: '[]'}));
+      run.at(-2)!['case']!['second']!.stopMetrics.push(target({loafTopScripts: 'not json'}));
 
       const entities = summarizeEntities(run, 0.05);
       const {html} = await runPresenter(run);
 
-      expect(entities['case|open page|0'].longAnimationFrameScripts).toEqual(scripts);
-      expect(entities['case|submit form|0'].longAnimationFrameScripts).toBeUndefined();
-      expect(entities['case|open page|0'].metrics).not.toHaveProperty('loafTopScripts');
+      expect(entities['case|open page|0']?.longAnimationFrameScripts).toEqual(scripts);
+      expect(entities['case|submit form|0']?.longAnimationFrameScripts).toBeUndefined();
+      expect(entities['case|open page|0']?.metrics).not.toHaveProperty('loafTopScripts');
       expect(html).toContain('"scripts":[{"sourceURL":"app.js"');
       expect(html).toContain('<div id="scripts" class="scripts" hidden></div>');
     });
@@ -780,7 +780,7 @@ describe('Comparison presenter', () => {
 
     it('should escape data embedded into the html', async () => {
       const run = buildRun(baselineInputs[0]);
-      run[0].case.TEST_CASE_PARENT.name = '</script><script>alert(1)</script>';
+      run[0]!['case']!['TEST_CASE_PARENT']!.name = '</script><script>alert(1)</script>';
       const {html} = await runPresenter(run);
 
       expect(html).not.toContain('</script><script>alert(1)');

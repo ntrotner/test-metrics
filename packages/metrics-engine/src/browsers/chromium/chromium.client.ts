@@ -103,8 +103,8 @@ export class ChromiumClient implements BrowserClient {
     }
 
     await Promise.allSettled(metricRequests);
-    for (const targetId of Object.keys(targetMetric)) {
-      Object.assign(targetMetric[targetId], {...this.targets[targetId]});
+    for (const [targetId, fetched] of Object.entries(targetMetric)) {
+      Object.assign(fetched, {...this.targets[targetId]});
     }
 
     return Object.values(targetMetric);
@@ -214,9 +214,9 @@ export class ChromiumClient implements BrowserClient {
 
     let foundPort = false;
     for (const argument of this.options.launchOptions?.args ?? []) {
-      if (argument.includes('--remote-debugging-port')) {
-        const port = argument.split('=')[1].trim();
-        options.port = Number(port);
+      const [, port] = argument.split('=');
+      if (argument.includes('--remote-debugging-port') && port !== undefined) {
+        options.port = Number(port.trim());
         foundPort = true;
       }
     }

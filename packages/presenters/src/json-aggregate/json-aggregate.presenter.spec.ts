@@ -147,13 +147,13 @@ describe('Json aggregate presenter', () => {
       chunk('case', 'step', {startMeasurement: 2500, endMeasurement: 2500}),
     ]);
 
-    expect(result.case.step).toMatchObject({
+    expect(result['case']?.['step']).toMatchObject({
       startMeasurement: 1000,
       startMeasurementOffset: 100,
       endMeasurement: 2000,
       endMeasurementOffset: 7,
     });
-    expect(result.case.step.samplingMetrics).toEqual([observation(1)]);
+    expect(result['case']?.['step']?.samplingMetrics).toEqual([observation(1)]);
   });
 
   it('should keep multiple cases and steps apart', async () => {
@@ -167,27 +167,27 @@ describe('Json aggregate presenter', () => {
     ]);
 
     expect(Object.keys(result)).toEqual(['case-a', 'case-b']);
-    expect(Object.keys(result['case-a'])).toEqual(['TEST_CASE_PARENT', 'open']);
-    expect(result['case-a'].TEST_CASE_PARENT.name).toBe('Test A');
-    expect(result['case-a'].TEST_CASE_PARENT.startMetrics).toEqual([observation(1)]);
-    expect(result['case-a'].TEST_CASE_PARENT.stopMetrics).toEqual([observation(4)]);
-    expect(result['case-a'].open.startMetrics).toEqual([observation(2)]);
-    expect(result['case-a'].open.stopMetrics).toEqual([observation(3)]);
-    expect(result['case-b'].TEST_CASE_PARENT.name).toBe('Test B');
-    expect(result['case-b'].TEST_CASE_PARENT.startMetrics).toEqual([observation(5)]);
-    expect(result['case-b'].TEST_CASE_PARENT.stopMetrics).toEqual([observation(6)]);
+    expect(Object.keys(result['case-a']!)).toEqual(['TEST_CASE_PARENT', 'open']);
+    expect(result['case-a']?.['TEST_CASE_PARENT']?.name).toBe('Test A');
+    expect(result['case-a']?.['TEST_CASE_PARENT']?.startMetrics).toEqual([observation(1)]);
+    expect(result['case-a']?.['TEST_CASE_PARENT']?.stopMetrics).toEqual([observation(4)]);
+    expect(result['case-a']?.['open']?.startMetrics).toEqual([observation(2)]);
+    expect(result['case-a']?.['open']?.stopMetrics).toEqual([observation(3)]);
+    expect(result['case-b']?.['TEST_CASE_PARENT']?.name).toBe('Test B');
+    expect(result['case-b']?.['TEST_CASE_PARENT']?.startMetrics).toEqual([observation(5)]);
+    expect(result['case-b']?.['TEST_CASE_PARENT']?.stopMetrics).toEqual([observation(6)]);
   });
 
   it('should not be affected by changes to written content', async () => {
     const content = chunk('case', 'step', {startMetrics: [observation(1)]});
     await presenter.write(content);
-    content.case.step.startMetrics.push(observation(2));
+    content['case']!['step']!.startMetrics.push(observation(2));
     await presenter.write(chunk('case', 'step', {stopMetrics: [observation(3)]}));
     await presenter.close();
 
     const result = readResult(outputFile);
-    expect(result.case.step.startMetrics).toEqual([observation(1)]);
-    expect(result.case.step.stopMetrics).toEqual([observation(3)]);
+    expect(result['case']?.['step']?.startMetrics).toEqual([observation(1)]);
+    expect(result['case']?.['step']?.stopMetrics).toEqual([observation(3)]);
   });
 
   it('should write a single JSON object only on close', async () => {

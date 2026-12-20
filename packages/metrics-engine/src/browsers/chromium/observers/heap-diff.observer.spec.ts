@@ -67,7 +67,7 @@ describe('Memory leak observers', () => {
       expect(accumulator).toEqual(expect.objectContaining({
         heapDiffAddedObjects: 2, heapDiffAddedBytes: 20, heapDiffDetachedNodes: 0, heapDiffTopClasses: JSON.stringify([{name: 'Cart', count: 2, selfSize: 20}]),
       }));
-      expect(fs.readFileSync(String(accumulator.heapDiffFile), 'utf8')).toBe(snapshotOf([1, 2, 3, 4]));
+      expect(fs.readFileSync(String(accumulator['heapDiffFile']), 'utf8')).toBe(snapshotOf([1, 2, 3, 4]));
     });
 
     it('should fail on unreadable snapshots and do nothing without a start', async () => {

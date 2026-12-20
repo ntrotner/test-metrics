@@ -207,7 +207,7 @@ describe('Playwright Performance Reporter', () => {
     try {
       const reporter = new PlaywrightPerformanceReporter({...options, presenters: undefined});
       const [presenter] = reporter['presenters'];
-      await presenter.close();
+      await presenter!.close();
 
       expect(presenter).toBeInstanceOf(nativePresenters.jsonChunkPresenter);
       expect(fs.readdirSync(outputDir)).toEqual([expect.stringMatching(/^performance-report-\d+\.json$/)]);
@@ -360,7 +360,7 @@ describe('Playwright Performance Reporter', () => {
       const customName = 'customName';
       const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
 
-      expect(results[pivot][customTest]).not.toBeUndefined();
+      expect(results[pivot]?.[customTest]).not.toBeUndefined();
     });
   });
 
@@ -379,7 +379,7 @@ describe('Playwright Performance Reporter', () => {
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledTimes(2);
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(options.browsers.chromium?.onTest?.metrics[0], 'onStart');
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(options.browsers.chromium?.onTest?.metrics[1], 'onStart');
-      expect(results[pivot][customTest].startMetrics.length).toEqual(2);
+      expect(results[pivot]?.[customTest]?.startMetrics.length).toEqual(2);
     });
 
     it('should ignore customMetrics if none are provided', async () => {
@@ -471,11 +471,11 @@ describe('Playwright Performance Reporter', () => {
 
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(metric, 'onSampling');
       expect(presenterWrite).toHaveBeenCalledTimes(1);
-      const [written] = presenterWrite.mock.calls[0];
-      expect(written['1f']['2f']).toMatchObject({name: 'step', samplingMetrics: [{metric: {usedHeap: 42}}], endMeasurementOffset: 0});
-      expect(written['1f']['2f'].endMeasurement).toBeTypeOf('number');
-      expect(written['1f'][testCaseParent]).toEqual(results['1f'][testCaseParent]);
-      expect(results['1f']['2f']).toBeUndefined();
+      const [written] = presenterWrite.mock.calls[0]!;
+      expect(written['1f']?.['2f']).toMatchObject({name: 'step', samplingMetrics: [{metric: {usedHeap: 42}}], endMeasurementOffset: 0});
+      expect(written['1f']?.['2f']?.endMeasurement).toBeTypeOf('number');
+      expect(written['1f']?.[testCaseParent]).toEqual(results['1f']![testCaseParent]);
+      expect(results['1f']?.['2f']).toBeUndefined();
     });
 
     it('should not write a sample without a measurement or an active test or step', async () => {
@@ -572,7 +572,7 @@ describe('Playwright Performance Reporter', () => {
       await flushMicrotasks();
       expect(calls).toHaveLength(3);
       expect(calls[2]).toBe('onTest:TEST_CASE_PARENT');
-      pending[0]();
+      pending[0]!();
       await Promise.all(hooks);
     });
 
@@ -990,7 +990,7 @@ describe('Playwright Performance Reporter', () => {
     });
     const withAttachment = (body: string | undefined): TestResult => ({
       ...mockTestResult,
-      attachments: [{name: 'playwright-performance-reporter', contentType: 'application/json', body: body === undefined ? undefined : Buffer.from(body)}],
+      attachments: [{name: 'playwright-performance-reporter', contentType: 'application/json', ...(body === undefined ? {} : {body: Buffer.from(body)})}],
     });
 
     let presenter: {write: Mock; close: Mock; delete: Mock};
@@ -1108,8 +1108,8 @@ describe('Playwright Performance Reporter', () => {
       const conditions = reporter['conditions'].chromium;
       expect(conditions).toEqual(expect.objectContaining({cpuSlowdown: 4, description: 'CPU 4x slowdown'}));
       expect(mockMetricsEngine.setupBrowser).toHaveBeenCalledWith('chromium', {defaultBrowserType: 'chromium'}, conditions);
-      const [[chunk]] = presenterWrite.mock.calls;
-      expect(chunk['1f'].TEST_CASE_PARENT.conditions).toBe(conditions);
+      const [chunk] = presenterWrite.mock.calls[0]!;
+      expect(chunk['1f']?.['TEST_CASE_PARENT']?.conditions).toBe(conditions);
     });
   });
 
@@ -1161,8 +1161,8 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onTestBegin({...mockTestCase, repeatEachIndex: 2}, {...mockTestResult, retry: 1});
       await reporter.onTestEnd(mockTestCase, mockTestResult);
 
-      const [[chunk]] = presenterWrite.mock.calls;
-      expect(chunk['1f'].TEST_CASE_PARENT.execution).toEqual({repeatEachIndex: 2, retry: 1});
+      const [chunk] = presenterWrite.mock.calls[0]!;
+      expect(chunk['1f']?.['TEST_CASE_PARENT']?.execution).toEqual({repeatEachIndex: 2, retry: 1});
       expect(reporter['budgetStore']).toContainEqual({name: 'title > path', testName: 'title > path', metric: {value: 2}});
     });
   });
@@ -1180,8 +1180,8 @@ describe('Playwright Performance Reporter', () => {
 
       await reporter.onTestBegin(mockTestCase, mockTestResult);
 
-      const [[chunk]] = presenterWrite.mock.calls;
-      expect(chunk['1f'].TEST_CASE_PARENT.metadata).toEqual(expect.objectContaining({release: '1.2.3', node: process.version}));
+      const [chunk] = presenterWrite.mock.calls[0]!;
+      expect(chunk['1f']?.['TEST_CASE_PARENT']?.metadata).toEqual(expect.objectContaining({release: '1.2.3', node: process.version}));
     });
 
     it('should pass the budget violations to the presenters before closing them', async () => {
@@ -1241,7 +1241,7 @@ describe('Playwright Performance Reporter', () => {
       };
       Object.assign(reporter, {options: {...reporter['options'], browsers: {chromium: {onTestStep: {metrics: metrics.map(() => observer)}}}}});
       await reporter['executeMetrics'](results, '1f', 'step', 'onTestStep', 'onStop', 'chromium');
-      return results['1f'].step.stopMetrics as Array<{id?: string; type?: string; metric: Record<string, unknown>}>;
+      return results['1f']!['step']!.stopMetrics as Array<{id?: string; type?: string; metric: Record<string, unknown>}>;
     };
 
     it('should score every page from the metrics of all observers', async () => {

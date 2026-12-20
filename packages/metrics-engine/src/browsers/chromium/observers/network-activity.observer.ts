@@ -106,7 +106,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
     if (this.options?.har) {
       const harFile = await this.writeHar(developmentTools, this.options.har);
       if (harFile) {
-        accumulator.harFile = harFile;
+        accumulator['harFile'] = harFile;
       }
     }
   }
@@ -341,14 +341,15 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
     const start = this.startTimes.get(client) ?? 0;
     const records = (this.records.get(client) ?? [])
       .filter(record => record.wallTime >= start && (!this.harUrlFilter || this.harUrlFilter.test(record.url)));
-    if (records.length === 0) {
+    const [firstRecord] = records;
+    if (firstRecord === undefined) {
       return undefined;
     }
 
     this.harCounter++;
     const timestamp = new Date().toISOString().replaceAll(':', '-');
     const filePath = path.join(options.outputDir, `${options.filePrefix ?? 'network'}-${timestamp}-${this.harCounter}.har`);
-    const title = records.find(record => record.resourceType === 'Document')?.url ?? records[0].documentUrl;
+    const title = records.find(record => record.resourceType === 'Document')?.url ?? firstRecord.documentUrl;
     const har = buildHar(records, {id: `page_${this.harCounter}`, title}, harCreator);
 
     await fs.promises.mkdir(options.outputDir, {recursive: true});

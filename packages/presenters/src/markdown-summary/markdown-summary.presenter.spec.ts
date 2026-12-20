@@ -63,16 +63,16 @@ describe('Markdown summary presenter', () => {
 
   beforeEach(() => {
     outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'markdown-summary-presenter-'));
-    stepSummary = process.env.GITHUB_STEP_SUMMARY;
-    delete process.env.GITHUB_STEP_SUMMARY;
+    stepSummary = process.env['GITHUB_STEP_SUMMARY'];
+    delete process.env['GITHUB_STEP_SUMMARY'];
   });
 
   afterEach(() => {
     fs.rmSync(outputDir, {recursive: true, force: true});
     if (stepSummary === undefined) {
-      delete process.env.GITHUB_STEP_SUMMARY;
+      delete process.env['GITHUB_STEP_SUMMARY'];
     } else {
-      process.env.GITHUB_STEP_SUMMARY = stepSummary;
+      process.env['GITHUB_STEP_SUMMARY'] = stepSummary;
     }
   });
 
@@ -206,7 +206,7 @@ describe('Markdown summary presenter', () => {
 
   it('should append to the GitHub Actions job summary and write only once', async () => {
     const summaryFile = path.join(outputDir, 'step-summary.md');
-    process.env.GITHUB_STEP_SUMMARY = summaryFile;
+    process.env['GITHUB_STEP_SUMMARY'] = summaryFile;
 
     const {presenter, markdown} = await render();
     await presenter.close();

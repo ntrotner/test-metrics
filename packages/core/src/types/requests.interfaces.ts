@@ -28,7 +28,7 @@ export type RecordedRequest = {
   /**
    * Milliseconds from sending the request until the first byte of the response, if known
    */
-  timeToFirstByte?: number;
+  timeToFirstByte?: number | undefined;
   failed: boolean;
   api: boolean;
 };

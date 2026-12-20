@@ -45,7 +45,7 @@ describe('Performance score', () => {
       score: 98, breakdown: {totalBlockingTime: 1, cumulativeLayoutShift: 1}, missing: ['firstContentfulPaint', 'speedIndex'],
     });
     expect(Object.keys(score!.breakdown)).toEqual(['largestContentfulPaint', 'totalBlockingTime', 'cumulativeLayoutShift']);
-    expect(score!.breakdown.largestContentfulPaint).toBeCloseTo(0.95, 2);
+    expect(score!.breakdown['largestContentfulPaint']).toBeCloseTo(0.95, 2);
   });
 
   it('should not score without a paint, e.g. right after a navigation', () => {

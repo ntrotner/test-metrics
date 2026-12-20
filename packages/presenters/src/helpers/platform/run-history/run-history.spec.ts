@@ -126,10 +126,10 @@ describe('Run history', () => {
 
       expect(runs.map(run => [run.id, run.startedAt])).toEqual([['b', 2000], ['a', 3000]]);
       expect(runs[0]).toEqual({
-        id: 'b', file: 'b.json', startedAt: 2000, conditions: 'unthrottled', entities: record('b', 2000).entities,
+        id: 'b', file: 'b.json', startedAt: 2000, conditions: 'unthrottled', entities: record('b', 2000)['entities'],
       });
       expect(excluded.map(run => run.file)).toEqual(['broken.json', 'legacy.json', 'shape.json', 'v2.json']);
-      expect(excluded[0].reason).toMatch(/^Unreadable json: SyntaxError/);
+      expect(excluded[0]?.reason).toMatch(/^Unreadable json: SyntaxError/);
       expect(excluded.slice(1).map(run => run.reason)).toEqual([
         'Not a compact run record, e.g. raw history of an earlier version',
         'Not a compact run record, e.g. raw history of an earlier version',

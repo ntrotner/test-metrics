@@ -15,14 +15,14 @@ type BudgetRuleScope = {
    * Glob pattern (supports `*` and `?`) matched against the name of the test or step.
    * Defaults to `'*'`.
    */
-  namePattern?: string;
+  namePattern?: string | undefined;
 
   /**
    * - `each` (default): every execution of a test or step is checked
    * - `median`, `mean`, `min`, `max` or a percentile from `p0` to `p100`, e.g. `p75`, `p95` or `p99.9`: the values of all
    *   executions of the same test or step, e.g. with `repeatEach`, are condensed first, so a single noisy execution doesn't fail the run
    */
-  aggregate?: BudgetAggregate;
+  aggregate?: BudgetAggregate | undefined;
 };
 
 /**
@@ -102,7 +102,7 @@ export type BudgetOptions = {
   /**
    * 'fail' (default) fails the run when any rule is violated, 'warn' only logs the violation
    */
-  onViolation?: 'fail' | 'warn';
+  onViolation?: 'fail' | 'warn' | undefined;
 };
 
 /**
@@ -114,7 +114,7 @@ export type BudgetSample = {
   /**
    * Name of the test the sample belongs to, identical for all repeats of a test
    */
-  testName?: string;
+  testName?: string | undefined;
   metric: Metric;
 };
 
@@ -135,7 +135,7 @@ export type BudgetBaseline = {
   /**
    * Median of the baseline runs, undefined with less usable runs than required
    */
-  value?: number;
+  value?: number | undefined;
 
   /**
    * Amount of previous runs with a usable value
@@ -187,14 +187,14 @@ export type BudgetResolutionInput = {
 export type BudgetSkip = {
   metric: string;
   namePattern: string;
-  aggregate?: BudgetAggregate;
+  aggregate?: BudgetAggregate | undefined;
   relative: RelativeBudgetLimits;
 
   /**
    * Test or step without a baseline with `aggregate: 'each'`, absent if the whole rule was skipped
    */
-  name?: string;
-  testName?: string;
+  name?: string | undefined;
+  testName?: string | undefined;
   condition: string;
 
   /**
@@ -205,8 +205,8 @@ export type BudgetSkip = {
   /**
    * Amount of usable runs a baseline requires, undefined if no presenter resolved baselines
    */
-  minBaselineRuns?: number;
-  reason?: string;
+  minBaselineRuns?: number | undefined;
+  reason?: string | undefined;
 };
 
 /**
@@ -226,7 +226,7 @@ export type RelativeBudgetDetails = {
   /**
    * Relative difference of the actual value from the baseline, undefined for a baseline of 0
    */
-  change?: number;
+  change?: number | undefined;
   condition: string;
   baselineRuns: number;
 };

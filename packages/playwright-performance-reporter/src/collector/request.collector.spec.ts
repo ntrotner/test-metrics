@@ -79,7 +79,7 @@ describe('Request recorder', () => {
         method: 'POST', status: 0, duration: 'any', timeToFirstByte: undefined, failed: true, api: true,
       },
     ]);
-    expect(recorder.requests[1].url).toBe('https://api.shop.com/users');
-    expect(recorder.requests[2].url).toBe('/users');
+    expect(recorder.requests[1]?.url).toBe('https://api.shop.com/users');
+    expect(recorder.requests[2]?.url).toBe('/users');
   });
 });

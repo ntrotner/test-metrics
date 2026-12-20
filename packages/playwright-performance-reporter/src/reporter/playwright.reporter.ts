@@ -505,11 +505,16 @@ export class PerformanceReporter implements Reporter {
     const resolvedMetrics = await Promise.all(metrics.map(async metric => metricsEngine.getMetric(metric, hookOrder)));
     const endOfTrigger = Date.now();
 
-    results[caseId][stepId][HookOrderToMeasurementOrder[hookOrder]] = endOfTrigger;
-    results[caseId][stepId][HookOrderToMeasurementOffsetOrder[hookOrder]] = endOfTrigger - startOfTrigger;
-    results[caseId][stepId][HookOrderToMetricOrder[hookOrder]].push(...resolvedMetrics.filter(m => m !== undefined).flat());
+    const performance = results[caseId]?.[stepId];
+    if (performance === undefined) {
+      throw new Error(`No measurement was started for step ${stepId} of test ${caseId}`);
+    }
+
+    performance[HookOrderToMeasurementOrder[hookOrder]] = endOfTrigger;
+    performance[HookOrderToMeasurementOffsetOrder[hookOrder]] = endOfTrigger - startOfTrigger;
+    performance[HookOrderToMetricOrder[hookOrder]].push(...resolvedMetrics.filter(m => m !== undefined).flat());
     if (hookOrder === 'onStop') {
-      results[caseId][stepId].stopMetrics.push(...scorePages(results[caseId][stepId].stopMetrics, this.options.scoring));
+      performance.stopMetrics.push(...scorePages(performance.stopMetrics, this.options.scoring));
     }
   }
 

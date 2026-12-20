@@ -1184,7 +1184,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 |--------------------------------|-----------------------------------------------------------------|
 | `pnpm install`                 | Install dependencies and link the workspace packages and `example/` (CI: `--frozen-lockfile`) |
 | `pnpm run build`               | Bundle the reporter into `packages/playwright-performance-reporter/lib/` (tsdown) |
-| `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs                |
+| `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (`tsconfig.json`) |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
 | `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |

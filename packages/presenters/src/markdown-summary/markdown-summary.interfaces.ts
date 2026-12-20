@@ -46,10 +46,10 @@ export type SummaryRow = {
    * Latest stop value per metric, preferring pages over other targets
    */
   values: Record<string, number>;
-  metadata?: Record<string, string>;
+  metadata?: Record<string, string> | undefined;
 
   /**
    * Index of the repeat with `repeatEach`, recorded on the test
    */
-  repeatEachIndex?: number;
+  repeatEachIndex?: number | undefined;
 };

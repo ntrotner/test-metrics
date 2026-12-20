@@ -33,10 +33,15 @@ function mergeRepeatMetrics(group: EntitySummary[], bandPercentile: number): Rec
   const metrics: Record<string, MetricSummary> = {};
   for (const metricName of new Set(group.flatMap(entity => Object.keys(entity.metrics)))) {
     const summaries = group.map(entity => entity.metrics[metricName]).filter(summary => summary !== undefined);
+    const [firstSummary] = summaries;
+    if (firstSummary === undefined) {
+      continue;
+    }
+
     const values = summaries.map(summary => summary.value);
     const rates = summaries.map(summary => summary.rate).filter(rate => rate !== undefined);
     metrics[metricName] = {
-      kind: summaries[0].kind,
+      kind: firstSummary.kind,
       value: median(values),
       rate: rates.length > 0 ? median(rates) : undefined,
       lower: percentile(values, bandPercentile),
@@ -76,6 +81,10 @@ export function mergeRepeats(entities: Record<string, EntitySummary>, repeats: M
   const merged = {...entities};
   for (const group of groupRepeats(entities, repeats).filter(candidate => candidate.length >= 2)) {
     const [first, ...others] = [...group].toSorted((a, b) => (repeats.get(a.testId) ?? 0) - (repeats.get(b.testId) ?? 0));
+    if (first === undefined) {
+      continue;
+    }
+
     const finalMetrics = mergeRepeatFinalMetrics(group);
     merged[first.key] = {
       ...first,

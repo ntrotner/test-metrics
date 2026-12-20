@@ -203,7 +203,7 @@ describe('Comparison presenter baselines', () => {
     it('should use every previous run, but never the current run', async () => {
       const rules = [{metric: 'largestContentfulPaint', relative: {max: 0.1}, aggregate: 'max' as const}];
       const current = createPresenter();
-      await current.write(chunksOf(5000)[0]);
+      await current.write(chunksOf(5000)[0]!);
       const [before] = await current.resolveBudgetRules(input(rules));
       // The run fails its budget and is still a later baseline
       await closeRun(current, chunksOf(5000).slice(1));
@@ -218,6 +218,7 @@ describe('Comparison presenter baselines', () => {
     it('should not use legacy raw history or unsupported records', async () => {
       fs.writeFileSync(path.join(historyDir, 'performance-run-legacy.json'), JSON.stringify(chunksOf(100)));
       writeRecord(1, [entity('suite > test', 'open', {lcp: [100]})], {version: 2});
+      // @ts-expect-error -- a record without entities is invalid
       writeRecord(2, [entity('suite > test', 'open', {lcp: [100]})], {entities: undefined});
 
       const [resolution] = await createPresenter({minBaselineRuns: 1}).resolveBudgetRules(input([{metric: 'lcp', relative: {max: 0.1}, aggregate: 'max'}]));
@@ -309,7 +310,7 @@ describe('Comparison presenter baselines', () => {
 
     it('should stage the current run outside of the history and remove it', async () => {
       const presenter = createPresenter();
-      await presenter.write(chunksOf(1500)[0]);
+      await presenter.write(chunksOf(1500)[0]!);
       const staging = presenter['stagingDir'];
 
       expect(staging).toBeTypeOf('string');

@@ -30,6 +30,21 @@ function readSnapshot(json: string): {fields: string[]; types: string[]; nodes: 
 }
 
 /**
+ * Value of a node field, by its position in the flat node list
+ *
+ * @param nodes flat node list of the snapshot
+ * @param position index of the field in the list
+ */
+function nodeField(nodes: number[], position: number): number {
+  const value = nodes[position];
+  if (value === undefined) {
+    throw new TypeError('Invalid heap snapshot: node list ends inside a node');
+  }
+
+  return value;
+}
+
+/**
  * Parse a `.heapsnapshot` and call back for every node
  *
  * @param json heap snapshot
@@ -39,23 +54,27 @@ export function forEachHeapNode(json: string, visit: (node: HeapNode) => void): 
   const {
     fields, types, nodes, strings,
   } = readSnapshot(json);
-  const [typeIndex, nameIndex, idIndex, sizeIndex, detachednessIndex] = ['type', 'name', 'id', 'self_size', 'detachedness'].map(field => fields.indexOf(field));
-  if (typeIndex < 0 || nameIndex < 0 || idIndex < 0 || sizeIndex < 0) {
+  const typeIndex = fields.indexOf('type');
+  const nameIndex = fields.indexOf('name');
+  const idIndex = fields.indexOf('id');
+  const sizeIndex = fields.indexOf('self_size');
+  const detachednessIndex = fields.indexOf('detachedness');
+  if (typeIndex === -1 || nameIndex === -1 || idIndex === -1 || sizeIndex === -1) {
     throw new TypeError('Invalid heap snapshot: missing node fields');
   }
 
   for (let offset = 0; offset < nodes.length; offset += fields.length) {
-    const type = types[nodes[offset + typeIndex]] ?? 'unknown';
+    const type = types[nodeField(nodes, offset + typeIndex)] ?? 'unknown';
     if (type === 'synthetic') {
       continue;
     }
 
-    const name = strings[nodes[offset + nameIndex]] ?? '';
+    const name = strings[nodeField(nodes, offset + nameIndex)] ?? '';
     visit({
-      id: nodes[offset + idIndex],
+      id: nodeField(nodes, offset + idIndex),
       className: namedTypes.has(type) ? name : `(${type})`,
-      selfSize: nodes[offset + sizeIndex],
-      detached: (detachednessIndex >= 0 && nodes[offset + detachednessIndex] === detachedValue) || name.startsWith('Detached '),
+      selfSize: nodeField(nodes, offset + sizeIndex),
+      detached: (detachednessIndex !== -1 && nodes[offset + detachednessIndex] === detachedValue) || name.startsWith('Detached '),
     });
   }
 }

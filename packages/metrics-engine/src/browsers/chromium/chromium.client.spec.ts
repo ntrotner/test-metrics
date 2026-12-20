@@ -410,7 +410,7 @@ describe('Chromium client', () => {
     Object.assign(chromiumClient, {buildOptions});
     await chromiumClient['connectToTarget'](target('mockClient'));
 
-    expect(clients.mockClient).toBeTruthy();
+    expect(clients['mockClient']).toBeTruthy();
     expect(buildOptions).not.toHaveBeenCalled();
   });
 
@@ -469,19 +469,19 @@ describe('Chromium client', () => {
     });
 
     mockClient.Network.requestWillBeSent.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.requestWillBeSent = cb;
+      networkCallbacks['requestWillBeSent'] = cb;
       return vi.fn();
     });
     mockClient.Network.responseReceived.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.responseReceived = cb;
+      networkCallbacks['responseReceived'] = cb;
       return vi.fn();
     });
     mockClient.Network.loadingFinished.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.loadingFinished = cb;
+      networkCallbacks['loadingFinished'] = cb;
       return vi.fn();
     });
     mockClient.Network.loadingFailed.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.loadingFailed = cb;
+      networkCallbacks['loadingFailed'] = cb;
       return vi.fn();
     });
 
@@ -489,7 +489,7 @@ describe('Chromium client', () => {
 
     expect(connect).toHaveBeenCalled();
     expect(executedCommands).toContain('Network.enable');
-    expect(response[0].metric.networkActivities).toBeDefined();
+    expect(response[0]?.metric['networkActivities']).toBeDefined();
   });
 
   it('should subscribe to the network events of every client', async () => {
@@ -517,25 +517,25 @@ describe('Chromium client', () => {
     });
 
     mockClient.Network.requestWillBeSent.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.requestWillBeSent = cb;
+      networkCallbacks['requestWillBeSent'] = cb;
       return vi.fn();
     });
     mockClient.Network.responseReceived.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.responseReceived = cb;
+      networkCallbacks['responseReceived'] = cb;
       return vi.fn();
     });
     mockClient.Network.loadingFinished.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.loadingFinished = cb;
+      networkCallbacks['loadingFinished'] = cb;
       return vi.fn();
     });
     mockClient.Network.loadingFailed.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.loadingFailed = cb;
+      networkCallbacks['loadingFailed'] = cb;
       return vi.fn();
     });
 
     const response = await chromiumClient.getMetric(testObserver, 'onSampling');
 
-    expect(response[0].metric.networkActivities).toBeDefined();
+    expect(response[0]?.metric['networkActivities']).toBeDefined();
   });
 
   it('should not include details when includeDetailsInSampling is false (default)', async () => {
@@ -549,24 +549,24 @@ describe('Chromium client', () => {
     });
 
     mockClient.Network.requestWillBeSent.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.requestWillBeSent = cb;
+      networkCallbacks['requestWillBeSent'] = cb;
       return vi.fn();
     });
     mockClient.Network.responseReceived.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.responseReceived = cb;
+      networkCallbacks['responseReceived'] = cb;
       return vi.fn();
     });
     mockClient.Network.loadingFinished.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.loadingFinished = cb;
+      networkCallbacks['loadingFinished'] = cb;
       return vi.fn();
     });
     mockClient.Network.loadingFailed.mockImplementation((cb: NetworkCallback) => {
-      networkCallbacks.loadingFailed = cb;
+      networkCallbacks['loadingFailed'] = cb;
       return vi.fn();
     });
 
     const response = await chromiumClient.getMetric(testObserver, 'onSampling');
 
-    expect(response[0].metric.networkActivities).toEqual([]);
+    expect(response[0]?.metric['networkActivities']).toEqual([]);
   });
 });

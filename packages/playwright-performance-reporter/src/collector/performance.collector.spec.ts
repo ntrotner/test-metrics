@@ -44,7 +44,7 @@ describe('Performance collector', () => {
     await collector.stepEnd();
     const chunks = await collector.testEnd();
 
-    const entries = chunks.flatMap((chunk: ResultAccumulator) => Object.entries(chunk['test-1']));
+    const entries = chunks.flatMap((chunk: ResultAccumulator) => Object.entries(chunk['test-1']!));
     expect(entries.map(([, performance]) => performance.name)).toEqual([
       ' > chromium > example.spec.ts > suite > test',
       'outer',
@@ -53,7 +53,7 @@ describe('Performance collector', () => {
       'outer',
       ' > chromium > example.spec.ts > suite > test',
     ]);
-    expect(entries[0][1].execution).toEqual({repeatEachIndex: 2, retry: 1});
+    expect(entries[0]?.[1].execution).toEqual({repeatEachIndex: 2, retry: 1});
     const [, stop] = entries.at(-1)!;
     expect(stop.stopMetrics).toEqual([{
       metric: {usedJsHeapSize: 42}, id: 'page-1', type: 'page', url: 'https://example.com',
@@ -72,7 +72,7 @@ describe('Performance collector', () => {
     await collector.stepEnd();
     const chunks = await collector.testEnd();
 
-    const urls = chunks.flatMap(chunk => Object.values(chunk['test-1']).flatMap(performance => performance.stopMetrics.map(metric => metric.url)));
+    const urls = chunks.flatMap(chunk => Object.values(chunk['test-1']!).flatMap(performance => performance.stopMetrics.map(metric => metric.url)));
     expect(urls).toEqual(['https://example.com', 'https://example.com']);
   });
 
@@ -89,7 +89,7 @@ describe('Performance collector', () => {
     await collector.stepEnd();
     const chunks = await collector.testEnd();
 
-    const names = chunks.flatMap(chunk => Object.values(chunk['test-1']).map(performance => performance.name));
+    const names = chunks.flatMap(chunk => Object.values(chunk['test-1']!).map(performance => performance.name));
     expect(names).toEqual(['Open profile', 'Open profile > Open nested', 'Open profile > Open nested', 'Open profile', ' > chromium > example.spec.ts > suite > test']);
   });
 });

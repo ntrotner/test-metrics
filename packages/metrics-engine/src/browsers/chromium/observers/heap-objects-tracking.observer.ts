@@ -58,7 +58,7 @@ export class HeapObjectsTrackingObserver implements ChromiumMetricObserver {
     try {
       subscriptions.push(this.listenForNextChunk(developmentTools, chunks));
       await this.stopTrackingHeapObjects(developmentTools);
-      accumulator.heapObjectsTracking = chunks.join('');
+      accumulator['heapObjectsTracking'] = chunks.join('');
     } catch (error) {
       Logger.warning('Heap objects tracking could not be stopped', String(error));
     } finally {
@@ -81,7 +81,7 @@ export class HeapObjectsTrackingObserver implements ChromiumMetricObserver {
 
   private async stopTrackingHeapObjects(developmentTools: CDP.Client): Promise<void> {
     try {
-      await developmentTools.HeapProfiler.stopTrackingHeapObjects();
+      await developmentTools.HeapProfiler.stopTrackingHeapObjects({});
     } catch (error) {
       throw new Error('HeapProfiler.stopSampling command failed', {cause: error});
     }

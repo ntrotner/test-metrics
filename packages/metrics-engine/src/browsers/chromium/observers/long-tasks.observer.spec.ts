@@ -43,7 +43,7 @@ function createPage(supportsLongTasks = true): Page {
       }
     },
   });
-  context.window = context;
+  context['window'] = context;
 
   return {
     context,
@@ -87,7 +87,7 @@ describe('LongTasksObserver', () => {
     expect(observer.name).toEqual('longTasks');
     expect(observer.plugins).toEqual([]);
     expect(client.send.mock.calls.map((call: unknown[]) => call[0])).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate']);
-    expect(client.send.mock.calls[0][1]).toEqual(expect.objectContaining({returnByValue: true}));
+    expect(client.send.mock.calls[0]?.[1]).toEqual(expect.objectContaining({returnByValue: true}));
   });
 
   it('should compute the long task aggregates and the total blocking time', async () => {
@@ -103,10 +103,10 @@ describe('LongTasksObserver', () => {
     expect(start).toEqual({
       longTaskCount: 0, totalLongTasksDuration: 0, totalBlockingTime: 0, maxLongTaskDuration: 0,
     });
-    expect(stop.longTaskCount).toEqual(2);
-    expect(stop.totalLongTasksDuration).toBeCloseTo(399.6);
-    expect(stop.totalBlockingTime).toBeCloseTo(299.6);
-    expect(stop.maxLongTaskDuration).toEqual(312.4);
+    expect(stop['longTaskCount']).toEqual(2);
+    expect(stop['totalLongTasksDuration']).toBeCloseTo(399.6);
+    expect(stop['totalBlockingTime']).toBeCloseTo(299.6);
+    expect(stop['maxLongTaskDuration']).toEqual(312.4);
   });
 
   it('should install the observer once without buffered entries and reset on every start', async () => {

@@ -68,7 +68,7 @@ export class HeapDumpObserver implements ChromiumMetricObserver {
         this.waitForHeapDumpCompletion(client),
         this.takeHeapSnapshot(client),
       ]);
-      accumulator.heap = chunks.join('');
+      accumulator['heap'] = chunks.join('');
       return true;
     } catch {
       return false;

@@ -82,7 +82,7 @@ describe('Json chunk presenter', () => {
 
     it('should leave out an entry that is not serializable and keep the file valid JSON', async () => {
       const circular = chunk('circular');
-      Object.assign(circular.circular.TEST_PARENT_KEY, {self: circular});
+      Object.assign(circular['circular']!['TEST_PARENT_KEY']!, {self: circular});
 
       expect(await jsonChunkWriter.write(circular)).toBe(false);
       expect(await jsonChunkWriter.write(chunk('valid'))).toBe(true);

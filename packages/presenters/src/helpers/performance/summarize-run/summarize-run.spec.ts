@@ -140,7 +140,7 @@ describe('Summarize run', () => {
       }], 'run.json', 0.05, 0);
 
       // 40 of growth within 2 seconds
-      expect(entities.case.metrics).toEqual({
+      expect(entities['case']?.metrics).toEqual({
         entityDuration: flat('cumulative', 2000, 1),
         TaskDuration: {...flat('cumulative', 40, 2), rate: 20},
         cpuProfileActiveTime: flat('total', 120, 1),
@@ -180,7 +180,7 @@ describe('Summarize run', () => {
         {lcpElement: 'img#hero', inpTarget: 'button#buy', inpEventType: 'click'},
       ), 0.05);
 
-      expect(summary.attribution).toEqual({
+      expect(summary?.attribution).toEqual({
         lcp: {element: 'img#hero', url: ''},
         cls: {source: 'div.banner'},
         inp: {target: 'button#buy', eventType: 'click'},
@@ -200,7 +200,7 @@ describe('Summarize run', () => {
         {loafTopScripts: JSON.stringify([script])},
       ), 0.05);
 
-      expect(summary.longAnimationFrameScripts).toEqual([script]);
+      expect(summary?.longAnimationFrameScripts).toEqual([script]);
     });
 
     it.each([

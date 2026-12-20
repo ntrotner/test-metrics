@@ -8,7 +8,7 @@ import type {
 export type RunningStep = {
   titlePath: string[];
   startTime: Date;
-  parent?: RunningStep;
+  parent?: RunningStep | undefined;
 };
 
 /**

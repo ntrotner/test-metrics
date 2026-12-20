@@ -86,6 +86,7 @@ describe('Heap snapshot helpers', () => {
     ['not json', 'not json', SyntaxError],
     ['missing meta', JSON.stringify({nodes: [], strings: []}), 'missing meta'],
     ['missing fields', JSON.stringify({snapshot: {meta: {node_fields: ['type'], node_types: [types]}}, nodes: [], strings: []}), 'missing node fields'],
+    ['a truncated node', JSON.stringify({snapshot: {meta: {node_fields: ['type', 'name', 'id', 'self_size'], node_types: [types]}}, nodes: [2, 0, 1], strings: ['a']}), 'node list ends inside a node'],
   ])('should reject %s', (_, json, error) => {
     expect(() => heapSnapshotIds(json)).toThrow(error);
   });

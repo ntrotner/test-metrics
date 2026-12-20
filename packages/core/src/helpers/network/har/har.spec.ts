@@ -70,14 +70,14 @@ describe('HAR helpers', () => {
       _transferSize: 2048,
       cache: {},
     }));
-    expect(first.request).toEqual(expect.objectContaining({
+    expect(first?.request).toEqual(expect.objectContaining({
       method: 'GET', httpVersion: 'h2', headers: [{name: 'accept', value: '*/*'}], queryString: [{name: 'v', value: '2'}],
     }));
-    expect(first.response).toEqual(expect.objectContaining({
+    expect(first?.response).toEqual(expect.objectContaining({
       status: 200, redirectURL: 'https://example.com/next', bodySize: 2048, content: {size: -1, mimeType: 'text/javascript'},
     }));
-    expect(second.response._error).toBe('net::ERR_ABORTED');
-    expect(second._transferSize).toBe(0);
+    expect(second?.response._error).toBe('net::ERR_ABORTED');
+    expect(second?._transferSize).toBe(0);
     expect(buildHar([], {id: 'p', title: ''}, {name: 'test', version: '1'}).log.entries).toEqual([]);
   });
 

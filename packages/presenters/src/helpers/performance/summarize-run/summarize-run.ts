@@ -345,17 +345,17 @@ function summarizeAttribution(observations: Observation[]): WebVitalsAttribution
   const attribution: WebVitalsAttribution = {};
   const lcp = latest('lcpElement');
   if (lcp) {
-    attribution.lcp = {element: String(lcp.lcpElement), url: String(lcp.lcpUrl ?? '')};
+    attribution.lcp = {element: String(lcp['lcpElement']), url: String(lcp['lcpUrl'] ?? '')};
   }
 
   const cls = latest('clsLargestShiftSource');
   if (cls) {
-    attribution.cls = {source: String(cls.clsLargestShiftSource)};
+    attribution.cls = {source: String(cls['clsLargestShiftSource'])};
   }
 
   const inp = latest('inpTarget');
   if (inp) {
-    attribution.inp = {target: String(inp.inpTarget), eventType: String(inp.inpEventType ?? '')};
+    attribution.inp = {target: String(inp['inpTarget']), eventType: String(inp['inpEventType'] ?? '')};
   }
 
   return Object.keys(attribution).length > 0 ? attribution : undefined;
@@ -368,7 +368,7 @@ function summarizeAttribution(observations: Observation[]): WebVitalsAttribution
  */
 function summarizeLongAnimationFrameScripts(observations: Observation[]): LongAnimationFrameScript[] | undefined {
   const latest = observations
-    .filter(observation => typeof observation.metric.loafTopScripts === 'string')
+    .filter(observation => typeof observation.metric['loafTopScripts'] === 'string')
     .toSorted((a, b) => b.time - a.time)
     .at(0);
   if (!latest) {
@@ -376,7 +376,7 @@ function summarizeLongAnimationFrameScripts(observations: Observation[]): LongAn
   }
 
   try {
-    const scripts: unknown = JSON.parse(String(latest.metric.loafTopScripts));
+    const scripts: unknown = JSON.parse(String(latest.metric['loafTopScripts']));
     return Array.isArray(scripts) && scripts.length > 0 && scripts.every(script => isLongAnimationFrameScript(script)) ? scripts : undefined;
   } catch {
     return undefined;

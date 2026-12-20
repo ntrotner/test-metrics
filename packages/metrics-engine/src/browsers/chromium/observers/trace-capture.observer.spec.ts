@@ -104,11 +104,11 @@ describe('Trace capture observer', () => {
     await observer.onStart({}, client);
     await observer.onStop(accumulator, client);
 
-    expect(accumulator.traceSizeBytes).toEqual(trace.length);
-    expect(accumulator.traceDataLoss).toEqual(0);
-    expect(String(accumulator.traceFile)).toMatch(/^.*trace-.*-1\.json\.gz$/);
-    expect(path.dirname(String(accumulator.traceFile))).toEqual(outputDir);
-    expect(JSON.parse(zlib.gunzipSync(fs.readFileSync(String(accumulator.traceFile))).toString())).toEqual({traceEvents: [{name: 'RunTask'}]});
+    expect(accumulator['traceSizeBytes']).toEqual(trace.length);
+    expect(accumulator['traceDataLoss']).toEqual(0);
+    expect(String(accumulator['traceFile'])).toMatch(/^.*trace-.*-1\.json\.gz$/);
+    expect(path.dirname(String(accumulator['traceFile']))).toEqual(outputDir);
+    expect(JSON.parse(zlib.gunzipSync(fs.readFileSync(String(accumulator['traceFile']))).toString())).toEqual({traceEvents: [{name: 'RunTask'}]});
     expect(mockClient.IO.read).toHaveBeenCalledTimes(2);
     expect(mockClient.IO.close).toHaveBeenCalledWith({handle: 'stream-1'});
   });
@@ -122,9 +122,9 @@ describe('Trace capture observer', () => {
     await observer.onStart({}, client);
     await observer.onStop(accumulator, client);
 
-    expect(String(accumulator.traceFile)).toMatch(/step-.*\.json$/);
-    expect(fs.readFileSync(String(accumulator.traceFile), 'utf8')).toEqual('{"traceEvents":[]}');
-    expect(accumulator.traceDataLoss).toEqual(1);
+    expect(String(accumulator['traceFile'])).toMatch(/step-.*\.json$/);
+    expect(fs.readFileSync(String(accumulator['traceFile']), 'utf8')).toEqual('{"traceEvents":[]}');
+    expect(accumulator['traceDataLoss']).toEqual(1);
   });
 
   it('should reject a second start on the same target if the trace is not stopped in time', async () => {
@@ -157,7 +157,7 @@ describe('Trace capture observer', () => {
     expect(mockClient.Tracing.start).toHaveBeenCalledTimes(2);
     releaseRead();
     await stop;
-    expect(accumulator.traceFile).toBeDefined();
+    expect(accumulator['traceFile']).toBeDefined();
   });
 
   it('should fail the stop if Chrome never completes the trace', async () => {

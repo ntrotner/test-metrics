@@ -96,8 +96,8 @@ async function loadRunRecord(filePath: string): Promise<LoadedRun> {
     return {excluded: {file, reason: `Unreadable json: ${String(error)}`}};
   }
 
-  if (isObject(record) && typeof record.version === 'number' && record.version !== runRecordVersion) {
-    return {excluded: {file, reason: `Unsupported run record version ${record.version}`}};
+  if (isObject(record) && typeof record['version'] === 'number' && record['version'] !== runRecordVersion) {
+    return {excluded: {file, reason: `Unsupported run record version ${record['version']}`}};
   }
 
   if (!isRunRecord(record)) {

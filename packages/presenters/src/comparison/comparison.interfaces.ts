@@ -126,7 +126,7 @@ export type MetricSummary = {
   /**
    * Value normalized by the entity duration (per second), only for cumulative metrics
    */
-  rate?: number;
+  rate?: number | undefined;
 
   /**
    * Lower percentile (`bandPercentile`) of a gauge within the entity, weighted by time. Otherwise the value.
@@ -160,12 +160,12 @@ export type ComparisonEntity = {
   kind: 'test' | 'step';
   testId: string;
   testName: string;
-  stepName?: string;
+  stepName?: string | undefined;
 
   /**
    * Index of the step, if the same step name occurs multiple times in a test
    */
-  occurrence?: number;
+  occurrence?: number | undefined;
 
   /**
    * Position of the step within its test in order of execution, starting at 1. The test itself is 0.
@@ -186,17 +186,17 @@ export type EntitySummary = ComparisonEntity & {
   /**
    * Scripts that ran longest in long animation frames, from the latest measurement of `longAnimationFrames`
    */
-  longAnimationFrameScripts?: LongAnimationFrameScript[];
+  longAnimationFrameScripts?: LongAnimationFrameScript[] | undefined;
 
   /**
    * What caused the Web Vitals, if `webVitals` was configured with `attribution`
    */
-  attribution?: WebVitalsAttribution;
+  attribution?: WebVitalsAttribution | undefined;
 
   /**
    * Numeric values of the final ("onStop") measurements, one per target and execution, which budgets are checked against
    */
-  finalMetrics?: Record<string, number[]>;
+  finalMetrics?: Record<string, number[]> | undefined;
 };
 
 /**
@@ -258,12 +258,12 @@ export type RunSummary = {
    * Description of the throttling the run was measured under, `unthrottled` without throttling.
    * Runs without the field count as unthrottled.
    */
-  conditions?: string;
+  conditions?: string | undefined;
 
   /**
    * Information about the run, e.g. commit and machine, if recorded by the reporter
    */
-  metadata?: Record<string, string>;
+  metadata?: Record<string, string> | undefined;
   entities: Record<string, EntitySummary>;
 };
 
@@ -280,7 +280,7 @@ export type RunRecord = RunSummary & {
 export type ExcludedRun = {
   file: string;
   reason: string;
-  missingMetrics?: string[];
+  missingMetrics?: string[] | undefined;
 };
 
 /**
@@ -302,22 +302,22 @@ export type MetricComparison = {
   /**
    * Median of the recent runs
    */
-  current?: number;
-  baselineMedian?: number;
+  current?: number | undefined;
+  baselineMedian?: number | undefined;
 
   /**
    * Scaled median absolute deviation of the baseline
    */
-  baselineSpread?: number;
-  absoluteChange?: number;
-  relativeChange?: number;
+  baselineSpread?: number | undefined;
+  absoluteChange?: number | undefined;
+  relativeChange?: number | undefined;
 
   /**
    * Change divided by the baseline spread
    */
-  zScore?: number;
-  currentRate?: number;
-  baselineRateMedian?: number;
+  zScore?: number | undefined;
+  currentRate?: number | undefined;
+  baselineRateMedian?: number | undefined;
 
   /**
    * Amount of recent runs the current value is based on
@@ -339,12 +339,12 @@ export type ComparisonReport = {
   generatedAt: string;
   status: 'ok' | 'low-confidence' | 'no-baseline' | 'invalid-current-run';
   message: string;
-  currentRun?: {id: string; file: string; startedAt: string};
+  currentRun?: {id: string; file: string; startedAt: string} | undefined;
 
   /**
    * Throttling of the current run. Only runs measured under the same conditions are compared.
    */
-  conditions?: string;
+  conditions?: string | undefined;
 
   /**
    * Latest runs including the current run, which are compared against the baseline
@@ -354,7 +354,7 @@ export type ComparisonReport = {
   excludedRuns: ExcludedRun[];
   settings: {
     requiredMetrics: string[];
-    comparedMetrics?: string[];
+    comparedMetrics?: string[] | undefined;
     bandPercentile: number;
     recentRuns: number;
     baselineWindow: number;

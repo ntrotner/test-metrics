@@ -35,7 +35,7 @@ function createClient() {
   client.Network.loadingFailed.mockImplementation(subscribe('loadingFailed'));
 
   const emit = (event: string, parameters: unknown) => {
-    listeners[event](parameters);
+    listeners[event]!(parameters);
   };
 
   return {
@@ -150,8 +150,8 @@ describe('Network activity observer', () => {
     page.request('2', 'https://tracker.io/t.js', 'Script', now + 0.2);
     await observer.onStop(accumulator, page.cdp);
 
-    expect(String(accumulator.harFile)).toMatch(/har\/step-.*-1\.har$/);
-    const har: unknown = JSON.parse(fs.readFileSync(String(accumulator.harFile), 'utf8'));
+    expect(String(accumulator['harFile'])).toMatch(/har\/step-.*-1\.har$/);
+    const har: unknown = JSON.parse(fs.readFileSync(String(accumulator['harFile']), 'utf8'));
     expect(har).toMatchObject({
       log: {
         pages: [{title: 'https://shop.com/login'}],

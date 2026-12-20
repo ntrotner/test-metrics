@@ -85,7 +85,7 @@ describe('Request timing observer', () => {
     await observer.onStop(unknown, new ChromiumCDPFixture().client);
 
     expect(accumulator).not.toHaveProperty('requestTtfbP95');
-    expect(accumulator.requestCount).toBe(1);
+    expect(accumulator['requestCount']).toBe(1);
     expect(unknown).toEqual({});
   });
 

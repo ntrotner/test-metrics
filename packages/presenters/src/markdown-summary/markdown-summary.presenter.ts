@@ -178,7 +178,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
       const markdown = this.render(report);
       await fs.promises.writeFile(this.filePath, markdown);
 
-      const stepSummary = process.env.GITHUB_STEP_SUMMARY;
+      const stepSummary = process.env['GITHUB_STEP_SUMMARY'];
       if (stepSummary && (this.options.githubStepSummary ?? true)) {
         await fs.promises.appendFile(stepSummary, `${markdown}\n`);
       }
@@ -246,8 +246,8 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
     }
 
     const metadata = rows.find(({row}) => row.metadata)?.row.metadata;
-    if (metadata?.commit) {
-      highlights.push(`commit \`${metadata.commit.slice(0, shortCommitLength)}\``);
+    if (metadata?.['commit']) {
+      highlights.push(`commit \`${metadata['commit'].slice(0, shortCommitLength)}\``);
     }
 
     return highlights.join(' · ');
@@ -304,7 +304,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    * Tests with their steps in order of execution, keyed like the entities of the comparison presenter.
    * The comparison merges the repeats of a test into its first repeat, so every repeat refers to that one.
    */
-  private orderedRows(): Array<{row: SummaryRow; key: string; repeat?: number}> {
+  private orderedRows(): Array<{row: SummaryRow; key: string; repeat?: number | undefined}> {
     const occurrences = new Map<string, number>();
     const rows = [...this.rows.values()].toSorted((a, b) => a.start - b.start);
     const repeats = this.repeatsOf(rows);
@@ -346,6 +346,10 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
       }
 
       const [first] = [...tests].toSorted((a, b) => (a.repeatEachIndex ?? 0) - (b.repeatEachIndex ?? 0));
+      if (first === undefined) {
+        continue;
+      }
+
       for (const test of tests) {
         repeats.set(test.caseId, {index: test.repeatEachIndex ?? 0, firstCaseId: first.caseId});
       }

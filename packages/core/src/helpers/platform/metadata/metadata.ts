@@ -14,28 +14,28 @@ import {
  * @param environment environment variables
  */
 function detectCi(environment: NodeJS.ProcessEnv): RunMetadata {
-  if (environment.GITHUB_ACTIONS === 'true') {
+  if (environment['GITHUB_ACTIONS'] === 'true') {
     return {
       ci: 'github-actions',
-      commit: environment.GITHUB_SHA ?? '',
+      commit: environment['GITHUB_SHA'] ?? '',
       // The head ref is only set for pull requests
-      branch: [environment.GITHUB_HEAD_REF, environment.GITHUB_REF_NAME].find(Boolean) ?? '',
-      ciRunId: environment.GITHUB_RUN_ID ?? '',
-      ciRunUrl: environment.GITHUB_RUN_ID ? `${environment.GITHUB_SERVER_URL ?? 'https://github.com'}/${environment.GITHUB_REPOSITORY ?? ''}/actions/runs/${environment.GITHUB_RUN_ID}` : '',
+      branch: [environment['GITHUB_HEAD_REF'], environment['GITHUB_REF_NAME']].find(Boolean) ?? '',
+      ciRunId: environment['GITHUB_RUN_ID'] ?? '',
+      ciRunUrl: environment['GITHUB_RUN_ID'] ? `${environment['GITHUB_SERVER_URL'] ?? 'https://github.com'}/${environment['GITHUB_REPOSITORY'] ?? ''}/actions/runs/${environment['GITHUB_RUN_ID']}` : '',
     };
   }
 
-  if (environment.GITLAB_CI === 'true') {
+  if (environment['GITLAB_CI'] === 'true') {
     return {
       ci: 'gitlab',
-      commit: environment.CI_COMMIT_SHA ?? '',
-      branch: environment.CI_COMMIT_REF_NAME ?? '',
-      ciRunId: environment.CI_PIPELINE_ID ?? '',
-      ciRunUrl: environment.CI_PIPELINE_URL ?? '',
+      commit: environment['CI_COMMIT_SHA'] ?? '',
+      branch: environment['CI_COMMIT_REF_NAME'] ?? '',
+      ciRunId: environment['CI_PIPELINE_ID'] ?? '',
+      ciRunUrl: environment['CI_PIPELINE_URL'] ?? '',
     };
   }
 
-  return environment.CI ? {ci: 'unknown'} : {};
+  return environment['CI'] ? {ci: 'unknown'} : {};
 }
 
 /**
@@ -66,8 +66,8 @@ export function collectRunMetadata(custom?: RunMetadata | (() => RunMetadata), e
     node: process.version,
   };
 
-  metadata.commit ||= git(['rev-parse', 'HEAD']);
-  metadata.branch ||= git(['rev-parse', '--abbrev-ref', 'HEAD']);
+  metadata['commit'] ||= git(['rev-parse', 'HEAD']);
+  metadata['branch'] ||= git(['rev-parse', '--abbrev-ref', 'HEAD']);
 
   const resolved = typeof custom === 'function' ? custom() : custom;
   return Object.fromEntries(Object.entries({...metadata, ...resolved}).filter(([, value]) => value !== ''));

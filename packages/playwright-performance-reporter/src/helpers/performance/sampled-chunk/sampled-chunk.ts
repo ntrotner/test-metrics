@@ -21,9 +21,10 @@ export function sampledChunkOf(
   sample: {metrics: TargetMetric[]; end: number; duration: number},
 ): ResultAccumulator {
   const chunk = structuredClone(results);
-  chunk[target.caseId] ??= {};
-  const performance = chunk[target.caseId][target.stepId] ?? buildTestPerformance(target.name);
-  chunk[target.caseId][target.stepId] = performance;
+  const testCase = chunk[target.caseId] ?? {};
+  chunk[target.caseId] = testCase;
+  const performance = testCase[target.stepId] ?? buildTestPerformance(target.name);
+  testCase[target.stepId] = performance;
   performance[HookOrderToMeasurementOrder.onStop] = sample.end;
   performance[HookOrderToMeasurementOffsetOrder.onStop] = sample.duration;
   performance.samplingMetrics.push(...sample.metrics);

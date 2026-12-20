@@ -15,3 +15,8 @@ export type Observation = {
  * Metric value at a point in time
  */
 export type Point = {time: number; value: number};
+
+/**
+ * Value of a gauge with the time it was observed for
+ */
+export type WeightedValue = {value: number; weight: number};

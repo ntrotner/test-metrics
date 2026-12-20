@@ -32,8 +32,8 @@ export function isObject(value: unknown): value is Record<string, unknown> {
  * @param value parsed value
  */
 function isEntitySummary(value: unknown): value is EntitySummary {
-  return isObject(value) && typeof value.key === 'string' && typeof value.testName === 'string' && isObject(value.metrics)
-    && (value.finalMetrics === undefined || (isObject(value.finalMetrics) && Object.values(value.finalMetrics).every(values => Array.isArray(values))));
+  return isObject(value) && typeof value['key'] === 'string' && typeof value['testName'] === 'string' && isObject(value['metrics'])
+    && (value['finalMetrics'] === undefined || (isObject(value['finalMetrics']) && Object.values(value['finalMetrics']).every(values => Array.isArray(values))));
 }
 
 /**
@@ -42,7 +42,7 @@ function isEntitySummary(value: unknown): value is EntitySummary {
  * @param value parsed value
  */
 export function isRunRecord(value: unknown): value is RunRecord {
-  return isObject(value) && value.version === runRecordVersion && typeof value.id === 'string' && typeof value.file === 'string'
-    && typeof value.startedAt === 'number' && (value.conditions === undefined || typeof value.conditions === 'string')
-    && isObject(value.entities) && Object.values(value.entities).every(entity => isEntitySummary(entity));
+  return isObject(value) && value['version'] === runRecordVersion && typeof value['id'] === 'string' && typeof value['file'] === 'string'
+    && typeof value['startedAt'] === 'number' && (value['conditions'] === undefined || typeof value['conditions'] === 'string')
+    && isObject(value['entities']) && Object.values(value['entities']).every(entity => isEntitySummary(entity));
 }

@@ -195,7 +195,7 @@ describe('Budget helpers', () => {
     it('should annotate the unit of known metrics', () => {
       const violations = evaluateBudgets([{name: 'X', metric: {largestContentfulPaint: 3000}}], [{metric: 'largestContentfulPaint', max: 2500}]);
 
-      expect(violations[0].unit).toEqual('ms');
+      expect(violations[0]?.unit).toEqual('ms');
     });
   });
 

@@ -54,19 +54,19 @@ function createPage(unsupported: string[] = []) {
       }
     },
   });
-  context.window = context;
+  context['window'] = context;
 
   return {
     context,
     observe,
     queue(entries: Entry[]) {
       for (const entry of entries) {
-        observers.find(observer => observer.type === entry.entryType)?.pending.push(entry);
+        observers.find(observer => observer.type === entry['entryType'])?.pending.push(entry);
       }
     },
     deliver(entries: Entry[]) {
       for (const observer of observers) {
-        const own = entries.filter(entry => entry.entryType === observer.type);
+        const own = entries.filter(entry => entry['entryType'] === observer.type);
         if (own.length > 0) {
           observer.callback({getEntries: () => own});
         }

@@ -49,7 +49,7 @@ function createPage(supported = true) {
       }
     }, {supportedEntryTypes: supported ? ['longtask', 'long-animation-frame'] : ['longtask']}),
   });
-  context.window = context;
+  context['window'] = context;
 
   return {
     context,
@@ -140,7 +140,7 @@ describe('Long animation frames observer', () => {
     await observer.onSampling(accumulator, cdp);
 
     expect(page.observe).toHaveBeenCalledWith({type: 'long-animation-frame', buffered: true});
-    expect(JSON.parse(String(accumulator.loafFrames))).toEqual([{
+    expect(JSON.parse(String(accumulator['loafFrames']))).toEqual([{
       startTime: 5, duration: 70, blockingDuration: 0, scripts: [],
     }]);
   });

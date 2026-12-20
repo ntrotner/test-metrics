@@ -26,7 +26,7 @@ export class HeapProfilerSamplingObserver implements ChromiumMetricObserver {
    */
   public async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     try {
-      await developmentTools.HeapProfiler.startSampling();
+      await developmentTools.HeapProfiler.startSampling({});
     } catch (error) {
       throw new Error('HeapProfiler.startSampling command failed', {cause: error});
     }
@@ -43,7 +43,7 @@ export class HeapProfilerSamplingObserver implements ChromiumMetricObserver {
   public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     try {
       const stopSamplingResponse = await developmentTools.HeapProfiler.stopSampling();
-      accumulator.heapProfilerSampling = JSON.stringify(stopSamplingResponse.profile);
+      accumulator['heapProfilerSampling'] = JSON.stringify(stopSamplingResponse.profile);
     } catch (error) {
       throw new Error('HeapProfiler.stopSampling command failed', {cause: error});
     }

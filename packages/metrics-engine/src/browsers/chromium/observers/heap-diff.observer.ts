@@ -90,7 +90,7 @@ export class HeapDiffObserver implements ChromiumMetricObserver {
         const heapDiffFile = path.join(this.options.outputDir, `heap-${timestamp}-${this.snapshotCounter}.heapsnapshot`);
         await fs.promises.mkdir(this.options.outputDir, {recursive: true});
         await fs.promises.writeFile(heapDiffFile, snapshot);
-        accumulator.heapDiffFile = heapDiffFile;
+        accumulator['heapDiffFile'] = heapDiffFile;
       }
     } catch (error: unknown) {
       throw new Error(`HeapDiffObserver.onStop command failed: ${String(error)}`, {cause: error});

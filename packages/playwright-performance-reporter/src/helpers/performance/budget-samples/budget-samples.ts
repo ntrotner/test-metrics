@@ -15,8 +15,6 @@ export function budgetSamplesOf(results: ResultAccumulator, budgetMetrics: strin
   return stepEntriesOf(results).flatMap(({caseId, performance}) => performance.stopMetrics.map(targetMetric => ({
     name: performance.name,
     testName: testNames.get(caseId),
-    metric: Object.fromEntries(budgetMetrics
-      .filter(key => Object.hasOwn(targetMetric.metric, key))
-      .map(key => [key, targetMetric.metric[key]])),
+    metric: Object.fromEntries(Object.entries(targetMetric.metric).filter(([key]) => budgetMetrics.includes(key))),
   })));
 }

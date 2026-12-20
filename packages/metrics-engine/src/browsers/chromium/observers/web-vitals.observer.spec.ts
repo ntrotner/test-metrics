@@ -32,7 +32,7 @@ function createPage(bufferedEntries: Entry[]) {
       }
 
       public observe({type}: {type: string}) {
-        this.state.pending.push(...bufferedEntries.filter(entry => entry.entryType === type));
+        this.state.pending.push(...bufferedEntries.filter(entry => entry['entryType'] === type));
       }
 
       public takeRecords() {
@@ -40,7 +40,7 @@ function createPage(bufferedEntries: Entry[]) {
       }
     },
   });
-  context.window = context;
+  context['window'] = context;
 
   return {
     context,
@@ -104,7 +104,7 @@ describe('Web vitals observer', () => {
     ]);
     await observer.onStop(second, cdp);
 
-    expect(first.largestContentfulPaint).toBe(1000);
+    expect(first['largestContentfulPaint']).toBe(1000);
     expect(second).toEqual({
       largestContentfulPaint: 1500, cumulativeLayoutShift: 0.1, interactionToNextPaint: 120,
     });

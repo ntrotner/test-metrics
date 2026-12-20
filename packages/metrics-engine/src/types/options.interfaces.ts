@@ -44,13 +44,13 @@ export type Options = {
    * presenters attach `drain` listeners to file streams. `0` disables the limit
    * entirely. Defaults to Node's 10.
    */
-  maxListeners?: number;
+  maxListeners?: number | undefined;
 
   /**
    * Remote debugging port of the browsers. By default the port of `--remote-debugging-port`
    * in the launch options is used, which requires a single worker.
    */
-  debuggingPort?: DebuggingPortOptions;
+  debuggingPort?: DebuggingPortOptions | undefined;
 
   /**
    * - `port` (default): the reporter connects to the browsers via their remote debugging port
@@ -58,31 +58,31 @@ export type Options = {
    *   inside its worker via Playwright's CDP session, and the reporter only reads the measurements from the
    *   test attachments. Works with any amount of workers and with sharding.
    */
-  mode?: 'port' | 'fixture';
+  mode?: 'port' | 'fixture' | undefined;
 
   /**
    * Which steps are measured by `onTestStep` and sampling. Defaults to every `test.step()`.
    */
-  steps?: StepSelection;
+  steps?: StepSelection | undefined;
 
   /**
    * Information about the run, e.g. the commit, written to every test. Merged over the detected
    * metadata of the CI provider, git and the machine. A function is called once when the reporter is created.
    */
-  metadata?: RunMetadata | (() => RunMetadata);
+  metadata?: RunMetadata | (() => RunMetadata) | undefined;
 
   /**
    * Lighthouse-like `performanceScore` (0-100) of every page at the stop of a test or step, computed from
    * Web Vitals and Total Blocking Time. Defaults to the desktop curves. `false` disables it.
    */
-  scoring?: {device?: 'mobile' | 'desktop'} | false;
+  scoring?: {device?: 'mobile' | 'desktop'} | false | undefined;
 
-  presenters?: PresenterWriter[];
+  presenters?: PresenterWriter[] | undefined;
   browsers: BrowserOptions;
 
   /**
    * Performance budgets enforced against the final ("onStop") metrics.
    * Omit to keep the reporter passive.
    */
-  budgets?: BudgetOptions;
+  budgets?: BudgetOptions | undefined;
 };

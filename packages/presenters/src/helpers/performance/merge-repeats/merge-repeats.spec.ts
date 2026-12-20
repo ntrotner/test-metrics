@@ -67,11 +67,11 @@ describe('Merge repeats', () => {
         b: entity('b', 'login', {metrics: {JSHeapUsedSize: flat('gauge', 20, 1)}}),
       }, new Map([['a', 0], ['b', 1]]), 0.05);
 
-      expect(merged.a.metrics.JSHeapUsedSize).toEqual({
+      expect(merged['a']?.metrics['JSHeapUsedSize']).toEqual({
         kind: 'gauge', value: 15, lower: 10.5, upper: 19.5, median: 15, observations: 2,
       });
-      expect(merged.a.metrics.JSHeapUsedSize.rate).toBeUndefined();
-      expect(merged.a).not.toHaveProperty('finalMetrics');
+      expect(merged['a']?.metrics['JSHeapUsedSize']?.rate).toBeUndefined();
+      expect(merged['a']).not.toHaveProperty('finalMetrics');
     });
   });
 });

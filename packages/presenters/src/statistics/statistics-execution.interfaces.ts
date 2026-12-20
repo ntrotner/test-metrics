@@ -22,7 +22,7 @@ export type ExecutionEntry = {
  */
 export type Execution = {
   name?: string;
-  execution?: TestExecution;
+  execution?: TestExecution | undefined;
   entries: Map<string, ExecutionEntry>;
 };
 

@@ -18,7 +18,7 @@ describe('Run metadata', () => {
     expect(metadata).toEqual(expect.objectContaining({
       ci: 'github-actions', commit: 'abc123', branch: 'feature', ciRunId: '42', ciRunUrl: 'https://github.com/owner/repo/actions/runs/42',
     }));
-    expect(collectRunMetadata(undefined, {GITHUB_ACTIONS: 'true', GITHUB_HEAD_REF: '', GITHUB_REF_NAME: 'main'}).branch).toBe('main');
+    expect(collectRunMetadata(undefined, {GITHUB_ACTIONS: 'true', GITHUB_HEAD_REF: '', GITHUB_REF_NAME: 'main'})['branch']).toBe('main');
   });
 
   it('should detect GitLab CI', () => {
@@ -32,18 +32,18 @@ describe('Run metadata', () => {
   it('should describe the machine and fall back to git outside of CI', () => {
     const metadata = collectRunMetadata(undefined, {});
 
-    expect(metadata.platform).toBeTypeOf('string');
-    expect(metadata.cpu).toContain(' x ');
-    expect(metadata.memory).toMatch(/GiB$/);
-    expect(metadata.node).toBe(process.version);
+    expect(metadata['platform']).toBeTypeOf('string');
+    expect(metadata['cpu']).toContain(' x ');
+    expect(metadata['memory']).toMatch(/GiB$/);
+    expect(metadata['node']).toBe(process.version);
     // The tests run inside the git repository
-    expect(metadata.commit).toMatch(/^[\da-f]{40}$/);
+    expect(metadata['commit']).toMatch(/^[\da-f]{40}$/);
     expect(metadata).not.toHaveProperty('ci');
   });
 
   it('should merge the custom metadata over the detected one and drop empty values', () => {
     expect(collectRunMetadata({commit: 'custom', release: '1.2.3'}, {GITHUB_ACTIONS: 'true', GITHUB_SHA: 'abc123'})).toEqual(expect.objectContaining({commit: 'custom', release: '1.2.3'}));
-    expect(collectRunMetadata(() => ({release: '2.0.0'}), {}).release).toBe('2.0.0');
+    expect(collectRunMetadata(() => ({release: '2.0.0'}), {})['release']).toBe('2.0.0');
     expect(collectRunMetadata(undefined, {GITHUB_ACTIONS: 'true', GITHUB_SHA: 'abc123'})).not.toHaveProperty('ciRunUrl');
   });
 });
