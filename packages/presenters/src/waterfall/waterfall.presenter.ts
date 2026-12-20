@@ -8,6 +8,9 @@ import {
   type HarEntry,
   isHar,
   Logger,
+  bytesPerKibibyte,
+  bytesPerMebibyte,
+  percent,
 } from '@test-metrics/core';
 import {
   escapeHtml,
@@ -18,6 +21,10 @@ import {
 import {
   type HarReference,
 } from './har-reference.interfaces';
+import {
+  defaultMaxRequests,
+  minimumBarWidthPercent,
+} from './waterfall.consts';
 
 /**
  * Phases of a request in order, with their color
@@ -37,11 +44,11 @@ const phases: Array<{key: keyof HarEntry['timings']; color: string}> = [
  * @param bytes size in bytes
  */
 function formatBytes(bytes: number): string {
-  if (bytes >= 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= bytesPerMebibyte) {
+    return `${(bytes / bytesPerMebibyte).toFixed(1)} MB`;
   }
 
-  return `${(bytes / 1024).toFixed(1)} kB`;
+  return `${(bytes / bytesPerKibibyte).toFixed(1)} kB`;
 }
 
 /**
@@ -135,7 +142,7 @@ export class WaterfallPresenter implements PresenterWriter {
 
     const entries = [...har.log.entries]
       .toSorted((a, b) => Date.parse(a.startedDateTime) - Date.parse(b.startedDateTime))
-      .slice(0, this.options.maxRequests ?? 200);
+      .slice(0, this.options.maxRequests ?? defaultMaxRequests);
     const start = Math.min(...entries.map(entry => Date.parse(entry.startedDateTime)));
     const end = Math.max(...entries.map(entry => Date.parse(entry.startedDateTime) + entry.time));
     const span = Math.max(1, end - start);
@@ -154,7 +161,7 @@ export class WaterfallPresenter implements PresenterWriter {
         <td class="number">${status}</td>
         <td class="number">${formatBytes(entry._transferSize)}</td>
         <td class="number">${entry.time.toFixed(0)} ms</td>
-        <td class="timeline"><div class="bar" style="margin-left:${(offset / span * 100).toFixed(2)}%;width:${Math.max(0.2, entry.time / span * 100).toFixed(2)}%">${bars}</div></td>
+        <td class="timeline"><div class="bar" style="margin-left:${(offset / span * percent).toFixed(2)}%;width:${Math.max(minimumBarWidthPercent, entry.time / span * percent).toFixed(2)}%">${bars}</div></td>
       </tr>`;
     });
 

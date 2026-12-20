@@ -1,5 +1,7 @@
 import {
   percentile,
+  medianFraction,
+  millisecondsPerSecond,
 } from '@test-metrics/core';
 import {
   classifyMetric,
@@ -159,14 +161,14 @@ export function summarizeMetric(metricName: string, pointsPerTarget: Point[][], 
     ? {lower: value, median: value, upper: value}
     : {
       lower: weightedPercentile(values, weights, bandPercentile),
-      median: weightedPercentile(values, weights, 0.5),
+      median: weightedPercentile(values, weights, medianFraction),
       upper: weightedPercentile(values, weights, 1 - bandPercentile),
     };
 
   return {
     kind,
     value,
-    rate: kind === 'cumulative' && duration > 0 ? value / (duration / 1000) : undefined,
+    rate: kind === 'cumulative' && duration > 0 ? value / (duration / millisecondsPerSecond) : undefined,
     ...band,
     observations,
   };

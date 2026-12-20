@@ -8,6 +8,7 @@ import {
   globToRegExp,
   type NetworkRequestRecord,
   siteOf,
+  millisecondsPerSecond,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -86,7 +87,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
    * @inheritdoc
    */
   public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    this.startTimes.set(developmentTools, Date.now() / 1000);
+    this.startTimes.set(developmentTools, Date.now() / millisecondsPerSecond);
     this.common(accumulator, developmentTools, true);
   }
 

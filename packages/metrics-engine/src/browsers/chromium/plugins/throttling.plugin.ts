@@ -1,9 +1,13 @@
 import {
   type AppliedConditions,
+  bitsPerByte,
 } from '@test-metrics/core';
 import {
   type ChromiumMeasurePlugin,
 } from '../../../types/observers.interfaces';
+import {
+  bitsPerKilobit,
+} from './throttling.consts';
 
 /**
  * Convert kilobits per second into bytes per second, as expected by CDP.
@@ -12,7 +16,7 @@ import {
  * @param kilobitsPerSecond throughput
  */
 function toBytesPerSecond(kilobitsPerSecond: number): number {
-  return kilobitsPerSecond * 1024 / 8;
+  return kilobitsPerSecond * bitsPerKilobit / bitsPerByte;
 }
 
 /**

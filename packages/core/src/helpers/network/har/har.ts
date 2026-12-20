@@ -1,9 +1,18 @@
 import {
+  microsecondsPerMillisecond,
+  millisecondsPerSecond,
+} from '../../../types';
+import {
   type Har,
   type HarEntry,
   type HarTimings,
   type NetworkRequestRecord,
 } from './har.interfaces';
+import {
+  countryCodeLength,
+  shortSecondLevelLength,
+  twoPartSuffixSiteLabels,
+} from './har.consts';
 
 /**
  * Headers as list of name and value
@@ -20,7 +29,7 @@ function headerList(headers: Record<string, string> | undefined): Array<{name: s
  * @param milliseconds duration
  */
 function round(milliseconds: number): number {
-  return Math.round(milliseconds * 1000) / 1000;
+  return Math.round(milliseconds * microsecondsPerMillisecond) / microsecondsPerMillisecond;
 }
 
 /**
@@ -29,7 +38,7 @@ function round(milliseconds: number): number {
  * @param record observed request
  */
 export function harTimings(record: NetworkRequestRecord): HarTimings {
-  const total = record.endTimestamp === undefined ? 0 : Math.max(0, (record.endTimestamp - record.timestamp) * 1000);
+  const total = record.endTimestamp === undefined ? 0 : Math.max(0, (record.endTimestamp - record.timestamp) * millisecondsPerSecond);
   const {timing} = record;
   if (!timing) {
     return {
@@ -39,9 +48,9 @@ export function harTimings(record: NetworkRequestRecord): HarTimings {
 
   const phase = (start: number, end: number) => start >= 0 && end >= start ? round(end - start) : -1;
   // Offsets of the timing are relative to its request time, which can be after the start of the request
-  const queued = Math.max(0, (timing.requestTime - record.timestamp) * 1000);
+  const queued = Math.max(0, (timing.requestTime - record.timestamp) * millisecondsPerSecond);
   const firstPhase = [timing.dnsStart, timing.connectStart, timing.sendStart].find(value => value >= 0) ?? 0;
-  const receive = record.endTimestamp === undefined ? 0 : ((record.endTimestamp - timing.requestTime) * 1000) - timing.receiveHeadersEnd;
+  const receive = record.endTimestamp === undefined ? 0 : ((record.endTimestamp - timing.requestTime) * millisecondsPerSecond) - timing.receiveHeadersEnd;
 
   return {
     blocked: round(queued + firstPhase),
@@ -82,7 +91,7 @@ export function buildHar(records: NetworkRequestRecord[], page: {id: string; tit
       .reduce((total, value) => total + value, 0);
     return {
       pageref: page.id,
-      startedDateTime: new Date(record.wallTime * 1000).toISOString(),
+      startedDateTime: new Date(record.wallTime * millisecondsPerSecond).toISOString(),
       time: round(time),
       request: {
         method: record.method,
@@ -147,7 +156,7 @@ export function siteOf(url: string): string {
   }
 
   const labels = hostname.split('.');
-  const [secondLevel = '', topLevel = ''] = labels.slice(-2);
-  const keep = labels.length > 2 && secondLevel.length <= 3 && topLevel.length === 2 ? 3 : 2;
+  const [topLevel = '', secondLevel = ''] = labels.toReversed();
+  const keep = labels.length > 2 && secondLevel.length <= shortSecondLevelLength && topLevel.length === countryCodeLength ? twoPartSuffixSiteLabels : 2;
   return labels.slice(-keep).join('.');
 }

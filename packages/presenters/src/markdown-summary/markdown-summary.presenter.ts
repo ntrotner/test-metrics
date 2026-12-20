@@ -11,6 +11,7 @@ import {
   formatBudgetSkip,
   formatBudgetViolation,
   Logger,
+  percent,
 } from '@test-metrics/core';
 import {
   formatMetricValue,
@@ -23,6 +24,9 @@ import {
   type MarkdownSummaryPresenterOptions,
   type SummaryRow,
 } from './markdown-summary.interfaces';
+import {
+  shortCommitLength,
+} from './markdown-summary.consts';
 
 /**
  * Column labels of well known metrics
@@ -243,7 +247,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
 
     const metadata = rows.find(({row}) => row.metadata)?.row.metadata;
     if (metadata?.commit) {
-      highlights.push(`commit \`${metadata.commit.slice(0, 7)}\``);
+      highlights.push(`commit \`${metadata.commit.slice(0, shortCommitLength)}\``);
     }
 
     return highlights.join(' · ');
@@ -292,7 +296,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
     const [change] = step.changes;
     const detail = change?.relativeChange === undefined
       ? ''
-      : ` (${change.relativeChange > 0 ? '+' : ''}${Math.round(change.relativeChange * 100)} % ${metricLabels[change.metric] ?? change.metric})`;
+      : ` (${change.relativeChange > 0 ? '+' : ''}${Math.round(change.relativeChange * percent)} % ${metricLabels[change.metric] ?? change.metric})`;
     return `${verdicts[step.status]}${cell(detail)}`;
   }
 

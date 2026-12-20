@@ -247,6 +247,15 @@ export default [
       // A condition is a boolean: zero, NaN, a missing entry and an untyped value are checked for explicitly.
       // An optional flag or string stays a condition, as `undefined` and `''` both mean "not set" there.
       '@typescript-eslint/strict-boolean-expressions': ['error', {allowNullableBoolean: true, allowNullableString: true}],
+      // A number other than -1, 0, 1 and 2 gets a name in a .consts.ts file, which says what it is
+      '@typescript-eslint/no-magic-numbers': ['error', {ignore: [-1, 0, 1, 2], ignoreEnums: true, ignoreReadonlyClassProperties: true, ignoreTypeIndexes: true, ignoreNumericLiteralTypes: true}],
+    },
+  },
+  {
+    // A .consts.ts file is where the numbers are named
+    files: ['packages/*/src/**/*.consts.ts'],
+    rules: {
+      '@typescript-eslint/no-magic-numbers': 'off',
     },
   },
   {
@@ -257,6 +266,7 @@ export default [
       '@typescript-eslint/consistent-type-assertions': ['error', {assertionStyle: 'as', objectLiteralTypeAssertions: 'allow-as-parameter'}],
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/strict-boolean-expressions': 'off',
+      '@typescript-eslint/no-magic-numbers': 'off',
     },
   },
   {

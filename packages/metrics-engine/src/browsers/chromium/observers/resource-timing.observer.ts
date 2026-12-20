@@ -9,6 +9,9 @@ import {
   type ResourceTimingObserverOptions,
   type ResourceTimingResult,
 } from './resource-timing.interfaces';
+import {
+  defaultResourceTimingBufferSize,
+} from './resource-timing.consts';
 
 export class ResourceTimingObserver implements ChromiumMetricObserver {
   public readonly name = 'resourceTiming';
@@ -20,7 +23,7 @@ export class ResourceTimingObserver implements ChromiumMetricObserver {
   constructor(protected options?: ResourceTimingObserverOptions) {
     this.includeDetails = options?.includeDetails ?? true;
     const bufferSize = options?.bufferSize;
-    this.bufferSize = typeof bufferSize === 'number' && Number.isFinite(bufferSize) && bufferSize > 0 ? Math.floor(bufferSize) : 500;
+    this.bufferSize = typeof bufferSize === 'number' && Number.isFinite(bufferSize) && bufferSize > 0 ? Math.floor(bufferSize) : defaultResourceTimingBufferSize;
   }
 
   /**

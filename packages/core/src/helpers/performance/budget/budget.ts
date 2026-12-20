@@ -10,6 +10,7 @@ import {
   type RelativeBudgetDetails,
   type RelativeBudgetRule,
   type StaticBudgetRule,
+  percent,
 } from '../../../types';
 import {
   Logger,
@@ -62,7 +63,7 @@ const namedAggregators: Record<NamedAggregate, (values: number[]) => number> = {
  */
 function percentileFraction(aggregate: string): number | undefined {
   const value = Number(/^p(\d{1,3}(?:\.\d+)?)$/.exec(aggregate)?.[1] ?? Number.NaN);
-  return value >= 0 && value <= 100 ? value / 100 : undefined;
+  return value >= 0 && value <= percent ? value / percent : undefined;
 }
 
 /**
@@ -395,7 +396,7 @@ export function evaluateBudgets(samples: BudgetSample[], rules: BudgetRule[]): B
  * @param fraction e.g. 0.1 for 10%
  */
 function percentOf(fraction: number): string {
-  return `${Number((fraction * 100).toFixed(2))}%`;
+  return `${Number((fraction * percent).toFixed(2))}%`;
 }
 
 /**

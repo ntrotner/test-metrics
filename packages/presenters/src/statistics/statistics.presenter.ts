@@ -8,6 +8,7 @@ import {
   entityDurationMetric,
   Logger,
   percentile,
+  percent,
 } from '@test-metrics/core';
 import {
   scaledMedianAbsoluteDeviation,
@@ -24,6 +25,9 @@ import {
   type Execution,
   type StepGroup,
 } from './statistics-execution.interfaces';
+import {
+  defaultPercentiles,
+} from './statistics.consts';
 
 /**
  * Presenter that writes statistics across the executions of every test and step, e.g. with `repeatEach`
@@ -45,7 +49,7 @@ export class StatisticsPresenter implements PresenterWriter {
 
   constructor(private readonly options: StatisticsPresenterOptions) {
     this.filePath = path.join(options.outputDir, options.outputFile);
-    this.percentiles = options.percentiles ?? [0.5, 0.75, 0.95];
+    this.percentiles = options.percentiles ?? defaultPercentiles;
     for (const fraction of this.percentiles) {
       if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) {
         throw new Error(`Invalid percentile ${fraction}: must be between 0 and 1`);
@@ -202,7 +206,7 @@ export class StatisticsPresenter implements PresenterWriter {
       mad: scaledMedianAbsoluteDeviation(values),
     };
     for (const fraction of this.percentiles) {
-      statistics[`p${Math.round(fraction * 100)}`] = percentile(values, fraction);
+      statistics[`p${Math.round(fraction * percent)}`] = percentile(values, fraction);
     }
 
     return statistics;

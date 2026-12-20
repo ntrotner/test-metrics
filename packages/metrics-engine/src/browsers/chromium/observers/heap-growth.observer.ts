@@ -1,6 +1,7 @@
 import type CDP from 'chrome-remote-interface';
 import {
   type Metric,
+  millisecondsPerSecond,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -71,7 +72,7 @@ export class HeapGrowthObserver implements ChromiumMetricObserver {
       }
     }
 
-    const seconds = (Date.now() - start.time) / 1000;
+    const seconds = (Date.now() - start.time) / millisecondsPerSecond;
     if (result.heapGrowthBytes !== undefined && seconds > 0) {
       result.heapGrowthPerSecond = result.heapGrowthBytes / seconds;
     }

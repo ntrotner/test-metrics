@@ -25,6 +25,9 @@ import {
 import {
   type LoadedRun,
 } from './run-history.interfaces';
+import {
+  recordProbeBytes,
+} from './run-history.consts';
 
 /**
  * Read the json chunks of the current run and condense them
@@ -68,7 +71,7 @@ export function toRunRecord(run: RunSummary): RunRecord {
 async function startsWithObject(filePath: string): Promise<boolean> {
   const file = await fs.promises.open(filePath, 'r');
   try {
-    const {buffer, bytesRead} = await file.read({buffer: Buffer.alloc(256), position: 0});
+    const {buffer, bytesRead} = await file.read({buffer: Buffer.alloc(recordProbeBytes), position: 0});
     return buffer.subarray(0, bytesRead).toString('utf8').trimStart().startsWith('{');
   } finally {
     await file.close();

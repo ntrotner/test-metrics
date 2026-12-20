@@ -5,6 +5,7 @@ import os from 'node:os';
 import process from 'node:process';
 import {
   type RunMetadata,
+  bytesPerGibibyte,
 } from '../../../types';
 
 /**
@@ -61,7 +62,7 @@ export function collectRunMetadata(custom?: RunMetadata | (() => RunMetadata), e
     ...detectCi(environment),
     platform: `${os.platform()} ${os.arch()}`,
     cpu: `${os.cpus()[0]?.model ?? 'unknown'} x ${os.cpus().length}`,
-    memory: `${Math.round(os.totalmem() / (1024 ** 3))} GiB`,
+    memory: `${Math.round(os.totalmem() / bytesPerGibibyte)} GiB`,
     node: process.version,
   };
 

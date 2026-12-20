@@ -19,6 +19,9 @@ import {
   type ComparisonContext,
   type ComparisonSettings,
 } from './compare-runs.interfaces';
+import {
+  madToStandardDeviation,
+} from './compare-runs.consts';
 
 /**
  * Median absolute deviation scaled to be comparable with the standard deviation
@@ -27,7 +30,7 @@ import {
  */
 export function scaledMedianAbsoluteDeviation(values: number[]): number {
   const center = median(values);
-  return 1.4826 * median(values.map(value => Math.abs(value - center)));
+  return madToStandardDeviation * median(values.map(value => Math.abs(value - center)));
 }
 
 /**

@@ -1,8 +1,18 @@
 import {
+  percent,
+} from '../../../types';
+import {
   type ScoringDevice,
   type ScoringCurve,
   type PerformanceScore,
 } from './performance-score.interfaces';
+import {
+  belowMedianScore,
+  belowP10Score,
+  erfCoefficients,
+  medianScore,
+  p10Score,
+} from './performance-score.consts';
 
 /**
  * Speed Index, which is part of the Lighthouse score, but not measured by an observer
@@ -58,8 +68,9 @@ const curves: Record<ScoringDevice, ScoringCurve[]> = {
 function erf(x: number): number {
   const sign = Math.sign(x);
   const absolute = Math.abs(x);
-  const t = 1 / (1 + (0.327_591_1 * absolute));
-  const y = t * (0.254_829_592 + (t * (-0.284_496_736 + (t * (1.421_413_741 + (t * (-1.453_152_027 + (t * 1.061_405_429))))))));
+  const {p, a1, a2, a3, a4, a5} = erfCoefficients;
+  const t = 1 / (1 + (p * absolute));
+  const y = t * (a1 + (t * (a2 + (t * (a3 + (t * (a4 + (t * a5))))))));
   return sign * (1 - (y * Math.exp(-absolute * absolute)));
 }
 
@@ -82,14 +93,14 @@ export function logNormalScore(curve: {p10: number; median: number}, value: numb
 
   // Keep the score within the band of its control points despite the approximation of erf
   if (value <= curve.p10) {
-    return Math.max(0.9, Math.min(1, complementaryPercentile));
+    return Math.max(p10Score, Math.min(1, complementaryPercentile));
   }
 
   if (value <= curve.median) {
-    return Math.max(0.5, Math.min(0.899_999_999_999_99, complementaryPercentile));
+    return Math.max(medianScore, Math.min(belowP10Score, complementaryPercentile));
   }
 
-  return Math.max(0, Math.min(0.499_999_999_999_99, complementaryPercentile));
+  return Math.max(0, Math.min(belowMedianScore, complementaryPercentile));
 }
 
 /**
@@ -125,5 +136,5 @@ export function performanceScore(metrics: Record<string, unknown>, device: Scori
     return undefined;
   }
 
-  return {score: Math.round(weightedScore / totalWeight * 100), breakdown, missing};
+  return {score: Math.round(weightedScore / totalWeight * percent), breakdown, missing};
 }

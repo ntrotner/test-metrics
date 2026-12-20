@@ -1,5 +1,9 @@
 import path from 'node:path';
 import {
+  bytesPerKibibyte,
+  bytesPerMebibyte,
+} from '@test-metrics/core';
+import {
   chartJsScriptTag,
   reportContentSecurityPolicy,
 } from '../helpers/platform/html-assets';
@@ -23,11 +27,11 @@ import {
  */
 function formatSummaryValue(name: string, value: number): string {
   if (name.includes('Heap') || name.includes('Size')) {
-    if (value > 1_048_576) {
-      return `${(value / 1_048_576).toFixed(2)} MB`;
+    if (value > bytesPerMebibyte) {
+      return `${(value / bytesPerMebibyte).toFixed(2)} MB`;
     }
 
-    return `${(value / 1024).toFixed(2)} KB`;
+    return `${(value / bytesPerKibibyte).toFixed(2)} KB`;
   }
 
   if (name.includes('Duration') || name.includes('Time')) {

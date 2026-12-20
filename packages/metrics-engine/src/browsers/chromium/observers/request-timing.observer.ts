@@ -5,6 +5,8 @@ import {
   assignConfig,
   globToRegExp,
   percentile,
+  medianFraction,
+  p95Fraction,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -108,11 +110,11 @@ export class RequestTimingObserver implements ChromiumMetricObserver {
     const result: Metric = {
       requestCount: requests.length,
       requestFailedCount: requests.length - finished.length,
-      requestDurationP50: percentileOrZero(durations, 0.5),
-      requestDurationP95: percentileOrZero(durations, 0.95),
+      requestDurationP50: percentileOrZero(durations, medianFraction),
+      requestDurationP95: percentileOrZero(durations, p95Fraction),
       requestDurationMax: durations.length > 0 ? Math.max(...durations) : 0,
       apiRequestCount: requests.filter(request => request.api).length,
-      apiRequestDurationP95: percentileOrZero(api, 0.95),
+      apiRequestDurationP95: percentileOrZero(api, p95Fraction),
       slowestRequests: JSON.stringify([...requests]
         .toSorted((a, b) => b.duration - a.duration)
         .slice(0, this.options.topSlowest)
@@ -125,13 +127,13 @@ export class RequestTimingObserver implements ChromiumMetricObserver {
 
     // Unknown for requests without timing, e.g. of the API request context in older Playwright versions
     if (timesToFirstByte.length > 0) {
-      result.requestTtfbP95 = percentile(timesToFirstByte, 0.95);
+      result.requestTtfbP95 = percentile(timesToFirstByte, p95Fraction);
     }
 
     for (const endpoint of this.endpoints) {
       const matching = finished.filter(request => endpoint.pattern.test(request.url)).map(request => request.duration);
       if (matching.length > 0) {
-        result[`requestDuration:${endpoint.name}`] = percentile(matching, 0.95);
+        result[`requestDuration:${endpoint.name}`] = percentile(matching, p95Fraction);
       }
     }
 

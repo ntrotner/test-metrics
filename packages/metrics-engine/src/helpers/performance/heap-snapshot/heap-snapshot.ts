@@ -2,6 +2,7 @@ import type CDP from 'chrome-remote-interface';
 import {
   detachedValue,
   namedTypes,
+  defaultTopClasses,
 } from './heap-snapshot.consts';
 import {
   isHeapSnapshotJson,
@@ -77,7 +78,7 @@ export function heapSnapshotIds(json: string): Set<number> {
  * @param laterJson later heap snapshot
  * @param topClasses amount of classes to report
  */
-export function diffHeapSnapshots(earlierIds: Set<number>, laterJson: string, topClasses = 20): HeapDiff {
+export function diffHeapSnapshots(earlierIds: Set<number>, laterJson: string, topClasses = defaultTopClasses): HeapDiff {
   const classes = new Map<string, HeapDiffClass>();
   const diff: HeapDiff = {
     addedObjects: 0, addedBytes: 0, detachedNodes: 0, topClasses: [],

@@ -9,6 +9,9 @@ import {
   userTimingMetricPrefix,
   webVitalsMetrics,
 } from '../metric-names';
+import {
+  medianFraction,
+} from './statistics.consts';
 
 /**
  * Value below which a given fraction of the values falls, interpolated between the closest values
@@ -31,7 +34,7 @@ export function percentile(values: number[], fraction: number): number {
  * @param values list of numbers
  */
 export function median(values: number[]): number {
-  return percentile(values, 0.5);
+  return percentile(values, medianFraction);
 }
 
 /**
