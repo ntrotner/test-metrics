@@ -7,8 +7,8 @@ export {type default as CDP} from 'chrome-remote-interface';
  */
 export type BrowserDeveloperToolsClient = {
   chromium: CDP.Client;
-  webkit: Record<string, unknown>;
-  firefox: Record<string, unknown>;
+  webkit: CDP.Client;
+  firefox: CDP.Client;
 };
 
 /**

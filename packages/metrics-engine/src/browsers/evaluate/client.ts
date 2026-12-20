@@ -1,8 +1,13 @@
 import type CDP from 'chrome-remote-interface';
 import {
+  type HookOrder,
+  type MetricObserver,
   type SupportedBrowsers,
+  type TargetMetric,
+  Logger,
 } from '@test-metrics/core';
 import {
+  ChromiumSessionDevelopmentTools,
   createCdpSessionClient,
 } from '../chromium/session-client';
 
@@ -33,4 +38,52 @@ export function createEvaluateClient(evaluate: (expression: string) => Promise<u
     on() {},
     off() {},
   });
+}
+
+/**
+ * Client for browsers without CDP, e.g. Firefox and WebKit, on pages whose clients only evaluate.
+ * Runs the observers that only evaluate or read the recordings of Playwright.
+ */
+export class EvaluateDevelopmentTools extends ChromiumSessionDevelopmentTools {
+  /**
+   * Names of the skipped observers, which were warned about
+   */
+  private readonly warnedObservers = new Set<string>();
+
+  /**
+   * @param browser name of the browser
+   */
+  constructor(private readonly browser: SupportedBrowsers) {
+    super();
+  }
+
+  /**
+   * Measure observers that only evaluate or read the recordings of Playwright, and mark all others as unsupported on stop
+   *
+   * @param metric observer to measure
+   * @param hookOrder which hook to run
+   */
+  public override async getMetric(metric: MetricObserver<CDP.Client>, hookOrder: HookOrder): Promise<TargetMetric[]> {
+    if (metric.capabilities?.some(capability => capability === 'evaluate' || capability === 'playwright')) {
+      return super.getMetric(metric, hookOrder);
+    }
+
+    if (!this.warnedObservers.has(metric.name)) {
+      this.warnedObservers.add(metric.name);
+      Logger.warning(`Observer "${metric.name}" needs the Chrome DevTools Protocol and is not supported in ${this.browser}`);
+    }
+
+    if (hookOrder !== 'onStop') {
+      return [];
+    }
+
+    return this.targetsFor(metric).map(targetId => ({metric: {unsupported: metric.name}, ...this.targets[targetId]}));
+  }
+
+  /**
+   * @inheritdoc
+   */
+  public override getBrowserName(): SupportedBrowsers {
+    return this.browser;
+  }
 }

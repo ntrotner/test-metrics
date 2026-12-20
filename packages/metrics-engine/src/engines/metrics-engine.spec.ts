@@ -11,6 +11,9 @@ import {
   nativeChromiumObservers,
 } from '../browsers/chromium/observers';
 import {
+  EvaluateDevelopmentTools,
+} from '../browsers/evaluate';
+import {
   MetricsEngine,
 } from './metrics-engine';
 
@@ -35,6 +38,13 @@ describe('Metrics engine', () => {
 
     void metricsEngine.setupBrowser('chrome', {});
     expect(metricsEngine.getBrowser()).toEqual(undefined);
+  });
+
+  it.each(['firefox', 'webkit'])('should set up %s with tools that only evaluate', async browser => {
+    await expect(metricsEngine.setupBrowser(browser, {})).resolves.toBe(true);
+
+    expect(metricsEngine['browser']).toBeInstanceOf(EvaluateDevelopmentTools);
+    expect(metricsEngine.getBrowser()).toEqual(browser);
   });
 
   it('should not invoke the destroy hook if no browser is setted up', () => {

@@ -1,38 +1,12 @@
 import {
-  type SupportedBrowsers,
-  type TargetMetric,
-} from '@test-metrics/core';
-import {
-  type WebkitMetricObserver,
-} from '../../types/observers.interfaces';
-import {
-  type BrowserClient,
-} from '../client';
+  EvaluateDevelopmentTools,
+} from '../evaluate';
 
-export class WebkitDevelopmentTools implements BrowserClient {
-  /**
-   * @inheritdoc
-   */
-  public async connect(): Promise<void> {}
-
-  /**
-   * @inheritdoc
-   */
-  public async getMetric(_metric: WebkitMetricObserver): Promise<TargetMetric[]> {
-    return [];
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public destroy() {
-    return null;
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public getBrowserName(): SupportedBrowsers {
-    return 'webkit';
+/**
+ * WebKit client, which only evaluates in the pages that are added, as WebKit has no Chrome DevTools Protocol
+ */
+export class WebkitDevelopmentTools extends EvaluateDevelopmentTools {
+  constructor() {
+    super('webkit');
   }
 }

@@ -1,11 +1,23 @@
 import {
+  afterEach,
   describe,
   expect,
   it,
   vi,
 } from 'vitest';
 import {
+  type MetricObserver,
+  Logger,
+} from '@test-metrics/core';
+import {
+  type CDP,
+} from '../../types/clients.interfaces';
+import {
+  playwrightTargetType,
+} from '../chromium/session-client';
+import {
   createEvaluateClient,
+  EvaluateDevelopmentTools,
 } from './client';
 
 describe('Evaluate client for browsers without CDP', () => {
@@ -79,5 +91,96 @@ describe('Evaluate client for browsers without CDP', () => {
       unsubscribe();
     }).not.toThrow();
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Observer that marks the hook it ran in
+ *
+ * @param name name of the observer
+ * @param capabilities what the observer needs, none for the default
+ */
+function probeObserver(name: string, capabilities?: MetricObserver<CDP.Client>['capabilities']): MetricObserver<CDP.Client> {
+  return {
+    name,
+    capabilities,
+    plugins: [],
+    async onStart(accumulator) {
+      accumulator.onStart = 1;
+    },
+    async onSampling(accumulator) {
+      accumulator.onSampling = 1;
+    },
+    async onStop(accumulator, client) {
+      const response = await client.Runtime.evaluate({expression: 'document.title', returnByValue: true});
+      accumulator.title = String(response.result.value);
+    },
+  };
+}
+
+describe('Evaluate development tools for browsers without CDP', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should run evaluate observers on the pages', async () => {
+    const developmentTools = new EvaluateDevelopmentTools('firefox');
+    const evaluate = vi.fn(async (): Promise<unknown> => 'Example');
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://example.com'}, createEvaluateClient(evaluate, 'firefox'));
+
+    const metrics = await developmentTools.getMetric(probeObserver('evaluateProbe', ['evaluate']), 'onStop');
+
+    expect(metrics).toEqual([{
+      metric: {title: 'Example'}, id: 'page-1', type: 'page', url: 'https://example.com',
+    }]);
+    expect(evaluate).toHaveBeenCalledWith('document.title');
+    expect(developmentTools.getBrowserName()).toBe('firefox');
+  });
+
+  it('should skip observers that need CDP with one warning and mark them unsupported on stop', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const evaluate = vi.fn(async (): Promise<unknown> => 'Example');
+    const developmentTools = new EvaluateDevelopmentTools('webkit');
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://example.com'}, createEvaluateClient(evaluate, 'webkit'));
+    developmentTools.addTarget({id: 'page-2', type: 'page', url: 'https://example.org'}, createEvaluateClient(evaluate, 'webkit'));
+    const cdpObserver = probeObserver('cdpProbe');
+
+    await expect(developmentTools.getMetric(cdpObserver, 'onStart')).resolves.toEqual([]);
+    await expect(developmentTools.getMetric(cdpObserver, 'onSampling')).resolves.toEqual([]);
+    await expect(developmentTools.getMetric(cdpObserver, 'onStop')).resolves.toEqual([
+      {
+        metric: {unsupported: 'cdpProbe'}, id: 'page-1', type: 'page', url: 'https://example.com',
+      },
+      {
+        metric: {unsupported: 'cdpProbe'}, id: 'page-2', type: 'page', url: 'https://example.org',
+      },
+    ]);
+    await expect(developmentTools.getMetric(probeObserver('explicitCdpProbe', ['cdp']), 'onStop')).resolves.toEqual([
+      {
+        metric: {unsupported: 'explicitCdpProbe'}, id: 'page-1', type: 'page', url: 'https://example.com',
+      },
+      {
+        metric: {unsupported: 'explicitCdpProbe'}, id: 'page-2', type: 'page', url: 'https://example.org',
+      },
+    ]);
+
+    expect(evaluate).not.toHaveBeenCalled();
+    expect(warning.mock.calls).toEqual([
+      ['Observer "cdpProbe" needs the Chrome DevTools Protocol and is not supported in webkit'],
+      ['Observer "explicitCdpProbe" needs the Chrome DevTools Protocol and is not supported in webkit'],
+    ]);
+  });
+
+  it('should run observers of the recordings of Playwright on the recording target', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const developmentTools = new EvaluateDevelopmentTools('firefox');
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://example.com'}, createEvaluateClient(async () => 'Example', 'firefox'));
+    developmentTools.addTarget({id: 'playwright', type: playwrightTargetType, url: ''}, createEvaluateClient(async () => 'Recording', 'firefox'));
+    const observer = probeObserver('playwrightProbe', ['playwright']);
+
+    await expect(developmentTools.getMetric(observer, 'onStart')).resolves.toEqual([{
+      metric: {onStart: 1}, id: 'playwright', type: playwrightTargetType, url: '',
+    }]);
+    expect(warning).not.toHaveBeenCalled();
   });
 });
