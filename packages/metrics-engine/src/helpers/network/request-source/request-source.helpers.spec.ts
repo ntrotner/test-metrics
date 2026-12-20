@@ -9,7 +9,7 @@ import {
 import {
   registerRequestSource,
   requestSourceOf,
-} from './request-source';
+} from './request-source.helpers';
 
 describe('Request source', () => {
   it('should return the source registered for a client', () => {

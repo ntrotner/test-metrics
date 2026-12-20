@@ -12,7 +12,7 @@ import {
   forEachHeapNode,
   heapSnapshotIds,
   takeHeapSnapshot,
-} from './heap-snapshot';
+} from './heap-snapshot.helpers';
 
 const types = ['hidden', 'array', 'string', 'object', 'code', 'closure', 'regexp', 'number', 'native', 'synthetic'];
 const strings = ['', 'Cart', 'HTMLDivElement', 'Detached HTMLSpanElement', 'onclick', 'Window'];

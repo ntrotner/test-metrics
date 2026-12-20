@@ -1,1 +1,1 @@
-export * from './format-metric-value';
+export * from './format-metric-value.helpers';

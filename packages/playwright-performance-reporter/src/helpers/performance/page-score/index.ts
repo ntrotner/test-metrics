@@ -1,1 +1,1 @@
-export * from './page-score';
+export * from './page-score.helpers';

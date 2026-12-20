@@ -8,7 +8,7 @@ import {
 } from '@test-metrics/core';
 import {
   TestStepFixture,
-} from '../test-step/test-step.fixture';
+} from '../test-step/test-step.helpers.fixture';
 import {
   createStepFilter,
 } from '.';

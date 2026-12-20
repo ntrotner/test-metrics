@@ -5,7 +5,7 @@ import {
 } from 'vitest';
 import {
   TestStepFixture,
-} from './test-step.fixture';
+} from './test-step.helpers.fixture';
 import {
   buildTestStepIdentifier,
 } from '.';

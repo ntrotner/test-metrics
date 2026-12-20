@@ -1,1 +1,1 @@
-export * from './sampled-chunk';
+export * from './sampled-chunk.helpers';

@@ -1,1 +1,1 @@
-export * from './comparison-baseline';
+export * from './comparison-baseline.helpers';

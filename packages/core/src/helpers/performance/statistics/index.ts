@@ -1,2 +1,2 @@
-export * from './statistics';
+export * from './statistics.helpers';
 export * from './statistics.consts';

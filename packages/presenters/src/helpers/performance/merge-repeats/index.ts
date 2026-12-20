@@ -1,1 +1,1 @@
-export * from './merge-repeats';
+export * from './merge-repeats.helpers';

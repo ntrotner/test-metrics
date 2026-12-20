@@ -1,1 +1,1 @@
-export * from './hook-queue';
+export * from './hook-queue.helpers';

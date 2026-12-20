@@ -1,1 +1,1 @@
-export * from './budget-resolution';
+export * from './budget-resolution.helpers';

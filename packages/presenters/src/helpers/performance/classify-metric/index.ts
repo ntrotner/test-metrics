@@ -1,1 +1,1 @@
-export * from './classify-metric';
+export * from './classify-metric.helpers';

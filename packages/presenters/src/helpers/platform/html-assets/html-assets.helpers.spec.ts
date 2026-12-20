@@ -7,7 +7,7 @@ import {
   chartJsCdnUrl,
   chartJsScriptTag,
   reportContentSecurityPolicy,
-} from './html-assets';
+} from './html-assets.helpers';
 
 describe('HTML assets', () => {
   it('should inline the installed Chart.js bundle', () => {

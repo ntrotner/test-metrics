@@ -1,1 +1,1 @@
-export * from './compare-runs';
+export * from './compare-runs.helpers';

@@ -2,4 +2,4 @@ export {
   diffHeapSnapshots,
   heapSnapshotIds,
   takeHeapSnapshot,
-} from './heap-snapshot';
+} from './heap-snapshot.helpers';

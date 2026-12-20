@@ -50,7 +50,7 @@ const local: NonNullable<XoConfigItem['plugins']>[string] = {
 /**
  * The closed list of file roles under packages/*\/src, see "File roles" in AGENTS.md
  */
-const roleSuffixes = 'observer|plugin|presenter|client|engine|reporter|collector|extension|guards|template|interfaces|consts';
+const roleSuffixes = 'observer|plugin|presenter|client|engine|reporter|collector|extension|helpers|guards|template|interfaces|consts';
 const sourceFiles = 'packages/*/src/**/*.ts';
 const helperGroups = 'performance|network|platform';
 
@@ -132,12 +132,19 @@ const onlyReExports = [
     message: 'An index.ts only re-exports (`export ... from`, `export * from`).',
   },
 ];
+const noReExports = [
+  {
+    selector: 'ExportNamedDeclaration[source], ExportAllDeclaration',
+    message: 'A .helpers.ts file implements its helper; its index.ts re-exports it.',
+  },
+];
 const restrictedSyntax = {
   '**/*.ts': noLocalTypes,
   '**/*.@(plugin|template|extension).ts': [...noLocalTypes, ...noClasses],
   '**/*.interfaces.ts': onlyTypeExports,
   '**/*.consts.ts': [...noLocalTypes, ...onlyConstExports],
   '**/*.guards.ts': [...noLocalTypes, ...onlyGuardExports],
+  '**/*.helpers.ts': [...noLocalTypes, ...noReExports],
   '**/index.ts': [...noLocalTypes, ...onlyReExports],
 };
 
@@ -202,7 +209,7 @@ export default [
     },
   },
   {
-    // Every source file has one role: its name ends in a role suffix of the closed list, or it is a helper named after its folder
+    // Every source file has one role: its name ends in a role suffix of the closed list
     files: [sourceFiles],
     plugins: {
       'check-file': checkFile,
@@ -210,15 +217,15 @@ export default [
     },
     rules: {
       'check-file/filename-naming-convention': ['error', {
-        [sourceFiles]: `@(index|fixtures|+([a-z0-9-])?(.@(${roleSuffixes}))?(.@(spec|fixture)))`,
+        [sourceFiles]: `@(index|fixtures|+([a-z0-9-]).@(${roleSuffixes})?(.@(spec|fixture))|+([a-z0-9-]).@(spec|fixture))`,
       }],
       // The files of a helper take the name of its folder (<2>); the plugin is registered twice, as this check compares the name without its extensions
       'check-helper-file/filename-naming-convention': ['error', {
         'packages/*/src/helpers/*/*/!(index).ts': '<2>',
       }, {ignoreMiddleExtensions: true}],
-      // A file without a role suffix is a helper, and each role lives in its own folder
+      // Each role lives in its own folder
       'check-file/folder-match-with-fex': ['error', {
-        '!(index|fixtures|*.*).ts': `packages/*/src/helpers/@(${helperGroups})/*/`,
+        [withRole('helpers')]: `packages/*/src/helpers/@(${helperGroups})/*/`,
         [withRole('observer')]: 'packages/*/src/browsers/*/observers/',
         [withRole('plugin')]: 'packages/*/src/browsers/*/plugins/',
         [withRole('client')]: 'packages/*/src/browsers/*/',
@@ -354,7 +361,7 @@ export default [
   },
   {
     // Logger is the one writer to the console
-    files: ['packages/core/src/helpers/platform/logger/logger.ts'],
+    files: ['packages/core/src/helpers/platform/logger/logger.helpers.ts'],
     rules: {
       'no-console': 'off',
     },

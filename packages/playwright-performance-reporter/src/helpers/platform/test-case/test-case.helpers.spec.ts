@@ -5,7 +5,7 @@ import {
 } from 'vitest';
 import {
   TestCaseFixture,
-} from './test-case.fixture';
+} from './test-case.helpers.fixture';
 import {
   buildTestCaseIdentifier,
   buildTestPerformance,

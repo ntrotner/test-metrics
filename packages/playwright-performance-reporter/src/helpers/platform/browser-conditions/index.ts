@@ -1,1 +1,1 @@
-export * from './browser-conditions';
+export * from './browser-conditions.helpers';
