@@ -34,3 +34,13 @@ export const attributeKeys = {
   stepName: 'test.step.name',
   repeatEachIndex: 'repeatEachIndex',
 } as const;
+
+/**
+ * Milliseconds to wait for the collector before the export fails
+ */
+export const defaultTimeoutMs = 10_000;
+
+/**
+ * Path of the metrics service of an OTLP/HTTP collector
+ */
+export const metricsPath = '/v1/metrics';

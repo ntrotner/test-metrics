@@ -61,6 +61,16 @@ export type OtlpPresenterOptions = OtlpBuildOptions & {
    * Path of the file to write the OTLP/HTTP JSON request to
    */
   file?: string;
+
+  /**
+   * Headers of the request to the endpoint, e.g. for authorization; `Content-Type` is always `application/json`
+   */
+  headers?: Record<string, string>;
+
+  /**
+   * Milliseconds to wait for the endpoint, 10000 by default
+   */
+  timeoutMs?: number;
 };
 
 /**

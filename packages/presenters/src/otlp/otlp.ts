@@ -10,6 +10,10 @@ import {
   type OtlpRow,
 } from './otlp.interfaces';
 import {
+  defaultTimeoutMs,
+  metricsPath,
+} from './otlp.consts';
+import {
   addChunk,
 } from './otlp-rows';
 import {
@@ -116,7 +120,8 @@ export class OtlpPresenter implements PresenterWriter {
 
     try {
       const request = buildExportRequest([...this.rows.values()], this.options);
-      const results = await Promise.all([this.writeFile(request), this.post(request)]);
+      const body = JSON.stringify(request);
+      const results = await Promise.all([this.writeFile(body), this.post(request, body)]);
       return results.every(Boolean);
     } catch (error) {
       Logger.error(`OTLP presenter could not build the export: ${describeError(error)}`);
@@ -127,15 +132,15 @@ export class OtlpPresenter implements PresenterWriter {
   /**
    * Write the request to the file, if one is configured
    *
-   * @param request OTLP request of the collected metrics
+   * @param body OTLP request of the collected metrics as JSON
    */
-  private async writeFile(request: OtlpExportMetricsServiceRequest): Promise<boolean> {
+  private async writeFile(body: string): Promise<boolean> {
     if (this.options.file === undefined) {
       return true;
     }
 
     try {
-      await fs.promises.writeFile(this.options.file, JSON.stringify(request));
+      await fs.promises.writeFile(this.options.file, body);
       this.isWritten = true;
       return true;
     } catch (error) {
@@ -145,22 +150,105 @@ export class OtlpPresenter implements PresenterWriter {
   }
 
   /**
-   * Send the request to the endpoint, if one is configured
+   * Send the request to the endpoint, if one is configured and there are data points. One attempt, no retry.
    *
-   * @param _request OTLP request of the collected metrics
+   * @param request OTLP request of the collected metrics
+   * @param body the request as JSON
    */
-  private async post(_request: OtlpExportMetricsServiceRequest): Promise<boolean> {
-    if (this.options.endpoint === undefined) {
+  private async post(request: OtlpExportMetricsServiceRequest, body: string): Promise<boolean> {
+    if (this.options.endpoint === undefined || !hasDataPoints(request)) {
       return true;
     }
 
-    Logger.error('OTLP presenter cannot send to an endpoint yet');
-    return false;
+    const url = metricsUrl(this.options.endpoint);
+    if (url === undefined) {
+      Logger.error('OTLP presenter has an invalid endpoint');
+      return false;
+    }
+
+    const target = `${url.origin}${url.pathname}`;
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: requestHeaders(this.options.headers),
+        body,
+        signal: AbortSignal.timeout(this.options.timeoutMs ?? defaultTimeoutMs),
+        redirect: 'error',
+      });
+      await discardBody(response);
+      if (!response.ok) {
+        Logger.error(`OTLP presenter could not send to ${target}: status ${response.status}`);
+        return false;
+      }
+
+      return true;
+    } catch (error) {
+      Logger.error(`OTLP presenter could not send to ${target}: ${describeError(error)}`);
+      return false;
+    }
   }
 }
 
 /**
- * Name and code of an error, without its message that may contain paths or credentials
+ * Release the connection of a response whose body is not read
+ *
+ * @param response response of the collector
+ */
+async function discardBody(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    // The body was already released
+  }
+}
+
+/**
+ * Whether the request has a data point to send
+ *
+ * @param request OTLP request of the collected metrics
+ */
+function hasDataPoints(request: OtlpExportMetricsServiceRequest): boolean {
+  return request.resourceMetrics.some(resource => resource.scopeMetrics.some(scope => scope.metrics.length > 0));
+}
+
+/**
+ * URL of the metrics service, with `/v1/metrics` appended to the path unless present, undefined if invalid
+ *
+ * @param endpoint URL of the collector
+ */
+function metricsUrl(endpoint: string): URL | undefined {
+  if (!URL.canParse(endpoint)) {
+    return undefined;
+  }
+
+  const url = new URL(endpoint);
+  const pathname = url.pathname.replace(/\/+$/, '');
+  url.pathname = pathname.endsWith(metricsPath) ? pathname : `${pathname}${metricsPath}`;
+
+  return url;
+}
+
+/**
+ * Headers of the user with the JSON content type, which replaces any content type of the user
+ *
+ * @param headers headers of the user
+ */
+function requestHeaders(headers: Record<string, string> = {}): Record<string, string> {
+  const userHeaders = Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'content-type');
+  return {...Object.fromEntries(userHeaders), 'Content-Type': 'application/json'};
+}
+
+/**
+ * Code of an error, such as `ECONNREFUSED`, if it has one
+ *
+ * @param error thrown value
+ */
+function errorCode(error: unknown): string | undefined {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+}
+
+/**
+ * Name and code of an error or its cause, without its message that may contain paths or credentials
  *
  * @param error thrown value
  */
@@ -169,6 +257,6 @@ function describeError(error: unknown): string {
     return 'unknown error';
   }
 
-  const code = 'code' in error && typeof error.code === 'string' ? ` ${error.code}` : '';
-  return `${error.name}${code}`;
+  const code = errorCode(error) ?? errorCode(error.cause);
+  return code === undefined ? error.name : `${error.name} ${code}`;
 }
