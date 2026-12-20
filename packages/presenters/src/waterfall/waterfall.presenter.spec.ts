@@ -58,13 +58,16 @@ describe('Waterfall presenter', () => {
     expect(await presenter.close()).toBe(true);
 
     const html = fs.readFileSync(path.join(outputDir, 'waterfall.html'), 'utf8');
-    expect(html).toContain('<h2>chromium &gt; shop.spec.ts &gt; Checkout &rsaquo; Open &lt;cart&gt;</h2>');
-    expect(html).toContain('2 request(s) in 700 ms · <a href="har/step.har">HAR file</a>');
-    expect(html).toContain('https://cdn.ads.net/&lt;ad&gt;.js');
-    expect(html).toContain('net::ERR_BLOCKED');
-    expect(html).toContain('<td>cdn.ads.net</td><td class="number">1</td><td class="number">2.0 MB</td>');
-    expect(html).toContain('<td>shop.com</td><td class="number">1</td><td class="number">2.0 kB</td>');
-    expect(html).toContain('Unreadable HAR file');
+    // Every part is in the report, the list names the missing ones
+    expect([
+      '<h2>chromium &gt; shop.spec.ts &gt; Checkout &rsaquo; Open &lt;cart&gt;</h2>',
+      '2 request(s) in 700 ms · <a href="har/step.har">HAR file</a>',
+      'https://cdn.ads.net/&lt;ad&gt;.js',
+      'net::ERR_BLOCKED',
+      '<td>cdn.ads.net</td><td class="number">1</td><td class="number">2.0 MB</td>',
+      '<td>shop.com</td><td class="number">1</td><td class="number">2.0 kB</td>',
+      'Unreadable HAR file',
+    ].filter(part => !html.includes(part))).toStrictEqual([]);
     expect(html).not.toContain('cdn.jsdelivr.net');
 
     await presenter.delete();

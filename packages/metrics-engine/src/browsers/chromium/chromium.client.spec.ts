@@ -33,6 +33,23 @@ const target = (id: string): CDP.Target => ({
  */
 type NetworkCallback = (event: unknown) => void;
 
+/**
+ * `send` of a CDP client that answers the given commands, ignores the others and records every command it receives
+ *
+ * @param responses each command with the arguments of its callback
+ * @param executedCommands receives every command in order
+ */
+function answering(responses: Array<[string, ...Parameters<SendCallback>]>, executedCommands: string[] = []) {
+  return (command: string, callback: SendCallback) => {
+    executedCommands.push(command);
+    const response = responses.find(([name]) => name === command);
+    if (response !== undefined) {
+      const [, ...callbackArguments] = response;
+      callback(...callbackArguments);
+    }
+  };
+}
+
 describe('Chromium client', () => {
   let chromiumClient: ChromiumClient;
   let mockClient: ChromiumCDPFixture;
@@ -61,7 +78,7 @@ describe('Chromium client', () => {
   });
 
   it('should give the correct browser name', () => {
-    expect(chromiumClient.getBrowserName()).toEqual('chromium');
+    expect(chromiumClient.getBrowserName()).toStrictEqual('chromium');
   });
 
   // oxlint-disable-next-line vitest/no-disabled-tests -- times out against the mocked client, kept for when it is fixed
@@ -70,7 +87,7 @@ describe('Chromium client', () => {
     const response = await chromiumClient.getMetric(testObserver, 'onStart');
 
     expect(connect).toHaveBeenCalled();
-    expect(response).toEqual([]);
+    expect(response).toStrictEqual([]);
   }, 30_000);
 
   // oxlint-disable-next-line vitest/no-disabled-tests -- times out against the mocked client, kept for when it is fixed
@@ -81,163 +98,101 @@ describe('Chromium client', () => {
 
     expect(connectLock.notifyOnUnlock).toHaveBeenCalled();
     expect(connect).not.toHaveBeenCalled();
-    expect(response).toEqual([]);
+    expect(response).toStrictEqual([]);
   }, 30_000);
 
   it('should activate the Performance domain and return the requested metric for UsedJsHeapSizeObserver', async () => {
     const testObserver = new nativeChromiumObservers.usedJsHeapSize();
     const executedCommands: string[] = [];
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Performance.enable') {
-        callback(false);
-      } else if (command === 'Performance.getMetrics') {
-        callback(false, {metrics: [{name: testObserver.chromiumCompatibleName, value: 123}]});
-      }
-    });
+    mockClient.send.mockImplementation(answering([
+      ['Performance.enable', false],
+      ['Performance.getMetrics', false, {metrics: [{name: testObserver.chromiumCompatibleName, value: 123}]}],
+    ], executedCommands));
     const responseStop = await chromiumClient.getMetric(testObserver, 'onStop');
 
     expect(connect).toHaveBeenCalled();
-    expect(executedCommands[0]).toEqual('Performance.enable');
-    expect(executedCommands[1]).toEqual('Performance.getMetrics');
-    expect(responseStop).toEqual([{metric: {[testObserver.name]: 123}}]);
-
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Performance.enable') {
-        callback(true);
-      } else if (command === 'Performance.getMetrics') {
-        callback(true, {});
-      }
+    expect({
+      commands: executedCommands.slice(0, 2),
+      response: responseStop,
+    }).toStrictEqual({
+      commands: ['Performance.enable', 'Performance.getMetrics'],
+      response: [{metric: {[testObserver.name]: 123}}],
     });
+
+    mockClient.send.mockImplementation(answering([['Performance.enable', true], ['Performance.getMetrics', true, {}]], executedCommands));
     const responseFailed = await chromiumClient.getMetric(testObserver, 'onStart');
 
-    expect(connect).toHaveBeenCalled();
-    expect(executedCommands[2]).toEqual('Performance.enable');
-    expect(executedCommands[3]).toEqual('Performance.getMetrics');
-    expect(responseFailed).toEqual([{metric: {}}]);
+    expect({commands: executedCommands.slice(2, 4), response: responseFailed}).toStrictEqual({commands: ['Performance.enable', 'Performance.getMetrics'], response: [{metric: {}}]});
 
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Performance.enable') {
-        callback(true);
-      } else if (command === 'Performance.getMetrics') {
-        callback(false, {metrics: []});
-      }
-    });
+    mockClient.send.mockImplementation(answering([['Performance.enable', true], ['Performance.getMetrics', false, {metrics: []}]], executedCommands));
     const responseEmptyMetrics = await chromiumClient.getMetric(testObserver, 'onStart');
 
-    expect(connect).toHaveBeenCalled();
-    expect(executedCommands[3]).toEqual('Performance.getMetrics');
-    expect(responseEmptyMetrics).toEqual([{metric: {}}]);
+    expect({commands: executedCommands.slice(3, 4), response: responseEmptyMetrics}).toStrictEqual({commands: ['Performance.getMetrics'], response: [{metric: {}}]});
   });
 
   it('should activate the Performance domain and return the requested metric for TotalJsHeapSizeObserver', async () => {
     const testObserver = new nativeChromiumObservers.totalJsHeapSize();
     const executedCommands: string[] = [];
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Performance.enable') {
-        callback(true);
-      } else if (command === 'Performance.getMetrics') {
-        callback(false, {metrics: [{name: testObserver.chromiumCompatibleName, value: 456}]});
-      }
-    });
+    mockClient.send.mockImplementation(answering([
+      ['Performance.enable', true],
+      ['Performance.getMetrics', false, {metrics: [{name: testObserver.chromiumCompatibleName, value: 456}]}],
+    ], executedCommands));
     const responseStop = await chromiumClient.getMetric(testObserver, 'onStop');
 
     expect(connect).toHaveBeenCalled();
-    expect(executedCommands[0]).toEqual('Performance.enable');
-    expect(executedCommands[1]).toEqual('Performance.getMetrics');
-    expect(responseStop).toEqual([{metric: {[testObserver.name]: 456}}]);
-
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Performance.enable') {
-        callback(true);
-      } else if (command === 'Performance.getMetrics') {
-        callback(true, {});
-      }
+    expect({
+      commands: executedCommands.slice(0, 2),
+      response: responseStop,
+    }).toStrictEqual({
+      commands: ['Performance.enable', 'Performance.getMetrics'],
+      response: [{metric: {[testObserver.name]: 456}}],
     });
+
+    mockClient.send.mockImplementation(answering([['Performance.enable', true], ['Performance.getMetrics', true, {}]], executedCommands));
     const responseFailed = await chromiumClient.getMetric(testObserver, 'onStart');
 
-    expect(connect).toHaveBeenCalled();
-    expect(executedCommands[2]).toEqual('Performance.enable');
-    expect(executedCommands[3]).toEqual('Performance.getMetrics');
-    expect(responseFailed).toEqual([{metric: {}}]);
+    expect({commands: executedCommands.slice(2, 4), response: responseFailed}).toStrictEqual({commands: ['Performance.enable', 'Performance.getMetrics'], response: [{metric: {}}]});
 
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Performance.enable') {
-        callback(true);
-      } else if (command === 'Performance.getMetrics') {
-        callback(false, {metrics: []});
-      }
-    });
+    mockClient.send.mockImplementation(answering([['Performance.enable', true], ['Performance.getMetrics', false, {metrics: []}]], executedCommands));
     const responseEmptyMetrics = await chromiumClient.getMetric(testObserver, 'onStart');
 
-    expect(connect).toHaveBeenCalled();
-    expect(executedCommands[3]).toEqual('Performance.getMetrics');
-    expect(responseEmptyMetrics).toEqual([{metric: {}}]);
+    expect({commands: executedCommands.slice(3, 4), response: responseEmptyMetrics}).toStrictEqual({commands: ['Performance.getMetrics'], response: [{metric: {}}]});
   });
 
   it('should activate the Performance domain and return the requested metric for AllPerformanceMetricsObserver', async () => {
     const testObserver = new nativeChromiumObservers.allPerformanceMetrics();
     const executedCommands: string[] = [];
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Performance.enable') {
-        callback(true);
-      } else if (command === 'Performance.getMetrics') {
-        callback(false, {metrics: [{name: 'MetricOne', value: 456}, {name: 'MetricTwo', value: 123}, {name: 'MetricThree', value: 789}]});
-      }
-    });
+    mockClient.send.mockImplementation(answering([
+      ['Performance.enable', true],
+      ['Performance.getMetrics', false, {metrics: [{name: 'MetricOne', value: 456}, {name: 'MetricTwo', value: 123}, {name: 'MetricThree', value: 789}]}],
+    ], executedCommands));
     const responseStop = await chromiumClient.getMetric(testObserver, 'onStop');
 
     expect(connect).toHaveBeenCalled();
-    expect(executedCommands[0]).toEqual('Performance.enable');
-    expect(executedCommands[1]).toEqual('Performance.getMetrics');
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- CDP names its performance metrics in PascalCase
-    expect(responseStop).toEqual([{metric: {MetricOne: 456, MetricTwo: 123, MetricThree: 789}}]);
-
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Performance.enable') {
-        callback(true);
-      } else if (command === 'Performance.getMetrics') {
-        callback(true, {});
-      }
+    expect({
+      commands: executedCommands.slice(0, 2),
+      response: responseStop,
+    }).toStrictEqual({
+      commands: ['Performance.enable', 'Performance.getMetrics'],
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- CDP names its performance metrics in PascalCase
+      response: [{metric: {MetricOne: 456, MetricTwo: 123, MetricThree: 789}}],
     });
+
+    mockClient.send.mockImplementation(answering([['Performance.enable', true], ['Performance.getMetrics', true, {}]], executedCommands));
     const responseFailed = await chromiumClient.getMetric(testObserver, 'onStart');
 
-    expect(connect).toHaveBeenCalled();
-    expect(executedCommands[2]).toEqual('Performance.enable');
-    expect(executedCommands[3]).toEqual('Performance.getMetrics');
-    expect(responseFailed).toEqual([{metric: {}}]);
+    expect({commands: executedCommands.slice(2, 4), response: responseFailed}).toStrictEqual({commands: ['Performance.enable', 'Performance.getMetrics'], response: [{metric: {}}]});
 
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Performance.enable') {
-        callback(true);
-      } else if (command === 'Performance.getMetrics') {
-        callback(false, {metrics: []});
-      }
-    });
+    mockClient.send.mockImplementation(answering([['Performance.enable', true], ['Performance.getMetrics', false, {metrics: []}]], executedCommands));
     const responseEmptyMetrics = await chromiumClient.getMetric(testObserver, 'onStart');
 
-    expect(connect).toHaveBeenCalled();
-    expect(executedCommands[3]).toEqual('Performance.getMetrics');
-    expect(responseEmptyMetrics).toEqual([{metric: {}}]);
+    expect({commands: executedCommands.slice(3, 4), response: responseEmptyMetrics}).toStrictEqual({commands: ['Performance.getMetrics'], response: [{metric: {}}]});
   });
 
   it('should activate multiple domains and return the requested metric for HeapDumpObserver', async () => {
     const testObserver = new nativeChromiumObservers.heapDump({triggerGarbageCollectionOnObserve: true});
     const executedCommands: string[] = [];
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (['HeapProfiler.enable', 'HeapProfiler.collectGarbage'].includes(command)) {
-        callback(true);
-      }
-    });
+    mockClient.send.mockImplementation(answering([['HeapProfiler.enable', true], ['HeapProfiler.collectGarbage', true]], executedCommands));
     mockClient.HeapProfiler.addHeapSnapshotChunk = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
         setTimeout(() => {
@@ -254,8 +209,7 @@ describe('Chromium client', () => {
       });
     const responseStop = await chromiumClient.getMetric(testObserver, 'onSampling');
     expect(connect).toHaveBeenCalled();
-    expect(executedCommands[0]).toEqual('HeapProfiler.enable');
-    expect(responseStop).toEqual([{metric: {heap: 'test'}}]);
+    expect({commands: executedCommands.slice(0, 1), response: responseStop}).toStrictEqual({commands: ['HeapProfiler.enable'], response: [{metric: {heap: 'test'}}]});
 
     mockClient.HeapProfiler.addHeapSnapshotChunk = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
@@ -265,39 +219,29 @@ describe('Chromium client', () => {
         return () => {};
       });
     const responseStart = await chromiumClient.getMetric(testObserver, 'onStart');
-    expect(connect).toHaveBeenCalled();
-    expect(executedCommands[1]).toEqual('HeapProfiler.collectGarbage');
-    expect(executedCommands[2]).toEqual('HeapProfiler.enable');
-    expect(responseStart).toEqual([{metric: {heap: 'test2'}}]);
+    expect({commands: executedCommands.slice(1, 3), response: responseStart}).toStrictEqual({commands: ['HeapProfiler.collectGarbage', 'HeapProfiler.enable'], response: [{metric: {heap: 'test2'}}]});
   });
 
   it('should activate multiple domains and return the requested metric for HeapProfilerSamplingObserver', async () => {
     const testObserver = new nativeChromiumObservers.heapProfilerSampling({triggerGarbageCollectionOnObserve: true});
     const executedCommands: string[] = [];
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (['HeapProfiler.enable', 'HeapProfiler.collectGarbage'].includes(command)) {
-        callback(true);
-      }
-    });
+    mockClient.send.mockImplementation(answering([['HeapProfiler.enable', true], ['HeapProfiler.collectGarbage', true]], executedCommands));
     mockClient.HeapProfiler.stopSampling = vi.fn().mockReturnValue(Promise.resolve({profile: {}}));
     const responseSampling = await chromiumClient.getMetric(testObserver, 'onSampling');
     expect(connect).toHaveBeenCalled();
-    expect(executedCommands[0]).toEqual('HeapProfiler.enable');
-    expect(executedCommands[1]).toEqual('HeapProfiler.collectGarbage');
-    expect(responseSampling).toEqual([{metric: {}}]);
+    expect({commands: executedCommands.slice(0, 2), response: responseSampling}).toStrictEqual({commands: ['HeapProfiler.enable', 'HeapProfiler.collectGarbage'], response: [{metric: {}}]});
 
     const responseStart = await chromiumClient.getMetric(testObserver, 'onStart');
-    expect(connect).toHaveBeenCalled();
-    expect(executedCommands[2]).toEqual('HeapProfiler.enable');
-    expect(executedCommands[3]).toEqual('HeapProfiler.collectGarbage');
-    expect(responseStart).toEqual([{metric: {}}]);
+    expect({commands: executedCommands.slice(2, 4), response: responseStart}).toStrictEqual({commands: ['HeapProfiler.enable', 'HeapProfiler.collectGarbage'], response: [{metric: {}}]});
 
     const responseStop = await chromiumClient.getMetric(testObserver, 'onStop');
-    expect(connect).toHaveBeenCalled();
-    expect(executedCommands[4]).toEqual('HeapProfiler.enable');
-    expect(executedCommands[5]).toEqual('HeapProfiler.collectGarbage');
-    expect(responseStop).toEqual([{metric: {heapProfilerSampling: '{}'}}]);
+    expect({
+      commands: executedCommands.slice(4, 6),
+      response: responseStop,
+    }).toStrictEqual({
+      commands: ['HeapProfiler.enable', 'HeapProfiler.collectGarbage'],
+      response: [{metric: {heapProfilerSampling: '{}'}}],
+    });
   });
 
   it('should activate the Profiler domain and return the cpu usage for CpuProfiler', async () => {
@@ -339,41 +283,35 @@ describe('Chromium client', () => {
     }));
 
     const responseStart = await chromiumClient.getMetric(testObserver, 'onStart');
-    expect(executedCommands[0]).toEqual('Profiler.enable');
     expect(mockClient.Profiler.setSamplingInterval).toHaveBeenCalledWith({interval: 500});
     expect(mockClient.Profiler.start).toHaveBeenCalled();
-    expect(responseStart).toEqual([{metric: {}}]);
+    expect({command: executedCommands[0], response: responseStart}).toStrictEqual({command: 'Profiler.enable', response: [{metric: {}}]});
 
     const responseSampling = await chromiumClient.getMetric(testObserver, 'onSampling');
-    expect(responseSampling).toEqual([{metric: {}}]);
-
     const responseStop = await chromiumClient.getMetric(testObserver, 'onStop');
-    expect(responseStop).toEqual([{
-      metric: {
-        cpuProfileDuration: 5,
-        cpuProfileSampleCount: 4,
-        cpuProfileActiveTime: 3,
-        cpuProfileScriptTime: 2,
-        cpuProfileGarbageCollectorTime: 1,
-        cpuProfileProgramTime: 0,
-        cpuProfileIdleTime: 1,
-      },
-    }]);
+    expect({sampling: responseSampling, stop: responseStop}).toStrictEqual({
+      sampling: [{metric: {}}], stop: [{
+        metric: {
+          cpuProfileDuration: 5,
+          cpuProfileSampleCount: 4,
+          cpuProfileActiveTime: 3,
+          cpuProfileScriptTime: 2,
+          cpuProfileGarbageCollectorTime: 1,
+          cpuProfileProgramTime: 0,
+          cpuProfileIdleTime: 1,
+        },
+      }],
+    });
 
     mockClient.Profiler.stop = vi.fn().mockReturnValue(Promise.reject(new Error('not started')));
     const responseFailed = await chromiumClient.getMetric(testObserver, 'onStop');
-    expect(responseFailed).toEqual([]);
+    expect(responseFailed).toStrictEqual([]);
   });
 
   it('should activate multiple domains and return the requested metric for HeapObjectsTrackingObserver', async () => {
     const testObserver = new nativeChromiumObservers.heapObjectsTracking({triggerGarbageCollectionOnObserve: true});
     const executedCommands: string[] = [];
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (['HeapProfiler.enable', 'HeapProfiler.collectGarbage'].includes(command)) {
-        callback(true);
-      }
-    });
+    mockClient.send.mockImplementation(answering([['HeapProfiler.enable', true], ['HeapProfiler.collectGarbage', true]], executedCommands));
     mockClient.HeapProfiler.addHeapSnapshotChunk = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
         setTimeout(() => {
@@ -393,8 +331,7 @@ describe('Chromium client', () => {
     await chromiumClient.getMetric(testObserver, 'onStart');
     const responseStop = await chromiumClient.getMetric(testObserver, 'onStop');
     expect(connect).toHaveBeenCalled();
-    expect(executedCommands[0]).toEqual('HeapProfiler.enable');
-    expect(responseStop).toEqual([{metric: {heapObjectsTracking: ''}}]);
+    expect({commands: executedCommands.slice(0, 1), response: responseStop}).toStrictEqual({commands: ['HeapProfiler.enable'], response: [{metric: {heapObjectsTracking: ''}}]});
 
     mockClient.HeapProfiler.addHeapSnapshotChunk = vi.fn()
       .mockImplementation((callback: (parameters: unknown) => void) => {
@@ -417,7 +354,7 @@ describe('Chromium client', () => {
   it('should connect to specific target', async () => {
     const response = chromiumClient['buildOptions']('mockTarget');
 
-    expect(response.target).toEqual('mockTarget');
+    expect(response.target).toStrictEqual('mockTarget');
   });
 
   it('should build options with targetId', async () => {
@@ -437,7 +374,7 @@ describe('Chromium client', () => {
       }));
     await chromiumClient.destroy();
 
-    expect(executedCommands[0]).toEqual('IO.close');
+    expect(executedCommands[0]).toStrictEqual('IO.close');
   });
 
   it('should destroy specific client that exist', async () => {
@@ -450,8 +387,8 @@ describe('Chromium client', () => {
     await chromiumClient.destroy('mockClient');
     await chromiumClient.destroy('mockClientNotExisting');
 
-    expect(executedCommands[0]).toEqual('IO.close');
-    expect(executedCommands.length).toEqual(1);
+    expect(executedCommands[0]).toStrictEqual('IO.close');
+    expect(executedCommands.length).toStrictEqual(1);
   });
 
   it('should activate the Network domain and return network activity metrics', async () => {
@@ -459,14 +396,7 @@ describe('Chromium client', () => {
     const executedCommands: string[] = [];
     const networkCallbacks: Record<string, NetworkCallback> = {};
 
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      executedCommands.push(command);
-      if (command === 'Network.enable') {
-        callback(false);
-      } else if (command === 'Network.disable') {
-        callback(false);
-      }
-    });
+    mockClient.send.mockImplementation(answering([['Network.enable', false], ['Network.disable', false]], executedCommands));
 
     mockClient.Network.requestWillBeSent.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks['requestWillBeSent'] = cb;
@@ -510,11 +440,7 @@ describe('Chromium client', () => {
     const testObserver = new nativeChromiumObservers.networkActivity({triggerGarbageCollectionOnObserve: false, includeDetailsInSampling: true});
     const networkCallbacks: Record<string, NetworkCallback> = {};
 
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      if (command === 'Network.enable') {
-        callback(false);
-      }
-    });
+    mockClient.send.mockImplementation(answering([['Network.enable', false]]));
 
     mockClient.Network.requestWillBeSent.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks['requestWillBeSent'] = cb;
@@ -542,11 +468,7 @@ describe('Chromium client', () => {
     const testObserver = new nativeChromiumObservers.networkActivity();
     const networkCallbacks: Record<string, NetworkCallback> = {};
 
-    mockClient.send.mockImplementation((command: string, callback: SendCallback) => {
-      if (command === 'Network.enable') {
-        callback(false);
-      }
-    });
+    mockClient.send.mockImplementation(answering([['Network.enable', false]]));
 
     mockClient.Network.requestWillBeSent.mockImplementation((cb: NetworkCallback) => {
       networkCallbacks['requestWillBeSent'] = cb;
@@ -567,6 +489,6 @@ describe('Chromium client', () => {
 
     const response = await chromiumClient.getMetric(testObserver, 'onSampling');
 
-    expect(response[0]?.metric['networkActivities']).toEqual([]);
+    expect(response[0]?.metric['networkActivities']).toStrictEqual([]);
   });
 });

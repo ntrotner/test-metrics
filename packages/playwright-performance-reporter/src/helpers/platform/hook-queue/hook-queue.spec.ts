@@ -28,7 +28,7 @@ describe('enqueueHook', () => {
     release();
     await Promise.all([first, second]);
 
-    expect(order).toEqual(['testBegin', 'stepBegin']);
+    expect(order).toStrictEqual(['testBegin', 'stepBegin']);
   });
 
   it('should run consecutive step ends concurrently', async () => {
@@ -50,7 +50,7 @@ describe('enqueueHook', () => {
     release();
     await outer;
 
-    expect(order).toEqual(['inner', 'outer']);
+    expect(order).toStrictEqual(['inner', 'outer']);
   });
 
   it('should keep the queue running after a failing hook and pass the error to its caller', async () => {

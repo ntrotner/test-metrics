@@ -50,7 +50,7 @@ describe('CDP session client', () => {
   it('should send commands as promise or with a callback', async () => {
     const client = createCdpSessionClient(session);
 
-    await expect(client.send('Performance.getMetrics')).resolves.toEqual({method: 'Performance.getMetrics'});
+    await expect(client.send('Performance.getMetrics')).resolves.toStrictEqual({method: 'Performance.getMetrics'});
     const callback = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- asserts that the callback form returns nothing
     expect(client.send('Runtime.evaluate', {expression: '1'}, callback)).toBeUndefined();
@@ -76,7 +76,7 @@ describe('CDP session client', () => {
 
     expect(session.send).toHaveBeenCalledWith('Profiler.setSamplingInterval', {interval: 100});
     expect(session.send).toHaveBeenCalledWith('Profiler.start', undefined);
-    expect(listener.mock.calls).toEqual([[{requestId: '1'}]]);
+    expect(listener.mock.calls).toStrictEqual([[{requestId: '1'}]]);
   });
 
   it('should subscribe with on and not look like a promise', async () => {
@@ -101,7 +101,7 @@ describe('CDP session client', () => {
     await developmentTools.connect();
     const metrics = await developmentTools.getMetric(new nativeChromiumObservers.usedJsHeapSize(), 'onStop');
 
-    expect(metrics).toEqual([{
+    expect(metrics).toStrictEqual([{
       metric: {usedJsHeapSize: 10}, id: 'page-1', type: 'page', url: 'https://example.com',
     }]);
   });
@@ -112,7 +112,7 @@ describe('CDP session client', () => {
     await developmentTools.throttlePage(createCdpSessionClient(session), 'https://example.com');
     await new ChromiumSessionClient().throttlePage(createCdpSessionClient(session), 'https://example.com');
 
-    expect(session.send.mock.calls).toEqual([['Emulation.setCPUThrottlingRate', {rate: 4}]]);
+    expect(session.send.mock.calls).toStrictEqual([['Emulation.setCPUThrottlingRate', {rate: 4}]]);
   });
 
   it('should accept a session with send, on and off', () => {
@@ -137,7 +137,7 @@ describe('CDP session client', () => {
     const recordings = await developmentTools.getMetric(new nativeChromiumObservers.requestTiming(), 'onStop');
     const pages = await developmentTools.getMetric(new nativeChromiumObservers.usedJsHeapSize(), 'onStop');
 
-    expect(recordings.map(target => [target.id, target.type])).toEqual([['recording', playwrightTargetType]]);
-    expect(pages).toEqual([]);
+    expect(recordings.map(target => [target.id, target.type])).toStrictEqual([['recording', playwrightTargetType]]);
+    expect(pages).toStrictEqual([]);
   });
 });

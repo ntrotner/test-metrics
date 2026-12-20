@@ -44,7 +44,7 @@ describe('Merge repeats', () => {
       const merged = mergeRepeats(entities, new Map([['a', 1], ['b', 0], ['c', 2], ['single', 0]]), 0.05);
 
       // Sorted 100/200/300: p5 at index 0.1 = 110, p95 at index 1.9 = 290
-      expect(merged).toEqual({
+      expect(merged).toStrictEqual({
         b: {
           ...entities.b,
           duration: 200,
@@ -67,8 +67,8 @@ describe('Merge repeats', () => {
         b: entity('b', 'login', {metrics: {JSHeapUsedSize: flat('gauge', 20, 1)}}),
       }, new Map([['a', 0], ['b', 1]]), 0.05);
 
-      expect(merged['a']?.metrics['JSHeapUsedSize']).toEqual({
-        kind: 'gauge', value: 15, lower: 10.5, upper: 19.5, median: 15, observations: 2,
+      expect(merged['a']?.metrics['JSHeapUsedSize']).toStrictEqual({
+        kind: 'gauge', value: 15, rate: undefined, lower: 10.5, upper: 19.5, median: 15, observations: 2,
       });
       expect(merged['a']?.metrics['JSHeapUsedSize']?.rate).toBeUndefined();
       expect(merged['a']).not.toHaveProperty('finalMetrics');

@@ -197,7 +197,7 @@ describe('Playwright Performance Reporter', () => {
   });
 
   it('should create reporter with passed options', () => {
-    expect(playwrightPerformanceReporter['options']).toEqual(options);
+    expect(playwrightPerformanceReporter['options']).toStrictEqual(options);
   });
 
   it('should fall back to json chunk presenter when no presenters are passed', async () => {
@@ -210,7 +210,7 @@ describe('Playwright Performance Reporter', () => {
       await presenter!.close();
 
       expect(presenter).toBeInstanceOf(nativePresenters.jsonChunkPresenter);
-      expect(fs.readdirSync(outputDir)).toEqual([expect.stringMatching(/^performance-report-\d+\.json$/)]);
+      expect(fs.readdirSync(outputDir)).toStrictEqual([expect.stringMatching(/^performance-report-\d+\.json$/)]);
     } finally {
       process.chdir(cwd);
       fs.rmSync(outputDir, {recursive: true, force: true});
@@ -379,7 +379,7 @@ describe('Playwright Performance Reporter', () => {
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledTimes(2);
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(options.browsers.chromium?.onTest?.metrics[0], 'onStart');
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(options.browsers.chromium?.onTest?.metrics[1], 'onStart');
-      expect(results[pivot]?.[customTest]?.startMetrics.length).toEqual(2);
+      expect(results[pivot]?.[customTest]?.startMetrics.length).toStrictEqual(2);
     });
 
     it('should ignore customMetrics if none are provided', async () => {
@@ -421,11 +421,11 @@ describe('Playwright Performance Reporter', () => {
       const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
       await playwrightPerformanceReporter['executeSamplingMetrics'](results, '1f', '2f', 'onTest', 'chromium');
 
-      expect(playwrightPerformanceReporter['samplingRunner'].get('onTest')?.size).toEqual(1);
+      expect(playwrightPerformanceReporter['samplingRunner'].get('onTest')?.size).toStrictEqual(1);
 
       playwrightPerformanceReporter['destroySamplingRunner']('1f', '2f', 'onTest');
 
-      expect(playwrightPerformanceReporter['samplingRunner'].get('onTest')?.size).toEqual(0);
+      expect(playwrightPerformanceReporter['samplingRunner'].get('onTest')?.size).toStrictEqual(0);
 
       expect(setInterval).toHaveBeenLastCalledWith(expect.any(Function), 10);
       vi.advanceTimersByTime(1000);
@@ -474,8 +474,8 @@ describe('Playwright Performance Reporter', () => {
       const [written] = presenterWrite.mock.calls[0]!;
       expect(written['1f']?.['2f']).toMatchObject({name: 'step', samplingMetrics: [{metric: {usedHeap: 42}}], endMeasurementOffset: 0});
       expect(written['1f']?.['2f']?.endMeasurement).toBeTypeOf('number');
-      expect(written['1f']?.[testCaseParent]).toEqual(results['1f']![testCaseParent]);
-      expect(results['1f']?.['2f']).toBeUndefined();
+      // The sample goes into a copy, the results keep only the test
+      expect({test: written['1f']?.[testCaseParent], step: results['1f']?.['2f']}).toStrictEqual({test: results['1f']![testCaseParent], step: undefined});
     });
 
     it('should not write a sample without a measurement or an active test or step', async () => {
@@ -510,13 +510,15 @@ describe('Playwright Performance Reporter', () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
       const calls: string[] = [];
       let finishStop = () => {};
+      // The stop of a step measures until the test lets it finish
+      const measuring: Record<string, () => Promise<void>> = {
+        onStop: async () => new Promise<void>(resolve => {
+          finishStop = resolve;
+        }),
+      };
       const executeMetrics = vi.fn(async (_results: unknown, _caseId: string, _stepId: string, _hook: string, hookOrder: string) => {
         calls.push(`${hookOrder}:begin`);
-        if (hookOrder === 'onStop') {
-          await new Promise<void>(resolve => {
-            finishStop = resolve;
-          });
-        }
+        await measuring[hookOrder]?.();
 
         calls.push(`${hookOrder}:end`);
       });
@@ -527,12 +529,12 @@ describe('Playwright Performance Reporter', () => {
       await Promise.resolve();
       await Promise.resolve();
 
-      expect(calls).toEqual(['onStop:begin']);
+      expect(calls).toStrictEqual(['onStop:begin']);
 
       finishStop();
       await Promise.all([stepEnd, stepBegin]);
 
-      expect(calls).toEqual(['onStop:begin', 'onStop:end', 'onStart:begin', 'onStart:end', 'onSampling:begin', 'onSampling:end']);
+      expect(calls).toStrictEqual(['onStop:begin', 'onStop:end', 'onStart:begin', 'onStart:end', 'onSampling:begin', 'onSampling:end']);
     });
 
     it('should end nested steps concurrently and end the test after them', async () => {
@@ -657,10 +659,10 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onTestEnd(mockTestCase, mockTestResult);
       await reporter.onStepEnd(mockTestCase, mockTestResult, mockTestStep);
 
-      expect(reporter['budgetStore']).toEqual([
-        {name: 'title > path', metric: {largestContentfulPaint: 3000}},
-        {name: 'title > path', metric: {largestContentfulPaint: 3000}},
-        {name: 'file > path', metric: {largestContentfulPaint: 3000}},
+      expect(reporter['budgetStore']).toStrictEqual([
+        {name: 'title > path', testName: undefined, metric: {largestContentfulPaint: 3000}},
+        {name: 'title > path', testName: undefined, metric: {largestContentfulPaint: 3000}},
+        {name: 'file > path', testName: undefined, metric: {largestContentfulPaint: 3000}},
       ]);
     });
 
@@ -679,8 +681,8 @@ describe('Playwright Performance Reporter', () => {
       reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
-      expect(await reporter.onEnd(result)).toEqual({status: 'failed'});
-      expect(result.status).toEqual('failed');
+      expect(await reporter.onEnd(result)).toStrictEqual({status: 'failed'});
+      expect(result.status).toStrictEqual('failed');
       expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Budget violation'));
     });
 
@@ -689,14 +691,14 @@ describe('Playwright Performance Reporter', () => {
       reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
-      expect(await reporter.onEnd(result)).toEqual({status: 'passed'});
+      expect(await reporter.onEnd(result)).toStrictEqual({status: 'passed'});
       expect(errorSpy).not.toHaveBeenCalled();
     });
 
     it('should skip evaluation without budgets', async () => {
       const reporter = createReporter(undefined);
 
-      expect(await reporter.onEnd(buildResult('passed'))).toEqual({status: 'passed'});
+      expect(await reporter.onEnd(buildResult('passed'))).toStrictEqual({status: 'passed'});
     });
 
     it('should only warn on violation with onViolation warn', async () => {
@@ -706,7 +708,7 @@ describe('Playwright Performance Reporter', () => {
 
       await reporter.onEnd(result);
 
-      expect(result.status).toEqual('passed');
+      expect(result.status).toStrictEqual('passed');
       expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('Budget violation'));
     });
 
@@ -717,7 +719,7 @@ describe('Playwright Performance Reporter', () => {
 
       await reporter.onEnd(result);
 
-      expect(result.status).toEqual('interrupted');
+      expect(result.status).toStrictEqual('interrupted');
     });
 
     it('should enforce budgets when closing presenters fails', async () => {
@@ -726,7 +728,7 @@ describe('Playwright Performance Reporter', () => {
       reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
-      expect(await reporter.onEnd(result)).toEqual({status: 'failed'});
+      expect(await reporter.onEnd(result)).toStrictEqual({status: 'failed'});
       expect(errorSpy).toHaveBeenCalledWith('Error writing report');
     });
 
@@ -776,8 +778,7 @@ describe('Playwright Performance Reporter', () => {
         const {reporter, resolver, calls} = createResolvingReporter(async () => [resolution(10), undefined]);
         const result = buildResult('passed');
 
-        expect(await reporter.onEnd(result)).toEqual({status: 'failed'});
-        expect(calls).toEqual(['resolve', 'violations', 'skipped', 'close']);
+        expect({result: await reporter.onEnd(result), calls}).toStrictEqual({result: {status: 'failed'}, calls: ['resolve', 'violations', 'skipped', 'close']});
         expect(resolver.resolveBudgetRules).toHaveBeenCalledWith({
           rules: [relativeRule, {metric: 'value', max: 100}],
           samples: [{name: 'X', testName: 'T', metric: {value: 12}}],
@@ -802,14 +803,14 @@ describe('Playwright Performance Reporter', () => {
         const {reporter} = createResolvingReporter(async () => [resolution(10), undefined], 'warn');
         const result = buildResult('passed');
 
-        expect(await reporter.onEnd(result)).toEqual({status: 'passed'});
+        expect(await reporter.onEnd(result)).toStrictEqual({status: 'passed'});
         expect(warningSpy).toHaveBeenCalledWith(expect.stringMatching(/^Budget violation: .* \(baseline 10 \+ 10% allowed/));
       });
 
       it('should fail a positive value against a baseline of 0 without a percentage change', async () => {
         const {reporter, resolver} = createResolvingReporter(async () => [resolution(0), undefined]);
 
-        expect(await reporter.onEnd(buildResult('passed'))).toEqual({status: 'failed'});
+        expect(await reporter.onEnd(buildResult('passed'))).toStrictEqual({status: 'failed'});
         expect(resolver.onBudgetViolations).toHaveBeenCalledWith([expect.objectContaining({
           actual: 12,
           limit: 0,
@@ -823,7 +824,7 @@ describe('Playwright Performance Reporter', () => {
       it('should skip a test or step without baseline visibly and keep the run passing', async () => {
         const {reporter, resolver} = createResolvingReporter(async () => [resolution(undefined, 2), undefined]);
 
-        expect(await reporter.onEnd(buildResult('passed'))).toEqual({status: 'passed'});
+        expect(await reporter.onEnd(buildResult('passed'))).toStrictEqual({status: 'passed'});
         expect(resolver.onBudgetViolations).toHaveBeenCalledWith([]);
         expect(resolver.onBudgetSkipped).toHaveBeenCalledWith([expect.objectContaining({
           metric: 'value', name: 'X', testName: 'T', condition: 'unthrottled', baselineRuns: 2, minBaselineRuns: 3,
@@ -837,7 +838,7 @@ describe('Playwright Performance Reporter', () => {
         Object.assign(presenter, {onBudgetSkipped});
         reporter['budgetStore'].push({name: 'X', testName: 'T', metric: {value: 12}});
 
-        expect(await reporter.onEnd(buildResult('passed'))).toEqual({status: 'failed'});
+        expect(await reporter.onEnd(buildResult('passed'))).toStrictEqual({status: 'failed'});
         expect(onBudgetSkipped).toHaveBeenCalledWith([expect.objectContaining({
           metric: 'value', condition: 'unthrottled', baselineRuns: 0, reason: 'No presenter resolves baselines, configure the comparisonPresenter',
         })]);
@@ -850,8 +851,8 @@ describe('Playwright Performance Reporter', () => {
         });
         reporter['budgetStore'].push({name: 'Y', metric: {value: 200}});
 
-        expect(await reporter.onEnd(buildResult('passed'))).toEqual({status: 'failed'});
-        expect(calls).toEqual(['resolve', 'violations', 'skipped', 'close']);
+        expect(await reporter.onEnd(buildResult('passed'))).toStrictEqual({status: 'failed'});
+        expect(calls).toStrictEqual(['resolve', 'violations', 'skipped', 'close']);
         expect(resolver.onBudgetViolations).toHaveBeenCalledWith([expect.objectContaining({name: 'Y', limit: 100})]);
         const reason = 'Resolving the baselines failed: Error: history unreadable';
         expect(resolver.onBudgetSkipped).toHaveBeenCalledWith([expect.objectContaining({name: 'X', reason}), expect.objectContaining({name: 'Y', reason})]);
@@ -892,7 +893,7 @@ describe('Playwright Performance Reporter', () => {
 
       await reporter.onEnd(result);
 
-      expect(result.status).toEqual('passed');
+      expect(result.status).toStrictEqual('passed');
       expect(errorSpy).toHaveBeenCalledWith('Error evaluating budgets', expect.any(String));
       expect(presenter.close).toHaveBeenCalled();
     });
@@ -926,8 +927,7 @@ describe('Playwright Performance Reporter', () => {
 
       expect(firstEngine.setupBrowser).toHaveBeenCalledWith('chromium', {defaultBrowserType: 'chromium', launchOptions: {args: ['--headless', '--remote-debugging-port=9300']}}, undefined);
       expect(secondEngine.setupBrowser).toHaveBeenCalledWith('chromium', {defaultBrowserType: 'chromium', launchOptions: {args: ['--headless', '--remote-debugging-port=9301']}}, undefined);
-      expect(firstEngine.getMetric).toHaveBeenCalledTimes(2);
-      expect(secondEngine.getMetric).toHaveBeenCalledTimes(2);
+      expect([firstEngine.getMetric.mock.calls.length, secondEngine.getMetric.mock.calls.length]).toStrictEqual([2, 2]);
 
       // Steps of the second test are measured in the browser of the second worker
       firstEngine.getMetric.mockClear();
@@ -940,8 +940,8 @@ describe('Playwright Performance Reporter', () => {
     it('should use the configured base port', () => {
       const reporter = new PlaywrightPerformanceReporter({...options, debuggingPort: {perWorker: true, base: 10_000}});
 
-      expect(reporter['withDebuggingPort']({launchOptions: {args: []}}, resultOf(2))).toEqual({launchOptions: {args: ['--remote-debugging-port=10002']}});
-      expect(reporter['withDebuggingPort']({}, resultOf(0))).toEqual({launchOptions: {args: ['--remote-debugging-port=10000']}});
+      expect(reporter['withDebuggingPort']({launchOptions: {args: []}}, resultOf(2))).toStrictEqual({launchOptions: {args: ['--remote-debugging-port=10002']}});
+      expect(reporter['withDebuggingPort']({}, resultOf(0))).toStrictEqual({launchOptions: {args: ['--remote-debugging-port=10000']}});
     });
 
     it('should share the connection of the first worker without perWorker', () => {
@@ -1031,7 +1031,7 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify(chunks)));
       const {status} = await reporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0}) as {status: string};
 
-      expect(presenter.write.mock.calls).toEqual([[chunks[0]], [chunks[1]]]);
+      expect(presenter.write.mock.calls).toStrictEqual([[chunks[0]], [chunks[1]]]);
       expect(status).toBe('failed');
       expect(mockMetricsEngine.destroy).not.toHaveBeenCalled();
     });
@@ -1039,7 +1039,7 @@ describe('Playwright Performance Reporter', () => {
     it('should group the budget samples of the attached chunks by the test name', async () => {
       await reporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify([chunk('a', 1000)])));
 
-      expect(reporter['budgetStore']).toEqual([{name: 'a', testName: 'title > path', metric: {largestContentfulPaint: 1000}}]);
+      expect(reporter['budgetStore']).toStrictEqual([{name: 'a', testName: 'title > path', metric: {largestContentfulPaint: 1000}}]);
     });
 
     it('should ignore tests without measurements and log invalid ones', async () => {
@@ -1093,7 +1093,7 @@ describe('Playwright Performance Reporter', () => {
       const warningSpy = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
       const reporter = createReporter({webkit: {conditions: {cpuSlowdown: 4}}});
 
-      expect(reporter['conditions']).toEqual({});
+      expect(reporter['conditions']).toStrictEqual({});
       expect(warningSpy).toHaveBeenCalledWith('Conditions are only supported for chromium and are ignored for webkit');
     });
 
@@ -1106,7 +1106,7 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onTestBegin(testCase, mockTestResult);
 
       const conditions = reporter['conditions'].chromium;
-      expect(conditions).toEqual(expect.objectContaining({cpuSlowdown: 4, description: 'CPU 4x slowdown'}));
+      expect(conditions).toStrictEqual(expect.objectContaining({cpuSlowdown: 4, description: 'CPU 4x slowdown'}));
       expect(mockMetricsEngine.setupBrowser).toHaveBeenCalledWith('chromium', {defaultBrowserType: 'chromium'}, conditions);
       const [chunk] = presenterWrite.mock.calls[0]!;
       expect(chunk['1f']?.['TEST_CASE_PARENT']?.conditions).toBe(conditions);
@@ -1162,7 +1162,7 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onTestEnd(mockTestCase, mockTestResult);
 
       const [chunk] = presenterWrite.mock.calls[0]!;
-      expect(chunk['1f']?.['TEST_CASE_PARENT']?.execution).toEqual({repeatEachIndex: 2, retry: 1});
+      expect(chunk['1f']?.['TEST_CASE_PARENT']?.execution).toStrictEqual({repeatEachIndex: 2, retry: 1});
       expect(reporter['budgetStore']).toContainEqual({name: 'title > path', testName: 'title > path', metric: {value: 2}});
     });
   });
@@ -1181,7 +1181,7 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onTestBegin(mockTestCase, mockTestResult);
 
       const [chunk] = presenterWrite.mock.calls[0]!;
-      expect(chunk['1f']?.['TEST_CASE_PARENT']?.metadata).toEqual(expect.objectContaining({release: '1.2.3', node: process.version}));
+      expect(chunk['1f']?.['TEST_CASE_PARENT']?.metadata).toStrictEqual(expect.objectContaining({release: '1.2.3', node: process.version}));
     });
 
     it('should pass the budget violations to the presenters before closing them', async () => {
@@ -1208,7 +1208,7 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
 
       expect(presenter.onBudgetViolations).toHaveBeenCalledWith([expect.objectContaining({metric: 'value', actual: 2, limit: 1})]);
-      expect(calls).toEqual(['violations', 'close']);
+      expect(calls).toStrictEqual(['violations', 'close']);
     });
 
     it('should not pass violations without budgets', async () => {
@@ -1253,7 +1253,7 @@ describe('Playwright Performance Reporter', () => {
         [page({totalBlockingTime: 600})],
       ]);
 
-      expect(stopMetrics.at(-1)).toEqual({
+      expect(stopMetrics.at(-1)).toStrictEqual({
         id: 'page-1', type: 'page', url: 'https://example.com', metric: {performanceScore: 50, performanceScoreMissing: 'speedIndex'},
       });
       expect(stopMetrics.filter(entry => 'performanceScore' in entry.metric)).toHaveLength(1);

@@ -64,7 +64,7 @@ describe('Timeline data presenter', () => {
     ]);
 
     // Each execution starts at zero and only spans its own duration, not the offset from the first one
-    expect(timeline).toEqual([
+    expect(timeline).toStrictEqual([
       expect.objectContaining({name: 'Example test', execution: 'case-a', timestamp: 3000}),
       expect.objectContaining({name: 'Example test', execution: 'case-a', timestamp: 0}),
       expect.objectContaining({name: 'Example test', execution: 'case-a', timestamp: 2000}),

@@ -33,7 +33,7 @@ describe('presenter calls', () => {
 
       await deleteFromPresenters(presenters);
 
-      expect(presenters.map(presenter => vi.mocked(presenter.delete).mock.calls.length)).toEqual([1, 1]);
+      expect(presenters.map(presenter => vi.mocked(presenter.delete).mock.calls.length)).toStrictEqual([1, 1]);
     });
   });
 

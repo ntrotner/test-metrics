@@ -24,7 +24,7 @@ describe('stepEntriesOf', () => {
       second: {[testCaseParent]: performanceOf('second test')},
     };
 
-    expect(stepEntriesOf(content)).toEqual([
+    expect(stepEntriesOf(content)).toStrictEqual([
       {caseId: 'first', stepId: testCaseParent, performance: performanceOf('first test')},
       {caseId: 'first', stepId: 'step', performance: performanceOf('first step')},
       {caseId: 'second', stepId: testCaseParent, performance: performanceOf('second test')},
@@ -33,7 +33,7 @@ describe('stepEntriesOf', () => {
 
   it('should skip a test without steps, as read from a malformed chunk', () => {
     // @ts-expect-error -- a chunk read from a file can have a test without steps
-    expect(stepEntriesOf({broken: null, intact: {step: performanceOf('step')}})).toEqual([
+    expect(stepEntriesOf({broken: null, intact: {step: performanceOf('step')}})).toStrictEqual([
       {caseId: 'intact', stepId: 'step', performance: performanceOf('step')},
     ]);
   });

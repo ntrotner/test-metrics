@@ -113,9 +113,9 @@ describe('Long animation frames observer', () => {
 
     expect(observer.name).toBe('longAnimationFrames');
     expect(page.observe).toHaveBeenCalledWith({type: 'long-animation-frame', buffered: false});
-    expect(start).toEqual(expect.objectContaining({loafSupported: 1, loafCount: 0, loafTopScripts: '[]'}));
+    expect(start).toStrictEqual(expect.objectContaining({loafSupported: 1, loafCount: 0, loafTopScripts: '[]'}));
     const {loafTopScripts, ...counts} = stop;
-    expect(counts).toEqual({
+    expect(counts).toStrictEqual({
       loafSupported: 1,
       loafCount: 3,
       totalLoafDuration: 270,
@@ -123,7 +123,7 @@ describe('Long animation frames observer', () => {
       maxLoafDuration: 120,
       totalForcedStyleAndLayoutDuration: 15,
     });
-    expect(JSON.parse(String(loafTopScripts))).toEqual([
+    expect(JSON.parse(String(loafTopScripts))).toStrictEqual([
       {...script('app.js', 140, {forcedStyleAndLayoutDuration: 15}), count: 2},
       {...script('widget.js', 30), count: 1},
     ]);
@@ -140,7 +140,7 @@ describe('Long animation frames observer', () => {
     await observer.onSampling(accumulator, cdp);
 
     expect(page.observe).toHaveBeenCalledWith({type: 'long-animation-frame', buffered: true});
-    expect(JSON.parse(String(accumulator['loafFrames']))).toEqual([{
+    expect(JSON.parse(String(accumulator['loafFrames']))).toStrictEqual([{
       startTime: 5, duration: 70, blockingDuration: 0, scripts: [],
     }]);
   });
@@ -153,7 +153,7 @@ describe('Long animation frames observer', () => {
     await new nativeChromiumObservers.longAnimationFrames().onStop(accumulator, cdp);
 
     expect(page.observe).not.toHaveBeenCalled();
-    expect(accumulator).toEqual({
+    expect(accumulator).toStrictEqual({
       loafSupported: 0,
       loafCount: 0,
       totalLoafDuration: 0,
@@ -172,7 +172,7 @@ describe('Long animation frames observer', () => {
 
     await new nativeChromiumObservers.longAnimationFrames().onStop(accumulator, cdp);
 
-    expect(accumulator).toEqual({});
+    expect(accumulator).toStrictEqual({});
   });
 
   it.each([

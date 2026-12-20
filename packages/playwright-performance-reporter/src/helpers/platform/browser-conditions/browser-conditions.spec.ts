@@ -16,10 +16,10 @@ describe('resolveBrowserConditions', () => {
 
     expect(conditions.chromium).toMatchObject({cpuSlowdown: 4});
     expect(conditions.firefox).toBeUndefined();
-    expect(ignored).toEqual(['firefox']);
+    expect(ignored).toStrictEqual(['firefox']);
   });
 
   it('should resolve nothing without conditions', () => {
-    expect(resolveBrowserConditions({chromium: {}})).toEqual({conditions: {}, ignored: []});
+    expect(resolveBrowserConditions({chromium: {}})).toStrictEqual({conditions: {}, ignored: []});
   });
 });

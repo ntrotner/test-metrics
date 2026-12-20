@@ -130,7 +130,7 @@ describe('Budget helpers', () => {
     it('should report a violated max', () => {
       const violations = evaluateBudgets([{name: 'X', metric: {lcp: 3000}}], [{metric: 'lcp', max: 2500}]);
 
-      expect(violations).toEqual([{
+      expect(violations).toStrictEqual([{
         metric: 'lcp', name: 'X', actual: 3000, limit: 2500, direction: 'max', unit: 'count',
       }]);
     });
@@ -138,7 +138,7 @@ describe('Budget helpers', () => {
     it('should report a violated min', () => {
       const violations = evaluateBudgets([{name: 'X', metric: {lcp: 50}}], [{metric: 'lcp', min: 100}]);
 
-      expect(violations).toEqual([expect.objectContaining({actual: 50, limit: 100, direction: 'min'})]);
+      expect(violations).toStrictEqual([expect.objectContaining({actual: 50, limit: 100, direction: 'min'})]);
     });
 
     it('should evaluate a closed interval', () => {
@@ -156,7 +156,7 @@ describe('Budget helpers', () => {
       ];
       const violations = evaluateBudgets(samples, [{metric: 'value', max: 5, namePattern: '*Profile*'}]);
 
-      expect(violations).toEqual([expect.objectContaining({name: ' > chromium > Profile'})]);
+      expect(violations).toStrictEqual([expect.objectContaining({name: ' > chromium > Profile'})]);
     });
 
     it('should report only the samples that violate', () => {
@@ -166,7 +166,7 @@ describe('Budget helpers', () => {
         {name: 'Z', metric: {value: 2}},
       ];
 
-      expect(evaluateBudgets(samples, [{metric: 'value', max: 5}])).toEqual([expect.objectContaining({name: 'Y', actual: 10})]);
+      expect(evaluateBudgets(samples, [{metric: 'value', max: 5}])).toStrictEqual([expect.objectContaining({name: 'Y', actual: 10})]);
     });
 
     it('should warn without violation if the metric was never measured', () => {
@@ -195,7 +195,7 @@ describe('Budget helpers', () => {
     it('should annotate the unit of known metrics', () => {
       const violations = evaluateBudgets([{name: 'X', metric: {largestContentfulPaint: 3000}}], [{metric: 'largestContentfulPaint', max: 2500}]);
 
-      expect(violations[0]?.unit).toEqual('ms');
+      expect(violations[0]?.unit).toStrictEqual('ms');
     });
   });
 
@@ -203,10 +203,10 @@ describe('Budget helpers', () => {
     it('should describe max and min violations', () => {
       expect(formatBudgetViolation({
         metric: 'largestContentfulPaint', name: ' > Profile', actual: 3120.5, limit: 2500, direction: 'max', unit: 'ms',
-      })).toEqual('Budget violation: metric "largestContentfulPaint" = 3120.5 > 2500 (ms) (test: " > Profile")');
+      })).toStrictEqual('Budget violation: metric "largestContentfulPaint" = 3120.5 > 2500 (ms) (test: " > Profile")');
       expect(formatBudgetViolation({
         metric: 'value', name: 'X', actual: 1, limit: 2, direction: 'min',
-      })).toEqual('Budget violation: metric "value" = 1 < 2 (test: "X")');
+      })).toStrictEqual('Budget violation: metric "value" = 1 < 2 (test: "X")');
     });
   });
 
@@ -220,18 +220,22 @@ describe('Budget helpers', () => {
     ];
 
     it('should check every execution by default', () => {
-      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 2500}]).map(violation => violation.actual)).toEqual([9000, 3000]);
+      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 2500}]).map(violation => violation.actual)).toStrictEqual([9000, 3000]);
     });
 
     it('should check the aggregate of the executions of each test and step', () => {
-      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 2500, aggregate: 'median'}])).toEqual([{
+      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 2500, aggregate: 'median'}])).toStrictEqual([{
         metric: 'lcp', name: 'Open', actual: 3000, limit: 2500, direction: 'max', unit: 'count', aggregate: 'median', executions: 1,
       }]);
-      expect(evaluateBudgets(samples, [{metric: 'lcp', min: 2050, aggregate: 'min'}]).map(violation => [violation.actual, violation.executions])).toEqual([[2000, 3]]);
-      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 8000, aggregate: 'max'}]).map(violation => violation.actual)).toEqual([9000]);
-      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 4000, aggregate: 'mean'}]).map(violation => violation.actual)).toEqual([4366.666_666_666_667]);
-      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 8000, aggregate: 'p95'}]).map(violation => violation.actual)).toEqual([8310]);
-      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 5000, aggregate: 'p75'}]).map(violation => violation.actual)).toEqual([5550]);
+      expect({
+        min: evaluateBudgets(samples, [{metric: 'lcp', min: 2050, aggregate: 'min'}]).map(violation => [violation.actual, violation.executions]),
+        max: evaluateBudgets(samples, [{metric: 'lcp', max: 8000, aggregate: 'max'}]).map(violation => violation.actual),
+        mean: evaluateBudgets(samples, [{metric: 'lcp', max: 4000, aggregate: 'mean'}]).map(violation => violation.actual),
+        p95: evaluateBudgets(samples, [{metric: 'lcp', max: 8000, aggregate: 'p95'}]).map(violation => violation.actual),
+        p75: evaluateBudgets(samples, [{metric: 'lcp', max: 5000, aggregate: 'p75'}]).map(violation => violation.actual),
+      }).toStrictEqual({
+        min: [[2000, 3]], max: [9000], mean: [4366.666_666_666_667], p95: [8310], p75: [5550],
+      });
     });
 
     it.each([
@@ -244,7 +248,7 @@ describe('Budget helpers', () => {
       expect(() => {
         validateBudgetRules([{metric: 'lcp', max: 1, aggregate}]);
       }).not.toThrow();
-      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 1999, aggregate}]).map(violation => [violation.actual, violation.aggregate])).toEqual([[actual, aggregate], [3000, aggregate]]);
+      expect(evaluateBudgets(samples, [{metric: 'lcp', max: 1999, aggregate}]).map(violation => [violation.actual, violation.aggregate])).toStrictEqual([[actual, aggregate], [3000, aggregate]]);
     });
 
     it.each(['p101', 'p-5', 'p1e2', 'p0x10'] as const)('should throw on the unknown aggregate %s', aggregate => {
@@ -260,7 +264,7 @@ describe('Budget helpers', () => {
     it('should describe an aggregated violation', () => {
       expect(formatBudgetViolation({
         metric: 'lcp', name: 'Open', actual: 3000, limit: 2500, direction: 'max', aggregate: 'median', executions: 3,
-      })).toEqual('Budget violation: metric "lcp" median of 3 execution(s) = 3000 > 2500 (test: "Open")');
+      })).toStrictEqual('Budget violation: metric "lcp" median of 3 execution(s) = 3000 > 2500 (test: "Open")');
     });
   });
   describe('isRelativeBudgetRule', () => {
@@ -312,7 +316,7 @@ describe('Budget helpers', () => {
         {identity: {name: 'Open', testName: 'Settings'}, value: undefined, runs: 2},
       ])]);
 
-      expect(violations).toEqual([{
+      expect(violations).toStrictEqual([{
         metric: 'lcp',
         name: 'Open',
         actual: 2400,
@@ -323,23 +327,25 @@ describe('Budget helpers', () => {
           baseline: 2000, allowed: 0.1, change: 0.2, condition: 'unthrottled', baselineRuns: 5,
         },
       }]);
-      expect(skipped).toEqual([{
+      expect(skipped).toStrictEqual([{
         metric: 'lcp',
         namePattern: '*',
+        aggregate: undefined,
         relative: {max: 0.1},
         name: 'Open',
         testName: 'Settings',
         condition: 'unthrottled',
         baselineRuns: 2,
         minBaselineRuns: 3,
+        reason: undefined,
       }]);
     });
 
     it('should skip a test or step the resolution does not know', () => {
       const {violations, skipped} = evaluateBudgetRules(samples, [{metric: 'lcp', relative: {max: 0.1}, namePattern: 'Save'}], [resolved([])]);
 
-      expect(violations).toEqual([]);
-      expect(skipped).toEqual([expect.objectContaining({name: 'Save', testName: 'Profile', baselineRuns: 0})]);
+      expect(violations).toStrictEqual([]);
+      expect(skipped).toStrictEqual([expect.objectContaining({name: 'Save', testName: 'Profile', baselineRuns: 0})]);
     });
 
     it('should check both relative bounds', () => {
@@ -348,9 +354,9 @@ describe('Budget helpers', () => {
         .map(violation => [violation.name, violation.direction, violation.limit, violation.actual]);
 
       // Limits 3000 and 1500
-      expect(check(2000)).toEqual([['Save', 'min', 1500, 900]]);
+      expect(check(2000)).toStrictEqual([['Save', 'min', 1500, 900]]);
       // Limits 1500 and 750
-      expect(check(1000)).toEqual([['Open', 'max', 1500, 2400], ['Open', 'max', 1500, 3000]]);
+      expect(check(1000)).toStrictEqual([['Open', 'max', 1500, 2400], ['Open', 'max', 1500, 3000]]);
     });
 
     it.each<[BudgetRule['aggregate'], number]>([
@@ -364,7 +370,7 @@ describe('Budget helpers', () => {
         metric: 'lcp', relative: {max: 0}, aggregate, namePattern: 'Open',
       }], [resolved([{value: 1000, runs: 3}])]);
 
-      expect(violations.map(violation => [violation.actual, violation.aggregate, violation.executions, violation.relative?.baseline])).toEqual([
+      expect(violations.map(violation => [violation.actual, violation.aggregate, violation.executions, violation.relative?.baseline])).toStrictEqual([
         [actual, aggregate, 2, 1000],
         [3000, aggregate, 1, 1000],
       ]);
@@ -373,24 +379,25 @@ describe('Budget helpers', () => {
     it('should skip the whole rule without a baseline of the rule', () => {
       const {violations, skipped} = evaluateBudgetRules(samples, [{metric: 'lcp', relative: {min: 0.1}, aggregate: 'median'}], [resolved([{value: undefined, runs: 1}])]);
 
-      expect(violations).toEqual([]);
-      expect(skipped).toEqual([{
-        metric: 'lcp', namePattern: '*', aggregate: 'median', relative: {min: 0.1}, condition: 'unthrottled', baselineRuns: 1, minBaselineRuns: 3,
+      expect(violations).toStrictEqual([]);
+      expect(skipped).toStrictEqual([{
+        metric: 'lcp', namePattern: '*', aggregate: 'median', relative: {min: 0.1}, name: undefined, testName: undefined,
+        condition: 'unthrottled', baselineRuns: 1, minBaselineRuns: 3, reason: undefined,
       }]);
     });
 
     it('should skip relative rules without a resolution and still check static rules', () => {
       const {violations, skipped} = evaluateBudgetRules(samples, [{metric: 'lcp', relative: {max: 0.1}, aggregate: 'max'}, {metric: 'lcp', max: 2900}], []);
 
-      expect(violations).toEqual([expect.objectContaining({actual: 3000, limit: 2900})]);
-      expect(skipped).toEqual([expect.objectContaining({metric: 'lcp', baselineRuns: 0, reason: 'No baseline was resolved'})]);
-      expect(evaluateBudgets(samples, [{metric: 'lcp', relative: {max: 0.1}}])).toEqual([]);
+      expect(violations).toStrictEqual([expect.objectContaining({actual: 3000, limit: 2900})]);
+      expect(skipped).toStrictEqual([expect.objectContaining({metric: 'lcp', baselineRuns: 0, reason: 'No baseline was resolved'})]);
+      expect(evaluateBudgets(samples, [{metric: 'lcp', relative: {max: 0.1}}])).toStrictEqual([]);
     });
 
     it('should warn without skip if the metric was never measured', () => {
       const {skipped} = evaluateBudgetRules(samples, [{metric: 'cls', relative: {max: 0.1}}], [resolved([])]);
 
-      expect(skipped).toEqual([]);
+      expect(skipped).toStrictEqual([]);
       expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('never measured'));
     });
 
@@ -402,7 +409,7 @@ describe('Budget helpers', () => {
       ];
       const evaluate = (rule: BudgetRule) => evaluateBudgetRules(zero, [rule], [resolved([{value: 0, runs: 3}])]).violations;
 
-      expect(evaluate({metric: 'shift', relative: {max: 0.5}, aggregate: 'max'})).toEqual([expect.objectContaining({
+      expect(evaluate({metric: 'shift', relative: {max: 0.5}, aggregate: 'max'})).toStrictEqual([expect.objectContaining({
         name: 'B',
         actual: 0.2,
         limit: 0,
@@ -411,7 +418,7 @@ describe('Budget helpers', () => {
           baseline: 0, allowed: 0.5, change: undefined, condition: 'unthrottled', baselineRuns: 3,
         },
       })]);
-      expect(evaluate({metric: 'shift', relative: {min: 0.5}, aggregate: 'max'}).map(violation => [violation.name, violation.limit])).toEqual([['C', 0]]);
+      expect(evaluate({metric: 'shift', relative: {min: 0.5}, aggregate: 'max'}).map(violation => [violation.name, violation.limit])).toStrictEqual([['C', 0]]);
     });
 
     it('should describe a relative violation', () => {
@@ -427,7 +434,7 @@ describe('Budget helpers', () => {
         relative: {
           baseline: 2000, allowed: 0.1, change: 0.2, condition: 'unthrottled', baselineRuns: 5,
         },
-      })).toEqual('Budget violation: metric "largestContentfulPaint" median of 3 execution(s) = 2400 > 2200 (ms) '
+      })).toStrictEqual('Budget violation: metric "largestContentfulPaint" median of 3 execution(s) = 2400 > 2200 (ms) '
         + '(baseline 2000 + 10% allowed, change +20%, median of 5 run(s) under "unthrottled") (test: "Open")');
       expect(formatBudgetViolation({
         metric: 'shift',
@@ -438,16 +445,16 @@ describe('Budget helpers', () => {
         relative: {
           baseline: 0, allowed: 0.07, condition: 'CPU 4x slowdown', baselineRuns: 3,
         },
-      })).toEqual('Budget violation: metric "shift" = -0.1 < 0 (baseline 0 - 7% allowed, change undefined for a baseline of 0, median of 3 run(s) under "CPU 4x slowdown") (test: "C")');
+      })).toStrictEqual('Budget violation: metric "shift" = -0.1 < 0 (baseline 0 - 7% allowed, change undefined for a baseline of 0, median of 3 run(s) under "CPU 4x slowdown") (test: "C")');
     });
 
     it('should describe a skipped rule', () => {
       expect(formatBudgetSkip({
         metric: 'lcp', namePattern: '*', relative: {max: 0.1}, name: 'Open', testName: 'Settings', condition: 'unthrottled', baselineRuns: 2, minBaselineRuns: 3,
-      })).toEqual('Budget rule skipped: metric "lcp" relative to the baseline has 2 of 3 required baseline run(s) under "unthrottled" (test: "Settings > Open")');
+      })).toStrictEqual('Budget rule skipped: metric "lcp" relative to the baseline has 2 of 3 required baseline run(s) under "unthrottled" (test: "Settings > Open")');
       expect(formatBudgetSkip({
         metric: 'lcp', namePattern: 'Open*', aggregate: 'p95', relative: {min: 0.1}, condition: 'unthrottled', baselineRuns: 0, reason: 'No presenter resolves baselines',
-      })).toEqual('Budget rule skipped: metric "lcp" p95 relative to the baseline has no baseline under "unthrottled": No presenter resolves baselines (tests: "Open*")');
+      })).toStrictEqual('Budget rule skipped: metric "lcp" p95 relative to the baseline has no baseline under "unthrottled": No presenter resolves baselines (tests: "Open*")');
     });
   });
 });

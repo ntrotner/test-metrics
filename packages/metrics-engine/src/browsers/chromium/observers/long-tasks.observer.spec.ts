@@ -84,10 +84,10 @@ describe('LongTasksObserver', () => {
     await observer.onSampling(accumulator, cdp);
     await observer.onStop(accumulator, cdp);
 
-    expect(observer.name).toEqual('longTasks');
-    expect(observer.plugins).toEqual([]);
-    expect(client.send.mock.calls.map((call: unknown[]) => call[0])).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate']);
-    expect(client.send.mock.calls[0]?.[1]).toEqual(expect.objectContaining({returnByValue: true}));
+    expect(observer.name).toStrictEqual('longTasks');
+    expect(observer.plugins).toStrictEqual([]);
+    expect(client.send.mock.calls.map((call: unknown[]) => call[0])).toStrictEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate']);
+    expect(client.send.mock.calls[0]?.[1]).toStrictEqual(expect.objectContaining({returnByValue: true}));
   });
 
   it('should compute the long task aggregates and the total blocking time', async () => {
@@ -100,13 +100,13 @@ describe('LongTasksObserver', () => {
     page.emit([312.4, 87.2]);
     await observer.onStop(stop, cdp);
 
-    expect(start).toEqual({
+    expect(start).toStrictEqual({
       longTaskCount: 0, totalLongTasksDuration: 0, totalBlockingTime: 0, maxLongTaskDuration: 0,
     });
-    expect(stop['longTaskCount']).toEqual(2);
+    expect(stop['longTaskCount']).toStrictEqual(2);
     expect(stop['totalLongTasksDuration']).toBeCloseTo(399.6);
     expect(stop['totalBlockingTime']).toBeCloseTo(299.6);
-    expect(stop['maxLongTaskDuration']).toEqual(312.4);
+    expect(stop['maxLongTaskDuration']).toStrictEqual(312.4);
   });
 
   it('should install the observer once without buffered entries and reset on every start', async () => {
@@ -122,7 +122,7 @@ describe('LongTasksObserver', () => {
 
     expect(page.observe).toHaveBeenCalledTimes(1);
     expect(page.observe).toHaveBeenCalledWith({type: 'longtask', buffered: false});
-    expect(stop).toEqual(expect.objectContaining({longTaskCount: 1, totalBlockingTime: 10}));
+    expect(stop).toStrictEqual(expect.objectContaining({longTaskCount: 1, totalBlockingTime: 10}));
   });
 
   it('should accumulate on sampling without resetting', async () => {
@@ -137,8 +137,8 @@ describe('LongTasksObserver', () => {
     page.emit([80]);
     await observer.onSampling(secondSample, cdp);
 
-    expect(firstSample).toEqual(expect.objectContaining({longTaskCount: 1, totalBlockingTime: 20}));
-    expect(secondSample).toEqual(expect.objectContaining({longTaskCount: 2, totalBlockingTime: 50, maxLongTaskDuration: 80}));
+    expect(firstSample).toStrictEqual(expect.objectContaining({longTaskCount: 1, totalBlockingTime: 20}));
+    expect(secondSample).toStrictEqual(expect.objectContaining({longTaskCount: 2, totalBlockingTime: 50, maxLongTaskDuration: 80}));
   });
 
   it('should install the observer with buffered entries when reading a new document', async () => {
@@ -155,7 +155,7 @@ describe('LongTasksObserver', () => {
     const accumulator = {};
 
     await expect(observer.onStop(accumulator, cdp)).resolves.toBeUndefined();
-    expect(accumulator).toEqual({
+    expect(accumulator).toStrictEqual({
       longTaskCount: 0, totalLongTasksDuration: 0, totalBlockingTime: 0, maxLongTaskDuration: 0,
     });
   });
@@ -172,6 +172,6 @@ describe('LongTasksObserver', () => {
     const accumulator = {};
 
     await expect(observer.onStop(accumulator, cdp)).resolves.toBeUndefined();
-    expect(accumulator).toEqual({});
+    expect(accumulator).toStrictEqual({});
   });
 });

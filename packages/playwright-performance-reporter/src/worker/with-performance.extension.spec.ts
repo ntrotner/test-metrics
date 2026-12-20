@@ -50,15 +50,20 @@ describe('withPerformance', () => {
     const testInfo = {attach: vi.fn()};
     const context = {};
 
+    let stepResult: string | undefined;
     await fixture({context, browserName: 'chromium'}, async () => {
-      expect(await test.step('Open profile', async () => 'done')).toBe('done');
+      stepResult = await test.step('Open profile', async () => 'done');
     }, testInfo);
 
-    expect(settings).toEqual({auto: true});
-    expect(mockCollector.observeContext).toHaveBeenCalledWith(context);
-    expect(mockCollector.testBegin).toHaveBeenCalled();
-    expect(mockCollector.stepBegin).toHaveBeenCalledWith('Open profile');
-    expect(mockCollector.stepEnd).toHaveBeenCalled();
+    expect({settings, stepResult}).toStrictEqual({settings: {auto: true}, stepResult: 'done'});
+    expect({
+      observed: mockCollector.observeContext.mock.calls,
+      testBegins: mockCollector.testBegin.mock.calls.length,
+      stepBegins: mockCollector.stepBegin.mock.calls,
+      stepEnds: mockCollector.stepEnd.mock.calls.length,
+    }).toStrictEqual({
+      observed: [[context]], testBegins: 1, stepBegins: [['Open profile']], stepEnds: 1,
+    });
     expect(testInfo.attach).toHaveBeenCalledWith('playwright-performance-reporter', {body: '[{"case":{}}]', contentType: 'application/json'});
     await test.step.skip('Skipped', async () => {});
     expect(base.step.skip).toHaveBeenCalledWith('Skipped', expect.any(Function));

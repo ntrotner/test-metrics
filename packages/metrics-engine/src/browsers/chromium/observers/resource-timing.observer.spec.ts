@@ -90,9 +90,9 @@ describe('Resource timing observer', () => {
     await observer.onSampling({}, client);
     await observer.onStop({}, client);
 
-    expect(observer.plugins).toEqual([]);
-    expect(mockClient.send.mock.calls.map((call: unknown[]) => call[0])).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate']);
-    expect(mockClient.send.mock.calls[0]?.[1]).toEqual(expect.objectContaining({returnByValue: true}));
+    expect(observer.plugins).toStrictEqual([]);
+    expect(mockClient.send.mock.calls.map((call: unknown[]) => call[0])).toStrictEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate']);
+    expect(mockClient.send.mock.calls[0]?.[1]).toStrictEqual(expect.objectContaining({returnByValue: true}));
   });
 
   it('should break down the phases of each resource and aggregate them', async () => {
@@ -103,7 +103,7 @@ describe('Resource timing observer', () => {
     await observer.onStop(accumulator, client);
 
     const {resourceTimings, ...aggregates} = accumulator;
-    expect(resourceTimings).toEqual([{
+    expect(resourceTimings).toStrictEqual([{
       name: 'https://example.com/app.js',
       initiatorType: 'script',
       nextHopProtocol: 'h2',
@@ -122,7 +122,7 @@ describe('Resource timing observer', () => {
     }, expect.objectContaining({
       nextHopProtocol: '', dnsTime: 0, tcpTime: 0, tlsTime: 0, requestTime: 0, responseTime: 0, cached: false, timingHidden: true,
     }), expect.objectContaining({cached: true, timingHidden: false})]);
-    expect(aggregates).toEqual({
+    expect(aggregates).toStrictEqual({
       totalResources: 3,
       totalTransferSize: 1300,
       totalEncodedBodySize: 2000,
@@ -147,7 +147,7 @@ describe('Resource timing observer', () => {
     await observer.onSampling(accumulator, client);
 
     expect(accumulator).not.toHaveProperty('resourceTimings');
-    expect(accumulator['totalResources']).toEqual(1);
+    expect(accumulator['totalResources']).toStrictEqual(1);
   });
 
   it('should write zero aggregates for an empty buffer', async () => {
@@ -158,7 +158,7 @@ describe('Resource timing observer', () => {
     await observer.onStop(accumulator, client);
 
     const {resourceTimings, ...aggregates} = accumulator;
-    expect(resourceTimings).toEqual([]);
+    expect(resourceTimings).toStrictEqual([]);
     expect(Object.values(aggregates).every(value => value === 0)).toBe(true);
   });
 
@@ -170,7 +170,7 @@ describe('Resource timing observer', () => {
     await new nativeChromiumObservers.resourceTiming({bufferSize: 1000}).onStop({}, client);
     await new nativeChromiumObservers.resourceTiming({bufferSize: Number.NaN}).onStop({}, client);
 
-    expect(setResourceTimingBufferSize.mock.calls).toEqual([[500], [1000], [500]]);
+    expect(setResourceTimingBufferSize.mock.calls).toStrictEqual([[500], [1000], [500]]);
   });
 
   it.each([
@@ -187,14 +187,14 @@ describe('Resource timing observer', () => {
 
     await observer.onStop(accumulator, client);
 
-    expect(accumulator).toEqual({existing: 1});
+    expect(accumulator).toStrictEqual({existing: 1});
   });
 
   it('should report the phase totals in milliseconds', () => {
     for (const metric of ['totalDnsTime', 'totalTcpTime', 'totalTlsTime', 'totalRequestTime', 'totalResponseTime', 'totalRedirectTime', 'totalBlockedTime']) {
-      expect(metricUnit(metric)).toEqual('ms');
+      expect(metricUnit(metric)).toStrictEqual('ms');
     }
 
-    expect(metricUnit('totalTransferSize')).toEqual('bytes');
+    expect(metricUnit('totalTransferSize')).toStrictEqual('bytes');
   });
 });

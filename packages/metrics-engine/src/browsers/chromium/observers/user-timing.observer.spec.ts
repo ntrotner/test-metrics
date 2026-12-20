@@ -112,10 +112,10 @@ describe('User timing observer', () => {
     await observer.onStop(stop, cdp);
 
     expect(observer.name).toBe('userTiming');
-    expect(page.observe.mock.calls.map(([options]) => options as unknown)).toEqual([
+    expect(page.observe.mock.calls.map(([options]) => structuredClone(options) as unknown)).toStrictEqual([
       {type: 'mark', buffered: false}, {type: 'measure', buffered: false}, {type: 'element', buffered: false},
     ]);
-    expect(stop).toEqual({
+    expect(stop).toStrictEqual({
       'userTiming:mark:route-start': 1200,
       'userTiming:measure:editor_ready': 360,
       'userTiming:element:hero': 1500,
@@ -145,7 +145,7 @@ describe('User timing observer', () => {
     await observer.onSampling(accumulator, cdp);
 
     expect(page.observe).toHaveBeenCalledWith({type: 'mark', buffered: true});
-    expect(accumulator).toEqual({
+    expect(accumulator).toStrictEqual({
       'app:measure:api:users': 10,
       'app:measure:api:posts': 20,
       appMarkCount: 0,
@@ -163,7 +163,7 @@ describe('User timing observer', () => {
 
     await new nativeChromiumObservers.userTiming().onStop(accumulator, cdp);
 
-    expect(accumulator).toEqual({});
+    expect(accumulator).toStrictEqual({});
   });
 
   it.each([

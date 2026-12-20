@@ -49,7 +49,7 @@ describe('Heap snapshot helpers', () => {
     const nodes: unknown[] = [];
     forEachHeapNode(before, node => nodes.push(node));
 
-    expect(nodes).toEqual([
+    expect(nodes).toStrictEqual([
       {
         id: 3, className: 'Window', selfSize: 100, detached: false,
       },
@@ -57,11 +57,11 @@ describe('Heap snapshot helpers', () => {
         id: 5, className: 'Cart', selfSize: 40, detached: false,
       },
     ]);
-    expect(heapSnapshotIds(before)).toEqual(new Set([3, 5]));
+    expect(heapSnapshotIds(before)).toStrictEqual(new Set([3, 5]));
   });
 
   it('should group the added objects by class and count detached DOM nodes', () => {
-    expect(diffHeapSnapshots(heapSnapshotIds(before), after, 3)).toEqual({
+    expect(diffHeapSnapshots(heapSnapshotIds(before), after, 3)).toStrictEqual({
       addedObjects: 6,
       addedBytes: 328,
       detachedNodes: 2,
@@ -76,7 +76,7 @@ describe('Heap snapshot helpers', () => {
   it('should support snapshots without detachedness and name closures and strings by type', () => {
     const old = snapshot([[2, 0, 1, 16], [5, 4, 2, 32]], ['type', 'name', 'id', 'self_size']);
 
-    expect(diffHeapSnapshots(new Set(), old).topClasses).toEqual([
+    expect(diffHeapSnapshots(new Set(), old).topClasses).toStrictEqual([
       {name: '(closure)', count: 1, selfSize: 32},
       {name: '(string)', count: 1, selfSize: 16},
     ]);
@@ -93,15 +93,13 @@ describe('Heap snapshot helpers', () => {
 
   it('should take concurrent snapshots of a target one after another, as their chunks share one event', async () => {
     const listeners = new Set<(event: {chunk: string}) => void>();
-    let call = 0;
     const client = new ChromiumCDPFixture();
     client.HeapProfiler.addHeapSnapshotChunk.mockImplementation((listener: (event: {chunk: string}) => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     });
-    client.HeapProfiler.takeHeapSnapshot.mockImplementation(async () => {
-      call++;
-      const name = call === 1 ? 'first' : 'second';
+    // Each snapshot streams its chunks in two parts, with the other snapshot running in between
+    const stream = async (name: string) => {
       for (const listener of listeners) {
         listener({chunk: `${name}-a|`});
       }
@@ -110,17 +108,21 @@ describe('Heap snapshot helpers', () => {
       for (const listener of listeners) {
         listener({chunk: `${name}-b`});
       }
+    };
 
-      if (call === 1) {
+    client.HeapProfiler.takeHeapSnapshot
+      .mockImplementationOnce(async () => {
+        await stream('first');
         throw new Error('Target closed');
-      }
-
-      return {};
-    });
+      })
+      .mockImplementationOnce(async () => {
+        await stream('second');
+        return {};
+      });
 
     const [first, second] = await Promise.allSettled([takeHeapSnapshot(client.client), takeHeapSnapshot(client.client)]);
 
     expect(first.status).toBe('rejected');
-    expect(second).toEqual({status: 'fulfilled', value: 'second-a|second-b'});
+    expect(second).toStrictEqual({status: 'fulfilled', value: 'second-a|second-b'});
   });
 });

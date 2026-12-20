@@ -17,9 +17,9 @@ describe('TestCase helpers', () => {
       const name = 'stepName';
       const result = buildTestPerformance(name);
 
-      expect(result.name).toEqual(name);
-      expect(result.startMetrics.length).toEqual(0);
-      expect(result.stopMetrics.length).toEqual(0);
+      expect(result.name).toStrictEqual(name);
+      expect(result.startMetrics.length).toStrictEqual(0);
+      expect(result.stopMetrics.length).toStrictEqual(0);
     });
   });
 
@@ -28,16 +28,16 @@ describe('TestCase helpers', () => {
       const input = new TestCaseFixture('123', ['some', 'path']);
       const result = buildTestCaseIdentifier(input);
 
-      expect(result.id).toEqual(input.id);
-      expect(result.name).toEqual('some > path');
+      expect(result.id).toStrictEqual(input.id);
+      expect(result.name).toStrictEqual('some > path');
     });
 
     it('should pass id and return empty string for empty titlePath', () => {
       const input = new TestCaseFixture('123', []);
       const result = buildTestCaseIdentifier(input);
 
-      expect(result.id).toEqual(input.id);
-      expect(result.name).toEqual('');
+      expect(result.id).toStrictEqual(input.id);
+      expect(result.name).toStrictEqual('');
     });
   });
 });

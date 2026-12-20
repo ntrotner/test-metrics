@@ -51,9 +51,9 @@ describe('Request timing observer', () => {
     );
     await observer.onStop(stop, client);
 
-    expect(observer.capabilities).toEqual(['playwright']);
-    expect(start).toEqual(expect.objectContaining({requestCount: 0, requestDurationP95: 0, slowestRequests: '[]'}));
-    expect(stop).toEqual({
+    expect(observer.capabilities).toStrictEqual(['playwright']);
+    expect(start).toStrictEqual(expect.objectContaining({requestCount: 0, requestDurationP95: 0, slowestRequests: '[]'}));
+    expect(stop).toStrictEqual({
       requestCount: 4,
       requestFailedCount: 1,
       requestDurationP50: 200,
@@ -86,7 +86,7 @@ describe('Request timing observer', () => {
 
     expect(accumulator).not.toHaveProperty('requestTtfbP95');
     expect(accumulator['requestCount']).toBe(1);
-    expect(unknown).toEqual({});
+    expect(unknown).toStrictEqual({});
   });
 
   it('should read the requests of the latest source registered for a client', async () => {
@@ -130,8 +130,8 @@ describe('Request timing observer', () => {
     const requests = await developmentTools.getMetric(new nativeChromiumObservers.requestTiming(), 'onStop');
     const vitals = await developmentTools.getMetric(new nativeChromiumObservers.webVitals(), 'onStop');
 
-    expect(requests.map(target => target.id)).toEqual(['playwright']);
-    expect(vitals.map(target => target.id)).toEqual(['page-1']);
+    expect(requests.map(target => target.id)).toStrictEqual(['playwright']);
+    expect(vitals.map(target => target.id)).toStrictEqual(['page-1']);
   });
 
   it.each([

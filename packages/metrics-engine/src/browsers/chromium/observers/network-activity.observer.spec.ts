@@ -105,7 +105,7 @@ describe('Network activity observer', () => {
     page.fail('4', 1001);
     await observer.onStop(accumulator, page.cdp);
 
-    expect(accumulator).toEqual(expect.objectContaining({
+    expect(accumulator).toStrictEqual(expect.objectContaining({
       totalNetworkRequests: 3,
       totalNetworkDocumentRequests: 1,
       totalNetworkDocumentTransferSize: 5000,
@@ -126,7 +126,7 @@ describe('Network activity observer', () => {
     other.request('1', 'https://cdn.ads.net/ad.js', 'Script', 2000);
     other.request('2', 'https://shop.com/', 'Document', 2000);
     await withHosts.onStop(hosts, other.cdp);
-    expect(hosts).toEqual(expect.objectContaining({totalNetworkThirdPartyRequests: 1}));
+    expect(hosts).toStrictEqual(expect.objectContaining({totalNetworkThirdPartyRequests: 1}));
   });
 
   it('should write the requests since the start into a HAR file, with redirects as separate entries', async () => {

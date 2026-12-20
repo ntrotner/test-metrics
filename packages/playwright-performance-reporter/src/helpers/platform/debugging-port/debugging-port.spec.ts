@@ -11,7 +11,7 @@ import {
 describe('debugging port helpers', () => {
   describe('withDebuggingPortArgument', () => {
     it('should replace the debugging port and keep the other arguments', () => {
-      expect(withDebuggingPortArgument(['--headless', '--remote-debugging-port=9222'], 9224)).toEqual(['--headless', '--remote-debugging-port=9224']);
+      expect(withDebuggingPortArgument(['--headless', '--remote-debugging-port=9222'], 9224)).toStrictEqual(['--headless', '--remote-debugging-port=9224']);
     });
   });
 

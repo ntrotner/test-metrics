@@ -25,16 +25,16 @@ describe('Metrics engine', () => {
 
   it('should select the correct browser from input', () => {
     void metricsEngine.setupBrowser('chromium', {});
-    expect(metricsEngine.getBrowser()).toEqual('chromium');
+    expect(metricsEngine.getBrowser()).toStrictEqual('chromium');
 
     void metricsEngine.setupBrowser('firefox', {});
-    expect(metricsEngine.getBrowser()).toEqual('firefox');
+    expect(metricsEngine.getBrowser()).toStrictEqual('firefox');
 
     void metricsEngine.setupBrowser('webkit', {});
-    expect(metricsEngine.getBrowser()).toEqual('webkit');
+    expect(metricsEngine.getBrowser()).toStrictEqual('webkit');
 
     void metricsEngine.setupBrowser('chrome', {});
-    expect(metricsEngine.getBrowser()).toEqual(undefined);
+    expect(metricsEngine.getBrowser()).toStrictEqual(undefined);
   });
 
   it('should not invoke the destroy hook if no browser is setted up', () => {
@@ -63,7 +63,7 @@ describe('Metrics engine', () => {
 
     const metricObserver = new nativeChromiumObservers.usedJsHeapSize();
     const response = await metricsEngine.getMetric(metricObserver, 'onStart');
-    expect(response).toEqual(undefined);
+    expect(response).toStrictEqual(undefined);
   });
 
   it('should collect all metric by browser', async () => {
@@ -72,6 +72,6 @@ describe('Metrics engine', () => {
     const metricObserver = new nativeChromiumObservers.usedJsHeapSize();
     const metric = await metricsEngine.getMetric(metricObserver, 'onStop');
 
-    expect(metric).toEqual([{metric1: 123}, {metric2: 456}]);
+    expect(metric).toStrictEqual([{metric1: 123}, {metric2: 456}]);
   });
 });

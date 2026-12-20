@@ -23,12 +23,12 @@ const timeline = [
 
 describe('Metrics summary', () => {
   it('should list the metrics of a test, sorted by name', () => {
-    expect(availableMetricsOf(timeline, 'checkout')).toEqual(['heap', 'nodes']);
-    expect(availableMetricsOf(timeline, 'unknown')).toEqual([]);
+    expect(availableMetricsOf(timeline, 'checkout')).toStrictEqual(['heap', 'nodes']);
+    expect(availableMetricsOf(timeline, 'unknown')).toStrictEqual([]);
   });
 
   it('should summarize every metric of a test by minimum, maximum, average and count', () => {
-    expect([...computeMetricsSummary(timeline, 'checkout')]).toEqual([
+    expect([...computeMetricsSummary(timeline, 'checkout')]).toStrictEqual([
       ['heap', {
         min: 5, max: 5, avg: 5, count: 1,
       }],

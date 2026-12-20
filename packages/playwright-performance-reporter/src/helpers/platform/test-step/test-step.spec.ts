@@ -17,17 +17,17 @@ describe('TestStep helpers', () => {
       const result = buildTestStepIdentifier(input);
 
       expect(result.id).toMatch(/^[\da-f]{32}$/);
-      expect(result.name).toEqual('some > path');
-      expect(buildTestStepIdentifier(new TestStepFixture('test.step', 'path', undefined, ['some', 'path'])).id).toEqual(result.id);
+      expect(result.name).toStrictEqual('some > path');
+      expect(buildTestStepIdentifier(new TestStepFixture('test.step', 'path', undefined, ['some', 'path'])).id).toStrictEqual(result.id);
       input.startTime = new Date(1000);
-      expect(buildTestStepIdentifier(input).id).not.toEqual(result.id);
+      expect(buildTestStepIdentifier(input).id).not.toStrictEqual(result.id);
     });
 
     it('should return empty string for empty titlePath', () => {
       const result = buildTestStepIdentifier(new TestStepFixture('test.step', '', undefined, []));
 
       expect(result.id).toMatch(/^[\da-f]{32}$/);
-      expect(result.name).toEqual('');
+      expect(result.name).toStrictEqual('');
     });
   });
 });

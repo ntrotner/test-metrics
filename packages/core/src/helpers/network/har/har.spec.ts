@@ -37,13 +37,13 @@ describe('HAR helpers', () => {
       requestTime: 100.01, dnsStart: 2, dnsEnd: 12, connectStart: 12, connectEnd: 40, sslStart: 20, sslEnd: 40, sendStart: 41, sendEnd: 42, receiveHeadersEnd: 142,
     };
 
-    expect(harTimings(record({timing}))).toEqual({
+    expect(harTimings(record({timing}))).toStrictEqual({
       blocked: 12, dns: 10, connect: 28, ssl: 20, send: 1, wait: 100, receive: 348,
     });
   });
 
   it('should treat a request without timing, e.g. from the cache, as receive only', () => {
-    expect(harTimings(record({endTimestamp: 100.25}))).toEqual({
+    expect(harTimings(record({endTimestamp: 100.25}))).toStrictEqual({
       blocked: 0, dns: -1, connect: -1, ssl: -1, send: 0, wait: 0, receive: 250,
     });
     expect(harTimings(record({endTimestamp: undefined})).receive).toBe(0);
@@ -57,12 +57,15 @@ describe('HAR helpers', () => {
       record({redirectURL: 'https://example.com/next'}),
     ], {id: 'page_1', title: 'Open profile'}, {name: 'test', version: '1'});
 
-    expect(har.log.version).toBe('1.2');
-    expect(har.log.pages).toEqual([{
-      id: 'page_1', title: 'Open profile', startedDateTime: '2023-11-14T22:13:20.000Z', pageTimings: {onContentLoad: -1, onLoad: -1},
-    }]);
+    expect({version: har.log.version, pages: har.log.pages, entriesWithoutRecords: buildHar([], {id: 'p', title: ''}, {name: 'test', version: '1'}).log.entries}).toStrictEqual({
+      version: '1.2',
+      pages: [{
+        id: 'page_1', title: 'Open profile', startedDateTime: '2023-11-14T22:13:20.000Z', pageTimings: {onContentLoad: -1, onLoad: -1},
+      }],
+      entriesWithoutRecords: [],
+    });
     const [first, second] = har.log.entries;
-    expect(first).toEqual(expect.objectContaining({
+    expect(first).toStrictEqual(expect.objectContaining({
       pageref: 'page_1',
       startedDateTime: '2023-11-14T22:13:20.000Z',
       time: 500,
@@ -70,15 +73,13 @@ describe('HAR helpers', () => {
       _transferSize: 2048,
       cache: {},
     }));
-    expect(first?.request).toEqual(expect.objectContaining({
+    expect(first?.request).toStrictEqual(expect.objectContaining({
       method: 'GET', httpVersion: 'h2', headers: [{name: 'accept', value: '*/*'}], queryString: [{name: 'v', value: '2'}],
     }));
-    expect(first?.response).toEqual(expect.objectContaining({
+    expect(first?.response).toStrictEqual(expect.objectContaining({
       status: 200, redirectURL: 'https://example.com/next', bodySize: 2048, content: {size: -1, mimeType: 'text/javascript'},
     }));
-    expect(second?.response._error).toBe('net::ERR_ABORTED');
-    expect(second?._transferSize).toBe(0);
-    expect(buildHar([], {id: 'p', title: ''}, {name: 'test', version: '1'}).log.entries).toEqual([]);
+    expect({error: second?.response._error, transferSize: second?._transferSize}).toStrictEqual({error: 'net::ERR_ABORTED', transferSize: 0});
   });
 
   it.each([

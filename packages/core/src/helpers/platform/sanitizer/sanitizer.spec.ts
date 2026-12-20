@@ -13,7 +13,7 @@ describe('Sanitizer helpers', () => {
       const prohibitedKeys = ['__proto__', 'constructor', 'prototype'];
 
       for (const key of prohibitedKeys) {
-        expect(sanitizeStringInput(key)).toEqual('');
+        expect(sanitizeStringInput(key)).toStrictEqual('');
       }
     });
 
@@ -21,7 +21,7 @@ describe('Sanitizer helpers', () => {
       const allowedKeys = ['title', 'name', 'id'];
 
       for (const key of allowedKeys) {
-        expect(sanitizeStringInput(key)).toEqual(key);
+        expect(sanitizeStringInput(key)).toStrictEqual(key);
       }
     });
   });

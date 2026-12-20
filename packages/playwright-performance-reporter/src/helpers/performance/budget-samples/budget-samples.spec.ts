@@ -22,7 +22,7 @@ describe('budgetSamplesOf', () => {
       },
     };
 
-    expect(budgetSamplesOf(results, ['usedJsHeapSize'], new Map([['case', 'test']]))).toEqual([
+    expect(budgetSamplesOf(results, ['usedJsHeapSize'], new Map([['case', 'test']]))).toStrictEqual([
       {name: 'step', testName: 'test', metric: {usedJsHeapSize: 2}},
     ]);
   });

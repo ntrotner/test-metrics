@@ -69,8 +69,8 @@ describe('Trace capture observer', () => {
 
     await observer.onStart({}, client);
 
-    expect(observer.name).toEqual('traceCapture');
-    expect(observer.plugins).toEqual([]);
+    expect(observer.name).toStrictEqual('traceCapture');
+    expect(observer.plugins).toStrictEqual([]);
     expect(mockClient.Tracing.start).toHaveBeenCalledWith({
       traceConfig: {includedCategories: defaultTraceCategories},
       transferMode: 'ReturnAsStream',
@@ -104,11 +104,17 @@ describe('Trace capture observer', () => {
     await observer.onStart({}, client);
     await observer.onStop(accumulator, client);
 
-    expect(accumulator['traceSizeBytes']).toEqual(trace.length);
-    expect(accumulator['traceDataLoss']).toEqual(0);
     expect(String(accumulator['traceFile'])).toMatch(/^.*trace-.*-1\.json\.gz$/);
-    expect(path.dirname(String(accumulator['traceFile']))).toEqual(outputDir);
-    expect(JSON.parse(zlib.gunzipSync(fs.readFileSync(String(accumulator['traceFile']))).toString())).toEqual({traceEvents: [{name: 'RunTask'}]});
+    expect({
+      size: accumulator['traceSizeBytes'],
+      dataLoss: accumulator['traceDataLoss'],
+      folder: path.dirname(String(accumulator['traceFile'])),
+    }).toStrictEqual({
+      size: trace.length,
+      dataLoss: 0,
+      folder: outputDir,
+    });
+    expect(JSON.parse(zlib.gunzipSync(fs.readFileSync(String(accumulator['traceFile']))).toString())).toStrictEqual({traceEvents: [{name: 'RunTask'}]});
     expect(mockClient.IO.read).toHaveBeenCalledTimes(2);
     expect(mockClient.IO.close).toHaveBeenCalledWith({handle: 'stream-1'});
   });
@@ -123,8 +129,8 @@ describe('Trace capture observer', () => {
     await observer.onStop(accumulator, client);
 
     expect(String(accumulator['traceFile'])).toMatch(/step-.*\.json$/);
-    expect(fs.readFileSync(String(accumulator['traceFile']), 'utf8')).toEqual('{"traceEvents":[]}');
-    expect(accumulator['traceDataLoss']).toEqual(1);
+    expect(fs.readFileSync(String(accumulator['traceFile']), 'utf8')).toStrictEqual('{"traceEvents":[]}');
+    expect(accumulator['traceDataLoss']).toStrictEqual(1);
   });
 
   it('should reject a second start on the same target if the trace is not stopped in time', async () => {
@@ -192,7 +198,7 @@ describe('Trace capture observer', () => {
     await observer.onSampling(accumulator, client);
     await observer.onStop(accumulator, client);
 
-    expect(accumulator).toEqual({});
+    expect(accumulator).toStrictEqual({});
     expect(mockClient.Tracing.end).not.toHaveBeenCalled();
   });
 
@@ -205,7 +211,7 @@ describe('Trace capture observer', () => {
     await observer.onStart({}, client);
     await expect(observer.onStop(accumulator, client)).rejects.toThrow('TraceCaptureObserver.onStop command failed');
 
-    expect(accumulator).toEqual({});
+    expect(accumulator).toStrictEqual({});
     expect(mockClient.IO.close).toHaveBeenCalledWith({handle: 'stream-1'});
     await expect(observer.onStart({}, client)).resolves.toBeUndefined();
   });
@@ -213,6 +219,6 @@ describe('Trace capture observer', () => {
   it('should add the garbage collection plugin on request', () => {
     const observer = new nativeChromiumObservers.traceCapture({outputDir, triggerGarbageCollectionOnObserve: true});
 
-    expect(observer.plugins).toEqual([nativeChromiumPlugins.heapGarbageCollectorPlugin]);
+    expect(observer.plugins).toStrictEqual([nativeChromiumPlugins.heapGarbageCollectorPlugin]);
   });
 });

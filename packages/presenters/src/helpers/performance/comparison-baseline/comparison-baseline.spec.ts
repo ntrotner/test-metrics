@@ -132,7 +132,7 @@ describe('Comparison presenter baselines', () => {
 
       const resolutions = await createPresenter({baselineWindow: 3}).resolveBudgetRules(input([{metric: 'lcp', relative: {max: 0.1}}, {metric: 'lcp', max: 1}]));
 
-      expect(resolutions).toEqual([
+      expect(resolutions).toStrictEqual([
         {
           condition: 'unthrottled',
           minBaselineRuns: 3,
@@ -154,8 +154,8 @@ describe('Comparison presenter baselines', () => {
       const [resolution] = await createPresenter().resolveBudgetRules(input([{metric: 'lcp', relative: {max: 0.1}, namePattern: 'open'}]));
       const [lenient] = await createPresenter({minBaselineRuns: 2}).resolveBudgetRules(input([{metric: 'lcp', relative: {max: 0.1}, namePattern: 'open'}]));
 
-      expect(resolution?.baselines).toEqual([{identity: {name: 'open', testName: 'suite > test'}, value: undefined, runs: 2}]);
-      expect(lenient?.baselines).toEqual([{identity: {name: 'open', testName: 'suite > test'}, value: 150, runs: 2}]);
+      expect(resolution?.baselines).toStrictEqual([{identity: {name: 'open', testName: 'suite > test'}, value: undefined, runs: 2}]);
+      expect(lenient?.baselines).toStrictEqual([{identity: {name: 'open', testName: 'suite > test'}, value: 150, runs: 2}]);
     });
 
     it('should only use runs measured under the condition of the current run', async () => {
@@ -169,8 +169,8 @@ describe('Comparison presenter baselines', () => {
       const [throttled] = await createPresenter({minBaselineRuns: 1}).resolveBudgetRules(input(rules, 'CPU 4x slowdown'));
 
       // A run without conditions counts as unthrottled
-      expect(unthrottled?.baselines[0]).toEqual(expect.objectContaining({value: 100, runs: 3}));
-      expect(throttled).toEqual({condition: 'CPU 4x slowdown', minBaselineRuns: 1, baselines: [expect.objectContaining({value: 900, runs: 1})]});
+      expect(unthrottled?.baselines[0]).toStrictEqual(expect.objectContaining({value: 100, runs: 3}));
+      expect(throttled).toStrictEqual({condition: 'CPU 4x slowdown', minBaselineRuns: 1, baselines: [expect.objectContaining({value: 900, runs: 1})]});
     });
 
     it('should apply the aggregate of the rule to the matching values of each run', async () => {
@@ -184,10 +184,10 @@ describe('Comparison presenter baselines', () => {
       };
 
       // Max per run 1000, 600 and 50, the median of them across runs
-      expect(await resolve('max')).toEqual([{value: 600, runs: 3}]);
+      expect(await resolve('max')).toStrictEqual([{value: 600, runs: 3}]);
       // Mean per run 466.67, 400 and 50
-      expect(await resolve('mean')).toEqual([{value: 400, runs: 3}]);
-      expect(await resolve('p50')).toEqual([{value: 300, runs: 3}]);
+      expect(await resolve('mean')).toStrictEqual([{value: 400, runs: 3}]);
+      expect(await resolve('p50')).toStrictEqual([{value: 300, runs: 3}]);
     });
 
     it('should ignore the required metrics of the comparison', async () => {
@@ -197,7 +197,7 @@ describe('Comparison presenter baselines', () => {
 
       const [resolution] = await createPresenter({requiredMetrics: ['cpuProfileActiveTime']}).resolveBudgetRules(input([{metric: 'lcp', relative: {max: 0.1}, aggregate: 'max'}]));
 
-      expect(resolution?.baselines).toEqual([{value: 100, runs: 3}]);
+      expect(resolution?.baselines).toStrictEqual([{value: 100, runs: 3}]);
     });
 
     it('should use every previous run, but never the current run', async () => {
@@ -210,9 +210,9 @@ describe('Comparison presenter baselines', () => {
       const [after] = await current.resolveBudgetRules(input(rules));
       const [next] = await createPresenter({minBaselineRuns: 1}).resolveBudgetRules(input(rules));
 
-      expect(before?.baselines).toEqual([{value: undefined, runs: 0}]);
-      expect(after?.baselines).toEqual([{value: undefined, runs: 0}]);
-      expect(next?.baselines).toEqual([{value: 5000, runs: 1}]);
+      expect(before?.baselines).toStrictEqual([{value: undefined, runs: 0}]);
+      expect(after?.baselines).toStrictEqual([{value: undefined, runs: 0}]);
+      expect(next?.baselines).toStrictEqual([{value: 5000, runs: 1}]);
     });
 
     it('should not use legacy raw history or unsupported records', async () => {
@@ -223,7 +223,7 @@ describe('Comparison presenter baselines', () => {
 
       const [resolution] = await createPresenter({minBaselineRuns: 1}).resolveBudgetRules(input([{metric: 'lcp', relative: {max: 0.1}, aggregate: 'max'}]));
 
-      expect(resolution?.baselines).toEqual([{value: undefined, runs: 0}]);
+      expect(resolution?.baselines).toStrictEqual([{value: undefined, runs: 0}]);
     });
   });
 
@@ -235,12 +235,18 @@ describe('Comparison presenter baselines', () => {
       const presenter = createPresenter();
       await closeRun(presenter, chunksOf(1500, 'CPU 4x slowdown'));
       const records = readRecords();
-      const record = records.find(({file}) => file !== 'performance-run-legacy.json') ?? {file: '', content: undefined};
+      const record = records.find(({file}) => file !== 'performance-run-legacy.json')!;
 
-      expect(records).toHaveLength(2);
-      expect(fs.readFileSync(path.join(historyDir, 'performance-run-legacy.json'), 'utf8')).toBe(legacy);
+      expect({
+        records: records.length,
+        legacy: fs.readFileSync(path.join(historyDir, 'performance-run-legacy.json'), 'utf8'),
+        isRunRecord: isRunRecord(record.content),
+      }).toStrictEqual({
+        records: 2,
+        legacy,
+        isRunRecord: true,
+      });
       expect(record.file).toMatch(/^performance-run-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z\.json$/);
-      expect(isRunRecord(record.content)).toBe(true);
       expect(record.content).toMatchObject({
         version: 1,
         id: record.file.replace(/\.json$/, ''),
@@ -253,11 +259,9 @@ describe('Comparison presenter baselines', () => {
         },
       });
       const serialized = JSON.stringify(record.content);
-      expect(serialized).not.toContain('raw payload');
-      expect(serialized).not.toContain('stopMetrics');
-      expect(serialized).not.toContain('samplingMetrics');
+      expect(['raw payload', 'stopMetrics', 'samplingMetrics'].filter(part => serialized.includes(part))).toStrictEqual([]);
       const report = await presenter.getReport();
-      expect(report?.excludedRuns).toEqual([{file: 'performance-run-legacy.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'}]);
+      expect(report?.excludedRuns).toStrictEqual([{file: 'performance-run-legacy.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'}]);
     });
 
     it('should write the current run even without the required metrics of the comparison', async () => {
@@ -314,11 +318,11 @@ describe('Comparison presenter baselines', () => {
       const staging = presenter['stagingDir'];
 
       expect(staging).toBeTypeOf('string');
-      expect(fs.readdirSync(historyDir)).toEqual([]);
+      expect(fs.readdirSync(historyDir)).toStrictEqual([]);
       await closeRun(presenter, chunksOf(1500).slice(1));
       expect(fs.existsSync(String(staging))).toBe(false);
       await presenter.delete();
-      expect(fs.readdirSync(historyDir)).toEqual([]);
+      expect(fs.readdirSync(historyDir)).toStrictEqual([]);
     });
   });
 });

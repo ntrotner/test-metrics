@@ -45,7 +45,7 @@ describe('Performance collector', () => {
     const chunks = await collector.testEnd();
 
     const entries = chunks.flatMap((chunk: ResultAccumulator) => Object.entries(chunk['test-1']!));
-    expect(entries.map(([, performance]) => performance.name)).toEqual([
+    expect(entries.map(([, performance]) => performance.name)).toStrictEqual([
       ' > chromium > example.spec.ts > suite > test',
       'outer',
       'outer > inner',
@@ -53,9 +53,9 @@ describe('Performance collector', () => {
       'outer',
       ' > chromium > example.spec.ts > suite > test',
     ]);
-    expect(entries[0]?.[1].execution).toEqual({repeatEachIndex: 2, retry: 1});
+    expect(entries[0]?.[1].execution).toStrictEqual({repeatEachIndex: 2, retry: 1});
     const [, stop] = entries.at(-1)!;
-    expect(stop.stopMetrics).toEqual([{
+    expect(stop.stopMetrics).toStrictEqual([{
       metric: {usedJsHeapSize: 42}, id: 'page-1', type: 'page', url: 'https://example.com',
     }]);
   });
@@ -73,7 +73,7 @@ describe('Performance collector', () => {
     const chunks = await collector.testEnd();
 
     const urls = chunks.flatMap(chunk => Object.values(chunk['test-1']!).flatMap(performance => performance.stopMetrics.map(metric => metric.url)));
-    expect(urls).toEqual(['https://example.com', 'https://example.com']);
+    expect(urls).toStrictEqual(['https://example.com', 'https://example.com']);
   });
 
   it('should apply the title pattern of the step selection to test.step()', async () => {
@@ -90,6 +90,6 @@ describe('Performance collector', () => {
     const chunks = await collector.testEnd();
 
     const names = chunks.flatMap(chunk => Object.values(chunk['test-1']!).map(performance => performance.name));
-    expect(names).toEqual(['Open profile', 'Open profile > Open nested', 'Open profile > Open nested', 'Open profile', ' > chromium > example.spec.ts > suite > test']);
+    expect(names).toStrictEqual(['Open profile', 'Open profile > Open nested', 'Open profile > Open nested', 'Open profile', ' > chromium > example.spec.ts > suite > test']);
   });
 });

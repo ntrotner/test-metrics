@@ -62,7 +62,7 @@ describe('Json chunk presenter', () => {
       const success = await jsonChunkWriter.write({key: 2n});
       await jsonChunkWriter.close();
 
-      expect(success).toEqual(false);
+      expect(success).toStrictEqual(false);
     });
 
     it('should write the entries as one JSON array, in the order they were written', async () => {
@@ -89,7 +89,7 @@ describe('Json chunk presenter', () => {
       expect(await jsonChunkWriter.write(circular)).toBe(false);
       await jsonChunkWriter.close();
 
-      expect(JSON.parse(readOutput())).toEqual([chunk('valid')]);
+      expect(JSON.parse(readOutput())).toStrictEqual([chunk('valid')]);
     });
 
     it('should wait for the file to drain and keep every entry of large writes', async () => {
@@ -98,8 +98,8 @@ describe('Json chunk presenter', () => {
       const results = await Promise.all(['entry1', 'entry2', 'entry3'].map(async key => jsonChunkWriter.write(chunk(key, large))));
       await jsonChunkWriter.close();
 
-      expect(results).toEqual([true, true, true]);
-      expect(JSON.parse(readOutput())).toEqual([chunk('entry1', large), chunk('entry2', large), chunk('entry3', large)]);
+      expect(results).toStrictEqual([true, true, true]);
+      expect(JSON.parse(readOutput())).toStrictEqual([chunk('entry1', large), chunk('entry2', large), chunk('entry3', large)]);
     });
 
     it('should refuse writes after close and close only once', async () => {
@@ -108,7 +108,7 @@ describe('Json chunk presenter', () => {
       expect(await jsonChunkWriter.close()).toBe(true);
       expect(await jsonChunkWriter.write(chunk('late'))).toBe(false);
       expect(await jsonChunkWriter.close()).toBe(true);
-      expect(JSON.parse(readOutput())).toEqual([chunk('key')]);
+      expect(JSON.parse(readOutput())).toStrictEqual([chunk('key')]);
     });
 
     it('should delete file', async () => {
@@ -118,7 +118,7 @@ describe('Json chunk presenter', () => {
       });
       const success = await jsonChunkWriter.delete();
 
-      expect(success).toEqual(true);
+      expect(success).toStrictEqual(true);
     });
   });
 });

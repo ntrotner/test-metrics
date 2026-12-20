@@ -78,7 +78,7 @@ describe('Web vitals observer', () => {
 
     await new nativeChromiumObservers.webVitals().onStop(accumulator, cdp);
 
-    expect(accumulator).toEqual({
+    expect(accumulator).toStrictEqual({
       largestContentfulPaint: 1200, firstContentfulPaint: 800, cumulativeLayoutShift: 0.05, interactionToNextPaint: 0,
     });
   });
@@ -105,7 +105,7 @@ describe('Web vitals observer', () => {
     await observer.onStop(second, cdp);
 
     expect(first['largestContentfulPaint']).toBe(1000);
-    expect(second).toEqual({
+    expect(second).toStrictEqual({
       largestContentfulPaint: 1500, cumulativeLayoutShift: 0.1, interactionToNextPaint: 120,
     });
   });
@@ -118,7 +118,7 @@ describe('Web vitals observer', () => {
 
     await observer.onStop(accumulator, cdp);
 
-    expect(Object.keys(accumulator)).toEqual(['cumulativeLayoutShift', 'interactionToNextPaint']);
+    expect(Object.keys(accumulator)).toStrictEqual(['cumulativeLayoutShift', 'interactionToNextPaint']);
   });
 
   it('should leave the accumulator empty if the evaluation fails', async () => {
@@ -129,7 +129,7 @@ describe('Web vitals observer', () => {
 
     await new nativeChromiumObservers.webVitals().onSampling(accumulator, cdp);
 
-    expect(accumulator).toEqual({});
+    expect(accumulator).toStrictEqual({});
   });
 
   describe('attribution', () => {
@@ -149,8 +149,8 @@ describe('Web vitals observer', () => {
       evaluateIn(createPage(entries));
       await new nativeChromiumObservers.webVitals({attribution: true}).onStop(withAttribution, cdp);
 
-      expect(Object.keys(withoutAttribution)).toEqual(['largestContentfulPaint', 'cumulativeLayoutShift', 'interactionToNextPaint']);
-      expect(withAttribution).toEqual(expect.objectContaining({lcpElement: 'img', lcpUrl: 'hero.png'}));
+      expect(Object.keys(withoutAttribution)).toStrictEqual(['largestContentfulPaint', 'cumulativeLayoutShift', 'interactionToNextPaint']);
+      expect(withAttribution).toStrictEqual(expect.objectContaining({lcpElement: 'img', lcpUrl: 'hero.png'}));
     });
 
     it('should describe the elements that caused LCP, CLS and INP', async () => {
@@ -184,7 +184,7 @@ describe('Web vitals observer', () => {
       ]);
       await observer.onStop(accumulator, cdp);
 
-      expect(accumulator).toEqual({
+      expect(accumulator).toStrictEqual({
         largestContentfulPaint: 1200,
         cumulativeLayoutShift: 0.1,
         interactionToNextPaint: 200,
@@ -208,7 +208,7 @@ describe('Web vitals observer', () => {
 
       await new nativeChromiumObservers.webVitals({attribution: true}).onStop(accumulator, cdp);
 
-      expect(accumulator).toEqual(expect.objectContaining({lcpElement: '', lcpUrl: '', lcpRenderDelay: 0}));
+      expect(accumulator).toStrictEqual(expect.objectContaining({lcpElement: '', lcpUrl: '', lcpRenderDelay: 0}));
       expect(accumulator).not.toHaveProperty('clsLargestShiftSource');
       expect(accumulator).not.toHaveProperty('inpTarget');
     });

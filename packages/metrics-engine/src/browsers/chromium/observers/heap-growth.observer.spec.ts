@@ -37,14 +37,14 @@ describe('Memory leak observers', () => {
       );
       const accumulator: Record<string, string | number> = {};
 
-      expect(observer.plugins).toEqual([
+      expect(observer.plugins).toStrictEqual([
         nativeChromiumPlugins.performanceDomainPlugin, nativeChromiumPlugins.heapProfilerDomainPlugin, nativeChromiumPlugins.heapGarbageCollectorPlugin,
       ]);
       await observer.onStart({}, client);
       await observer.onSampling({}, client);
       await observer.onStop(accumulator, client);
 
-      expect(accumulator).toEqual(expect.objectContaining({
+      expect(accumulator).toStrictEqual(expect.objectContaining({
         heapGrowthBytes: 4000, nodeGrowth: 30, listenerGrowth: -1, documentGrowth: 1,
       }));
       expect(accumulator).not.toHaveProperty('layoutCount');
@@ -55,7 +55,7 @@ describe('Memory leak observers', () => {
 
       await new nativeChromiumObservers.heapGrowth().onStop(accumulator, clientWith({JSHeapUsedSize: 1}));
 
-      expect(accumulator).toEqual({});
+      expect(accumulator).toStrictEqual({});
     });
   });
 });

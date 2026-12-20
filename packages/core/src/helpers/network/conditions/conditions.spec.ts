@@ -19,7 +19,7 @@ describe('Conditions', () => {
   });
 
   it('should resolve a network preset and describe the conditions', () => {
-    expect(resolveConditions({cpuSlowdown: 4, network: 'slow-4g', disableCache: true})).toEqual({
+    expect(resolveConditions({cpuSlowdown: 4, network: 'slow-4g', disableCache: true})).toStrictEqual({
       cpuSlowdown: 4,
       disableCache: true,
       network: {name: 'slow-4g', offline: false, ...networkPresets['slow-4g']},
@@ -28,21 +28,21 @@ describe('Conditions', () => {
   });
 
   it('should resolve a custom network profile and offline', () => {
-    expect(resolveConditions({network: {latencyInMilliseconds: 100, downloadKilobitsPerSecond: 2000, uploadKilobitsPerSecond: 500}})).toEqual(expect.objectContaining({
+    expect(resolveConditions({network: {latencyInMilliseconds: 100, downloadKilobitsPerSecond: 2000, uploadKilobitsPerSecond: 500}})).toStrictEqual(expect.objectContaining({
       cpuSlowdown: 1,
       network: {
         name: 'custom', offline: false, latencyInMilliseconds: 100, downloadKilobitsPerSecond: 2000, uploadKilobitsPerSecond: 500,
       },
       description: 'network custom (100 ms, 2000/500 kbit/s)',
     }));
-    expect(resolveConditions({network: 'offline'})).toEqual(expect.objectContaining({
+    expect(resolveConditions({network: 'offline'})).toStrictEqual(expect.objectContaining({
       network: expect.objectContaining({name: 'offline', offline: true}) as unknown,
       description: 'network offline',
     }));
   });
 
   it('should describe identical conditions identically', () => {
-    expect(resolveConditions({network: 'fast-4g', cpuSlowdown: 2})?.description).toEqual(resolveConditions({cpuSlowdown: 2, network: 'fast-4g'})?.description);
+    expect(resolveConditions({network: 'fast-4g', cpuSlowdown: 2})?.description).toStrictEqual(resolveConditions({cpuSlowdown: 2, network: 'fast-4g'})?.description);
   });
 
   it.each<[string, ThrottlingOptions]>([

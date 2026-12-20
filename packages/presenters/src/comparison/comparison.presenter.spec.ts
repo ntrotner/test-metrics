@@ -15,6 +15,7 @@ import {
   metricUnit,
   type ResultAccumulator,
   type TargetMetric,
+  type TestPerformance,
 } from '@test-metrics/core';
 import {
   nativePresenters,
@@ -141,6 +142,76 @@ const baselineInputs: [RunInput, RunInput, RunInput] = [
   },
 ];
 
+/**
+ * Chunks of a run as written for a repeat of the test with `repeatEach`
+ *
+ * @param chunks chunks of a run of the test `case`
+ * @param caseId id of the repeat
+ * @param repeatEachIndex index of the repeat
+ */
+function asRepeat(chunks: ResultAccumulator[], caseId: string, repeatEachIndex: number): ResultAccumulator[] {
+  return chunks.map(chunk => {
+    const steps = structuredClone(chunk['case'])!;
+    const test = steps['TEST_CASE_PARENT'];
+    if (test !== undefined && test.startMetrics.length > 0) {
+      test.execution = {repeatEachIndex, retry: 0};
+    }
+
+    return {[caseId]: steps};
+  });
+}
+
+/**
+ * Chunks of a run whose start and stop measurements of the given steps have no network request counter
+ *
+ * @param chunks chunks of a run of the test `case`
+ * @param stepIds steps that lose the counter
+ */
+function withoutNetworkRequests(chunks: ResultAccumulator[], stepIds: string[]): ResultAccumulator[] {
+  return chunks.map(chunk => {
+    const copy = structuredClone(chunk);
+    for (const stepId of stepIds) {
+      for (const metric of [...(copy['case']?.[stepId]?.startMetrics ?? []), ...(copy['case']?.[stepId]?.stopMetrics ?? [])]) {
+        delete metric.metric['totalNetworkRequests'];
+      }
+    }
+
+    return copy;
+  });
+}
+
+/**
+ * Chunks of a run with the step `step` of the test `case` renamed
+ *
+ * @param chunks chunks of a run of the test `case`
+ * @param name new name of the step
+ */
+function withRenamedStep(chunks: ResultAccumulator[], name: string): ResultAccumulator[] {
+  return chunks.map(chunk => {
+    const renamed = structuredClone(chunk);
+    const step = renamed['case']?.['step'];
+    if (step !== undefined) {
+      step.name = name;
+    }
+
+    return renamed;
+  });
+}
+
+/**
+ * Latest measurement of the step `step` of the test `case` with stop metrics
+ *
+ * @param chunks chunks of a run of the test `case`
+ */
+function latestStopOfStep(chunks: ResultAccumulator[]): TestPerformance {
+  const step = chunks.map(chunk => chunk['case']?.['step']).findLast(measured => (measured?.stopMetrics.length ?? 0) > 0);
+  if (step === undefined) {
+    throw new Error('The step was never stopped');
+  }
+
+  return step;
+}
+
 describe('Comparison presenter', () => {
   let historyDir: string;
   let outputDir: string;
@@ -178,7 +249,7 @@ describe('Comparison presenter', () => {
       throw new Error('The comparison has no report');
     }
 
-    expect(JSON.parse(fs.readFileSync(path.join(outputDir, 'performance-comparison.json'), 'utf8'))).toEqual(report);
+    expect(fs.readFileSync(path.join(outputDir, 'performance-comparison.json'), 'utf8')).toBe(JSON.stringify(report, undefined, 2));
     const html = fs.readFileSync(path.join(outputDir, 'performance-comparison.html'), 'utf8');
     return {
       presenter, closed, report, html,
@@ -187,9 +258,7 @@ describe('Comparison presenter', () => {
 
   describe('statistics', () => {
     it('should compute median and scaled median absolute deviation', () => {
-      expect(median([3, 1, 2])).toBe(2);
-      expect(median([4, 1, 2, 3])).toBe(2.5);
-      expect(scaledMedianAbsoluteDeviation([1, 1, 1])).toBe(0);
+      expect([median([3, 1, 2]), median([4, 1, 2, 3]), scaledMedianAbsoluteDeviation([1, 1, 1])]).toStrictEqual([2, 2.5, 0]);
       expect(scaledMedianAbsoluteDeviation([1, 2, 3])).toBeCloseTo(1.4826);
       expect(percentile([1, 2, 3, 4, 5], 0.05)).toBeCloseTo(1.2);
       expect(percentile([5, 1, 3], 1)).toBe(5);
@@ -209,8 +278,7 @@ describe('Comparison presenter', () => {
       expect(statusOf(comparison('performanceScore', 'decreased'))).toBe('regressed');
       expect(statusOf(comparison('performanceScore', 'increased'), comparison('TaskDuration', 'decreased'))).toBe('improved');
       expect(statusOf(comparison('performanceScore', 'decreased'), comparison('TaskDuration', 'decreased'))).toBe('mixed');
-      expect(classifyMetric('performanceScore')).toBe('total');
-      expect(metricUnit('performanceScore')).toBe('score');
+      expect({kind: classifyMetric('performanceScore'), unit: metricUnit('performanceScore')}).toStrictEqual({kind: 'total', unit: 'score'});
     });
   });
 
@@ -272,7 +340,7 @@ describe('Comparison presenter', () => {
     ).find(comparison => comparison.metric === 'TaskDuration')!;
 
     it('should report changes above the relative threshold and outside the noise', () => {
-      expect(compare([1, 1.01, 0.99], 2)).toEqual(expect.objectContaining({
+      expect(compare([1, 1.01, 0.99], 2)).toStrictEqual(expect.objectContaining({
         status: 'increased', baselineMedian: 1, absoluteChange: 1, relativeChange: 1,
       }));
       expect(compare([1, 1.01, 0.99], 0.5).status).toBe('decreased');
@@ -312,11 +380,11 @@ describe('Comparison presenter', () => {
         minBaselineRuns: 3, relativeThreshold: 0.1, zScoreThreshold: 2, comparedMetrics: ['JSHeapUsedSize'],
       });
 
-      expect(comparisons.map(comparison => comparison.metric)).toEqual(['JSHeapUsedSize', 'entityDuration']);
+      expect(comparisons.map(comparison => comparison.metric)).toStrictEqual(['JSHeapUsedSize', 'entityDuration']);
     });
 
     it('should not divide by a zero baseline', () => {
-      expect(compare([0, 0, 0], 1)).toEqual(expect.objectContaining({status: 'increased', relativeChange: undefined, zScore: undefined}));
+      expect(compare([0, 0, 0], 1)).toStrictEqual(expect.objectContaining({status: 'increased', relativeChange: undefined, zScore: undefined}));
     });
   });
 
@@ -328,16 +396,16 @@ describe('Comparison presenter', () => {
     const settings = {recentRuns: 3, baselineWindow: 4, minBaselineRuns: 3};
 
     it('should compare the latest runs against the runs before them', () => {
-      expect(ids(splitRuns(runs(9), {...runs(10)[9]!}, settings))).toEqual({
+      expect(ids(splitRuns(runs(9), {...runs(10)[9]!}, settings))).toStrictEqual({
         recent: ['run-7', 'run-8', 'run-9'],
         baseline: ['run-3', 'run-4', 'run-5', 'run-6'],
       });
     });
 
     it('should shrink the recent runs first while the history is short', () => {
-      expect(ids(splitRuns(runs(4), runs(5)[4]!, settings))).toEqual({recent: ['run-3', 'run-4'], baseline: ['run-0', 'run-1', 'run-2']});
-      expect(ids(splitRuns(runs(2), runs(3)[2]!, settings))).toEqual({recent: ['run-2'], baseline: ['run-0', 'run-1']});
-      expect(ids(splitRuns([], runs(1)[0]!, settings))).toEqual({recent: ['run-0'], baseline: []});
+      expect(ids(splitRuns(runs(4), runs(5)[4]!, settings))).toStrictEqual({recent: ['run-3', 'run-4'], baseline: ['run-0', 'run-1', 'run-2']});
+      expect(ids(splitRuns(runs(2), runs(3)[2]!, settings))).toStrictEqual({recent: ['run-2'], baseline: ['run-0', 'run-1']});
+      expect(ids(splitRuns([], runs(1)[0]!, settings))).toStrictEqual({recent: ['run-0'], baseline: []});
     });
   });
 
@@ -351,23 +419,26 @@ describe('Comparison presenter', () => {
       }), 0.05);
       const stepKey = 'case|open page|0';
 
-      expect(Object.keys(few)).toEqual(['case', stepKey, 'case|submit form|0']);
-      expect(Object.values(few).map(entity => entity.order)).toEqual([0, 1, 2]);
+      expect(Object.entries(few).map(([key, entity]) => [key, entity.order])).toStrictEqual([['case', 0], [stepKey, 1], ['case|submit form|0', 2]]);
       for (const metric of ['JSHeapUsedSize', 'TaskDuration', 'totalNetworkRequests', 'entityDuration', 'cpuProfileActiveTime']) {
         expect(many[stepKey]?.metrics[metric]?.value).toBeCloseTo(few[stepKey]!.metrics[metric]!.value);
       }
 
       // Band of a counter is its growth, not the absolute counter values
-      expect(few[stepKey]?.metrics['TaskDuration']).toEqual(expect.objectContaining({
+      expect(few[stepKey]?.metrics['TaskDuration']).toStrictEqual(expect.objectContaining({
         kind: 'cumulative', value: 1, rate: 1, lower: 1, median: 1, upper: 1,
       }));
-      expect(few[stepKey]?.metrics['JSHeapUsedSize']?.kind).toBe('gauge');
       // Totals only belong to the step that measured them
-      expect(few[stepKey]?.metrics['cpuProfileActiveTime']).toEqual(expect.objectContaining({kind: 'total', value: 20}));
-      expect(few['case|submit form|0']?.metrics['cpuProfileActiveTime']).toBeUndefined();
-      expect(few[stepKey]?.metrics['Timestamp']).toBeUndefined();
-      expect(few[stepKey]?.stepName).toBe('open page');
-      expect(few[stepKey]?.testName).toBe('suite > test');
+      expect(few[stepKey]?.metrics['cpuProfileActiveTime']).toStrictEqual(expect.objectContaining({kind: 'total', value: 20}));
+      expect({
+        heapKind: few[stepKey]?.metrics['JSHeapUsedSize']?.kind,
+        submitFormTotal: few['case|submit form|0']?.metrics['cpuProfileActiveTime'],
+        timestamp: few[stepKey]?.metrics['Timestamp'],
+        stepName: few[stepKey]?.stepName,
+        testName: few[stepKey]?.testName,
+      }).toStrictEqual({
+        heapKind: 'gauge', submitFormTotal: undefined, timestamp: undefined, stepName: 'open page', testName: 'suite > test',
+      });
     });
 
     it('should weight gauges by time instead of by the amount of samples', () => {
@@ -388,8 +459,8 @@ describe('Comparison presenter', () => {
       expect(sparse?.value).toBeCloseTo(151);
       expect(dense?.value).toBeCloseTo(sparse!.value);
       expect(dense?.observations).toBeGreaterThan(sparse!.observations);
-      expect(sparse).toEqual(expect.objectContaining({lower: 100, upper: 200}));
-      expect([dense?.lower, dense?.median, dense?.upper]).toEqual([sparse!.lower, sparse!.median, sparse!.upper]);
+      expect(sparse).toStrictEqual(expect.objectContaining({lower: 100, upper: 200}));
+      expect([dense?.lower, dense?.median, dense?.upper]).toStrictEqual([sparse!.lower, sparse!.median, sparse!.upper]);
     });
 
     it('should condense a step without duration', () => {
@@ -400,7 +471,7 @@ describe('Comparison presenter', () => {
       const {metrics} = summarizeEntities(run, 0.05)['case|submit form|0']!;
 
       expect(metrics['entityDuration']?.value).toBe(0);
-      expect(metrics['JSHeapUsedSize']).toEqual(expect.objectContaining({
+      expect(metrics['JSHeapUsedSize']).toStrictEqual(expect.objectContaining({
         value: 200, lower: 200, median: 200, upper: 200,
       }));
       expect(metrics['TaskDuration']?.rate).toBeUndefined();
@@ -410,16 +481,7 @@ describe('Comparison presenter', () => {
       const run = buildRun({
         start: 0, taskDuration: 1, heapSamples: [100, 100], networkRequests: 10, cpuActiveTime: 20,
       });
-      const withoutNetwork = (stepIds: string[]) => summarizeEntities(run.map(chunk => {
-        const copy = structuredClone(chunk);
-        for (const stepId of stepIds) {
-          for (const metric of [...(copy['case']?.[stepId]?.startMetrics ?? []), ...(copy['case']?.[stepId]?.stopMetrics ?? [])]) {
-            delete metric.metric['totalNetworkRequests'];
-          }
-        }
-
-        return copy;
-      }), 0.05)['case|open page|0']!.metrics['totalNetworkRequests']!.value;
+      const withoutNetwork = (stepIds: string[]) => summarizeEntities(withoutNetworkRequests(run, stepIds), 0.05)['case|open page|0']!.metrics['totalNetworkRequests']!.value;
 
       // Step boundaries are interpolated between the test boundaries and the samples
       expect(withoutNetwork(['step'])).toBeGreaterThan(9.5);
@@ -454,9 +516,9 @@ describe('Comparison presenter', () => {
 
       const history = await loadHistory(historyDir, [path.join(historyDir, 'ignored.json')]);
 
-      expect(history.runs.map(run => run.id)).toEqual(['a-valid', 'b-valid']);
+      expect(history.runs.map(run => run.id)).toStrictEqual(['a-valid', 'b-valid']);
       expect(history.runs[0]).not.toHaveProperty('version');
-      expect(history.excluded).toEqual([
+      expect(history.excluded).toStrictEqual([
         {file: 'future.json', reason: 'Unsupported run record version 2'},
         {file: 'legacy.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'},
         {file: 'object.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'},
@@ -467,7 +529,7 @@ describe('Comparison presenter', () => {
     });
 
     it('should return an empty history for a missing directory', async () => {
-      expect(await loadHistory(path.join(historyDir, 'unknown'), [])).toEqual({runs: [], excluded: []});
+      expect(await loadHistory(path.join(historyDir, 'unknown'), [])).toStrictEqual({runs: [], excluded: []});
     });
   });
 
@@ -483,24 +545,17 @@ describe('Comparison presenter', () => {
       writeHistory('mixed.json', [{case: {}}, 1]);
       writeHistory('truncated.json', '[{"case":');
 
-      expect(await readStagedRun(path.join(historyDir, 'mixed.json'), 'run.json', 0.05)).toEqual({excluded: {file: 'run.json', reason: 'Not a list of json chunks'}});
+      expect(await readStagedRun(path.join(historyDir, 'mixed.json'), 'run.json', 0.05)).toStrictEqual({excluded: {file: 'run.json', reason: 'Not a list of json chunks'}});
       expect(await readStagedRun(path.join(historyDir, 'truncated.json'), 'run.json', 0.05)).toMatchObject({excluded: {file: 'run.json'}});
     });
 
     it('should keep the final values of every target and repeat for budgets', () => {
-      const repeat = (caseId: string, repeatEachIndex: number, cpuActiveTime: number) => buildRun({...baselineInputs[0], cpuActiveTime}).map(chunk => {
-        const steps = structuredClone(chunk['case']);
-        if (steps!['TEST_CASE_PARENT'] && steps!['TEST_CASE_PARENT'].startMetrics.length > 0) {
-          steps!['TEST_CASE_PARENT'].execution = {repeatEachIndex, retry: 0};
-        }
-
-        return {[caseId]: steps!};
-      });
+      const repeat = (caseId: string, repeatEachIndex: number, cpuActiveTime: number) => asRepeat(buildRun({...baselineInputs[0], cpuActiveTime}), caseId, repeatEachIndex);
       const {entities} = summarizeRun([...repeat('case', 0, 20), ...repeat('case-repeat-1', 1, 30)], 'run.json', 0.05, 0);
 
-      expect(entities['case|open page|0']?.finalMetrics?.['cpuProfileActiveTime']).toEqual([20, 30]);
-      expect(entities['case|open page|0']?.finalMetrics?.['TaskDuration']).toEqual([2, 2]);
-      expect(entities['case|submit form|0']?.finalMetrics).toEqual({TaskDuration: [5.5, 5.5]});
+      expect(entities['case|open page|0']?.finalMetrics?.['cpuProfileActiveTime']).toStrictEqual([20, 30]);
+      expect(entities['case|open page|0']?.finalMetrics?.['TaskDuration']).toStrictEqual([2, 2]);
+      expect(entities['case|submit form|0']?.finalMetrics).toStrictEqual({TaskDuration: [5.5, 5.5]});
     });
   });
 
@@ -516,37 +571,54 @@ describe('Comparison presenter', () => {
         start: 10_000, taskDuration: 2, heapSamples: Array.from({length: 12}, () => 100), networkRequests: 5, cpuActiveTime: 60,
       }));
 
-      expect(closed).toBe(true);
-      expect(report.status).toBe('ok');
-      expect(report.baselineRuns).toHaveLength(3);
-      expect(report.excludedRuns).toEqual([expect.objectContaining({file: 'incomplete.json', reason: 'Missing required metrics'})]);
-      expect(report.steps.map(step => [step.name, step.order])).toEqual([
-        ['suite > test', 0],
-        ['suite > test > open page', 1],
-        ['suite > test > submit form', 2],
-      ]);
-      expect(report.message).toContain('Compared 2 step(s)');
+      expect({
+        closed,
+        status: report.status,
+        baselineRuns: report.baselineRuns.length,
+        steps: report.steps.map(step => [step.name, step.order]),
+        comparedTwoSteps: report.message.includes('Compared 2 step(s)'),
+      }).toStrictEqual({
+        closed: true,
+        status: 'ok',
+        baselineRuns: 3,
+        steps: [
+          ['suite > test', 0],
+          ['suite > test > open page', 1],
+          ['suite > test > submit form', 2],
+        ],
+        comparedTwoSteps: true,
+      });
 
       const openPage = report.steps[1];
       const change = (metric: string) => openPage!.changes.find(c => c.metric === metric);
-      expect(openPage?.status).toBe('mixed');
-      expect(change('TaskDuration')).toEqual(expect.objectContaining({
-        status: 'increased', unit: 's', current: 2, baselineMedian: 1,
-      }));
+
       for (const [index, expected] of [1, 1.05, 0.95, 2].entries()) {
         expect(change('TaskDuration')?.series[index]?.value).toBeCloseTo(expected);
       }
 
-      expect(change('cpuProfileActiveTime')).toEqual(expect.objectContaining({status: 'increased', kind: 'total', unit: 'ms'}));
-      expect(change('totalNetworkRequests')).toEqual(expect.objectContaining({status: 'decreased'}));
-      // Same heap level with more samples is not a change
-      expect(change('JSHeapUsedSize')).toBeUndefined();
-      expect(openPage?.changes[0]?.status).toBe('increased');
-      expect(report.steps[2]).toEqual(expect.objectContaining({status: 'unchanged', changes: []}));
+      expect({
+        excludedRuns: report.excludedRuns, taskDuration: change('TaskDuration'), cpu: change('cpuProfileActiveTime'), network: change('totalNetworkRequests'), submitForm: report.steps[2],
+      }).toMatchObject({
+        excludedRuns: [{file: 'incomplete.json', reason: 'Missing required metrics'}],
+        taskDuration: {
+          status: 'increased', unit: 's', current: 2, baselineMedian: 1,
+        },
+        cpu: {status: 'increased', kind: 'total', unit: 'ms'},
+        network: {status: 'decreased'},
+        submitForm: {status: 'unchanged', changes: []},
+      });
+      expect({status: openPage?.status, heap: change('JSHeapUsedSize'), firstChange: openPage?.changes[0]?.status}).toStrictEqual({
+        status: 'mixed',
+        // Same heap level with more samples is not a change
+        heap: undefined,
+        firstChange: 'increased',
+      });
 
-      expect(html).toContain('<title>Step Performance Comparison</title>');
-      expect(html).toContain('"currentRunId"');
-      expect(fs.readdirSync(historyDir).filter(file => file.startsWith('performance-run-'))).toHaveLength(1);
+      expect({
+        title: html.includes('<title>Step Performance Comparison</title>'),
+        currentRunId: html.includes('"currentRunId"'),
+        stagedRuns: fs.readdirSync(historyDir).filter(file => file.startsWith('performance-run-')).length,
+      }).toStrictEqual({title: true, currentRunId: true, stagedRuns: 1});
     });
 
     it('should compare the median of the recent runs to smooth out a single outlier', async () => {
@@ -574,27 +646,20 @@ describe('Comparison presenter', () => {
       const {report} = await runPresenter(buildRun({...baselineInputs[0], start: 10_000, taskDuration: 3}));
       const openPage = report.steps.find(step => step.key === 'case|open page|0')!;
 
-      expect(openPage.changes.find(change => change.metric === 'TaskDuration')).toEqual(expect.objectContaining({
+      expect(openPage.changes.find(change => change.metric === 'TaskDuration')).toStrictEqual(expect.objectContaining({
         status: 'increased', current: 3, baselineMedian: 1, recentRuns: 3, baselineRuns: 3,
       }));
     });
 
     it('should report missing and new steps of the current run', async () => {
       writeRun('run-0.json', buildRun(baselineInputs[0]));
-      const current = buildRun(baselineInputs[1]).map(chunk => {
-        const renamed = structuredClone(chunk);
-        if (renamed['case']?.['step']) {
-          renamed['case']['step'].name = 'renamed step';
-        }
-
-        return renamed;
-      });
+      const current = withRenamedStep(buildRun(baselineInputs[1]), 'renamed step');
 
       const {report} = await runPresenter(current);
       const step = (key: string) => report.steps.find(s => s.key === key);
 
       expect(report.status).toBe('low-confidence');
-      expect(step('case|open page|0')).toEqual(expect.objectContaining({status: 'missing', duration: expect.objectContaining({status: 'missing'}) as unknown}));
+      expect(step('case|open page|0')).toStrictEqual(expect.objectContaining({status: 'missing', duration: expect.objectContaining({status: 'missing'}) as unknown}));
       expect(step('case|renamed step|0')?.status).toBe('new');
     });
 
@@ -610,29 +675,26 @@ describe('Comparison presenter', () => {
       const {report, html} = await runPresenter(throttled(buildRun({...baselineInputs[2], start: 10_000})));
 
       expect(report.conditions).toBe('CPU 4x slowdown');
-      expect(report.baselineRuns.map(run => run.file)).toEqual(['run-1.json']);
-      expect(report.excludedRuns).toEqual([{file: 'run-0.json', reason: 'Different measurement conditions: unthrottled'}]);
+      expect(report.baselineRuns.map(run => run.file)).toStrictEqual(['run-1.json']);
+      expect(report.excludedRuns).toStrictEqual([{file: 'run-0.json', reason: 'Different measurement conditions: unthrottled'}]);
       expect(html).toContain('Measured under: CPU 4x slowdown.');
     });
 
     it('should merge the repeats of a test into its first repeat by the median', async () => {
-      const repeat = (caseId: string, repeatEachIndex: number, taskDuration: number) => buildRun({...baselineInputs[0], start: 10_000 + (repeatEachIndex * 5000), taskDuration}).map(chunk => {
-        const steps = structuredClone(chunk['case']);
-        if (steps!['TEST_CASE_PARENT'] && steps!['TEST_CASE_PARENT'].startMetrics.length > 0) {
-          steps!['TEST_CASE_PARENT'].execution = {repeatEachIndex, retry: 0};
-        }
-
-        return {[caseId]: steps!};
-      });
+      const repeat = (caseId: string, repeatEachIndex: number, taskDuration: number) => asRepeat(
+        buildRun({...baselineInputs[0], start: 10_000 + (repeatEachIndex * 5000), taskDuration}),
+        caseId,
+        repeatEachIndex,
+      );
 
       writeRun('run-0.json', buildRun(baselineInputs[0]));
       const {report} = await runPresenter([...repeat('case', 0, 1), ...repeat('case-repeat-1', 1, 3), ...repeat('case-repeat-2', 2, 2)]);
 
       const openPage = report.steps.find(step => step.key === 'case|open page|0');
       expect(report.steps.map(step => step.key)).not.toContain('case-repeat-1');
-      expect(openPage?.changes.find(change => change.metric === 'TaskDuration')).toEqual(expect.objectContaining({current: 2, status: 'increased'}));
+      expect(openPage?.changes.find(change => change.metric === 'TaskDuration')).toStrictEqual(expect.objectContaining({current: 2, status: 'increased'}));
       const entities = summarizeEntities(repeat('case', 0, 1), 0.05);
-      expect(mergeRepeats(entities, new Map(), 0.05)).toEqual(entities);
+      expect(mergeRepeats(entities, new Map(), 0.05)).toStrictEqual(entities);
     });
 
     it('should provide the report and the metadata of the runs', async () => {
@@ -653,7 +715,7 @@ describe('Comparison presenter', () => {
 
       expect(report?.status).toBe('low-confidence');
       expect(await presenter.getReport()).toBe(report);
-      expect(history?.metadata).toEqual({commit: 'abc123'});
+      expect(history?.metadata).toStrictEqual({commit: 'abc123'});
       expect(await new nativePresenters.comparisonPresenter({historyDir, outputDir}).getReport()).toBeUndefined();
     });
 
@@ -662,7 +724,7 @@ describe('Comparison presenter', () => {
 
       expect(closed).toBe(true);
       expect(report.status).toBe('no-baseline');
-      expect(report.steps.every(step => step.status === 'new' && step.changes.length === 0)).toBe(true);
+      expect(report.steps.map(({status, changes}) => ({status, changes}))).toStrictEqual(report.steps.map(() => ({status: 'new', changes: []})));
     });
 
     it('should not compare a current run without the required metrics', async () => {
@@ -671,15 +733,15 @@ describe('Comparison presenter', () => {
 
       expect(report.status).toBe('invalid-current-run');
       expect(report.message).toContain('JSHeapUsedSize');
-      expect(report.steps).toEqual([]);
+      expect(report.steps).toStrictEqual([]);
     });
 
     it('should not create a run without writes', async () => {
       const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir});
 
       expect(await presenter.close()).toBe(true);
-      expect(fs.readdirSync(historyDir)).toEqual([]);
-      expect(fs.readdirSync(outputDir)).toEqual([]);
+      expect(fs.readdirSync(historyDir)).toStrictEqual([]);
+      expect(fs.readdirSync(outputDir)).toStrictEqual([]);
     });
 
     it('should not treat the reports as history when they are written into the history directory', async () => {
@@ -687,7 +749,7 @@ describe('Comparison presenter', () => {
       await runPresenter(buildRun(baselineInputs[0]));
       const {report} = await runPresenter(buildRun(baselineInputs[1]));
 
-      expect(report.excludedRuns).toEqual([]);
+      expect(report.excludedRuns).toStrictEqual([]);
       expect(report.baselineRuns).toHaveLength(1);
     });
 
@@ -697,7 +759,7 @@ describe('Comparison presenter', () => {
 
       expect(await presenter.delete()).toBe(true);
       expect(fs.readdirSync(historyDir)).toHaveLength(1);
-      expect(fs.readdirSync(outputDir)).toEqual(['performance-comparison.html', 'performance-comparison.json']);
+      expect(fs.readdirSync(outputDir)).toStrictEqual(['performance-comparison.html', 'performance-comparison.json']);
     });
 
     it('should generate the reports only once', async () => {
@@ -712,8 +774,8 @@ describe('Comparison presenter', () => {
       const {presenter} = await runPresenter(buildRun(baselineInputs[0]));
 
       expect(await presenter.delete()).toBe(true);
-      expect(fs.readdirSync(historyDir)).toEqual([]);
-      expect(fs.readdirSync(outputDir)).toEqual([]);
+      expect(fs.readdirSync(historyDir)).toStrictEqual([]);
+      expect(fs.readdirSync(outputDir)).toStrictEqual([]);
     });
 
     it('should keep the Web Vitals attribution of the latest measurement of a step', async () => {
@@ -721,24 +783,27 @@ describe('Comparison presenter', () => {
       const attributed = (lcpElement: string) => target({
         largestContentfulPaint: 1200, lcpElement, lcpUrl: 'hero.png', lcpRenderDelay: 20, inpTarget: 'button.buy', inpEventType: 'click',
       });
-      const openPage = run.findLast(chunk => (chunk['case']!['step']?.stopMetrics.length ?? 0) > 0)!['case']!['step'];
-      openPage!.stopMetrics.push(attributed('img#hero'));
+      latestStopOfStep(run).stopMetrics.push(attributed('img#hero'));
       // Older measurement of the same step
       run[1]!['case']!['step']!.startMetrics.push(attributed('img#old'));
 
       const entities = summarizeEntities(run, 0.05);
       const {report, html} = await runPresenter(run);
 
-      expect(entities['case|open page|0']?.attribution).toEqual({
-        lcp: {element: 'img#hero', url: 'hero.png'},
-        inp: {target: 'button.buy', eventType: 'click'},
+      expect({openPage: entities['case|open page|0']?.attribution, submitForm: entities['case|submit form|0']?.attribution}).toStrictEqual({
+        openPage: {
+          lcp: {element: 'img#hero', url: 'hero.png'},
+          inp: {target: 'button.buy', eventType: 'click'},
+        },
+        submitForm: undefined,
       });
-      expect(entities['case|submit form|0']?.attribution).toBeUndefined();
-      expect(entities['case|open page|0']?.metrics['lcpRenderDelay']).toEqual(expect.objectContaining({kind: 'total', value: 20}));
+      expect(entities['case|open page|0']?.metrics['lcpRenderDelay']).toStrictEqual(expect.objectContaining({kind: 'total', value: 20}));
       expect(entities['case|open page|0']?.metrics).not.toHaveProperty('lcpElement');
       expect(report.steps.flatMap(step => step.changes).some(change => change.metric === 'lcpElement')).toBe(false);
-      expect(html).toContain('"attribution":{"lcp":{"element":"img#hero","url":"hero.png"}');
-      expect(html).toContain('<div id="attribution" class="attribution" hidden></div>');
+      expect([
+        html.includes('"attribution":{"lcp":{"element":"img#hero","url":"hero.png"}'),
+        html.includes('<div id="attribution" class="attribution" hidden></div>'),
+      ]).toStrictEqual([true, true]);
     });
 
     it('should keep the slowest scripts of the latest long animation frames measurement of a step', async () => {
@@ -746,15 +811,14 @@ describe('Comparison presenter', () => {
       const scripts = [{
         sourceURL: 'app.js', sourceFunctionName: 'render', invoker: 'BUTTON.onclick', invokerType: 'event-listener', duration: 140, forcedStyleAndLayoutDuration: 15, count: 2,
       }];
-      const openPage = run.findLast(chunk => (chunk['case']!['step']?.stopMetrics.length ?? 0) > 0)!['case']!['step'];
-      openPage!.stopMetrics.push(target({loafCount: 2, loafTopScripts: JSON.stringify(scripts)}));
+      latestStopOfStep(run).stopMetrics.push(target({loafCount: 2, loafTopScripts: JSON.stringify(scripts)}));
       run[1]!['case']!['step']!.startMetrics.push(target({loafCount: 0, loafTopScripts: '[]'}));
       run.at(-2)!['case']!['second']!.stopMetrics.push(target({loafTopScripts: 'not json'}));
 
       const entities = summarizeEntities(run, 0.05);
       const {html} = await runPresenter(run);
 
-      expect(entities['case|open page|0']?.longAnimationFrameScripts).toEqual(scripts);
+      expect(entities['case|open page|0']?.longAnimationFrameScripts).toStrictEqual(scripts);
       expect(entities['case|submit form|0']?.longAnimationFrameScripts).toBeUndefined();
       expect(entities['case|open page|0']?.metrics).not.toHaveProperty('loafTopScripts');
       expect(html).toContain('"scripts":[{"sourceURL":"app.js"');
@@ -799,7 +863,7 @@ describe('Comparison presenter', () => {
       const openPage = report.steps.find(step => step.key === 'case|open page|0')!;
 
       expect(openPage.status).toBe('noisy');
-      expect(openPage.changes).toEqual([]);
+      expect(openPage.changes).toStrictEqual([]);
     });
   });
 });

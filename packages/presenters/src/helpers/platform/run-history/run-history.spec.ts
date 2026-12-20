@@ -80,6 +80,15 @@ const checkoutRun: ResultAccumulator[] = [{
   },
 }];
 
+/**
+ * Why a staged run was excluded, empty if it was read
+ *
+ * @param loaded what `readStagedRun` returned
+ */
+function exclusionReason(loaded: Awaited<ReturnType<typeof readStagedRun>>): string {
+  return 'excluded' in loaded ? loaded.excluded.reason : '';
+}
+
 describe('Run history', () => {
   let historyDir: string;
 
@@ -124,13 +133,13 @@ describe('Run history', () => {
 
       const {runs, excluded} = await loadHistory(historyDir, [path.join(historyDir, 'ignored.json')]);
 
-      expect(runs.map(run => [run.id, run.startedAt])).toEqual([['b', 2000], ['a', 3000]]);
-      expect(runs[0]).toEqual({
+      expect(runs.map(run => [run.id, run.startedAt])).toStrictEqual([['b', 2000], ['a', 3000]]);
+      expect(runs[0]).toStrictEqual({
         id: 'b', file: 'b.json', startedAt: 2000, conditions: 'unthrottled', entities: record('b', 2000)['entities'],
       });
-      expect(excluded.map(run => run.file)).toEqual(['broken.json', 'legacy.json', 'shape.json', 'v2.json']);
+      expect(excluded.map(run => run.file)).toStrictEqual(['broken.json', 'legacy.json', 'shape.json', 'v2.json']);
       expect(excluded[0]?.reason).toMatch(/^Unreadable json: SyntaxError/);
-      expect(excluded.slice(1).map(run => run.reason)).toEqual([
+      expect(excluded.slice(1).map(run => run.reason)).toStrictEqual([
         'Not a compact run record, e.g. raw history of an earlier version',
         'Not a compact run record, e.g. raw history of an earlier version',
         'Unsupported run record version 2',
@@ -142,14 +151,14 @@ describe('Run history', () => {
     it('should summarize a list of json chunks', async () => {
       write('staged.json', JSON.stringify(checkoutRun));
 
-      expect(await readStagedRun(path.join(historyDir, 'staged.json'), 'run-1.json', 0.05)).toEqual({run: summarizeRun(checkoutRun, 'run-1.json', 0.05, 0)});
+      expect(await readStagedRun(path.join(historyDir, 'staged.json'), 'run-1.json', 0.05)).toStrictEqual({run: summarizeRun(checkoutRun, 'run-1.json', 0.05, 0)});
     });
 
     it('should exclude a missing file as unreadable', async () => {
       const loaded = await readStagedRun(path.join(historyDir, 'missing.json'), 'run.json', 0.05);
 
       expect(loaded).toMatchObject({excluded: {file: 'run.json'}});
-      expect('excluded' in loaded ? loaded.excluded.reason : '').toMatch(/^Unreadable json: Error: ENOENT/);
+      expect(exclusionReason(loaded)).toMatch(/^Unreadable json: Error: ENOENT/);
     });
 
     it.each([
@@ -159,7 +168,7 @@ describe('Run history', () => {
     ])('should exclude %s', async (_, content) => {
       write('staged.json', content);
 
-      expect(await readStagedRun(path.join(historyDir, 'staged.json'), 'run.json', 0.05)).toEqual({excluded: {file: 'run.json', reason: 'Not a list of json chunks'}});
+      expect(await readStagedRun(path.join(historyDir, 'staged.json'), 'run.json', 0.05)).toStrictEqual({excluded: {file: 'run.json', reason: 'Not a list of json chunks'}});
     });
   });
 });

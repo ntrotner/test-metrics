@@ -76,7 +76,7 @@ describe('Summarize run', () => {
       // Heap timeline: 100 at 1000, 200 at 1500, 250 at 2500, 300 at 3000.
       // Test: area 437500 over 2000 ms = 218.75, weights 0/250/750/750/250/0 of 100/100/200/250/300/300.
       // Step: area 225000 over 1000 ms = 225, weights 0/500/500/0 of 200/200/250/250.
-      expect(summarizeRun(checkoutRun, 'run-1.json', 0.05, 0)).toEqual({
+      expect(summarizeRun(checkoutRun, 'run-1.json', 0.05, 0)).toStrictEqual({
         id: 'run-1',
         file: 'run-1.json',
         startedAt: 1000,
@@ -88,12 +88,14 @@ describe('Summarize run', () => {
             kind: 'test',
             testId: 'case',
             testName: 'checkout',
+            stepName: undefined,
+            occurrence: undefined,
             order: 0,
             duration: 2000,
             metrics: {
               entityDuration: flat('cumulative', 2000, 1),
               JSHeapUsedSize: {
-                kind: 'gauge', value: 218.75, lower: 100, median: 200, upper: 300, observations: 4,
+                kind: 'gauge', value: 218.75, rate: undefined, lower: 100, median: 200, upper: 300, observations: 4,
               },
             },
             finalMetrics: {JSHeapUsedSize: [300]},
@@ -104,12 +106,13 @@ describe('Summarize run', () => {
             testId: 'case',
             testName: 'checkout',
             stepName: 'open',
+            occurrence: undefined,
             order: 1,
             duration: 1000,
             metrics: {
               entityDuration: flat('cumulative', 1000, 1),
               JSHeapUsedSize: {
-                kind: 'gauge', value: 225, lower: 200, median: 200, upper: 250, observations: 2,
+                kind: 'gauge', value: 225, rate: undefined, lower: 200, median: 200, upper: 250, observations: 2,
               },
             },
             finalMetrics: {JSHeapUsedSize: [250]},
@@ -121,7 +124,7 @@ describe('Summarize run', () => {
     it('should date a run without chunks by the fallback and assume no throttling', () => {
       const run = summarizeRun([], 'empty.json', 0.05, 42);
 
-      expect(run).toEqual({
+      expect(run).toStrictEqual({
         id: 'empty', file: 'empty.json', startedAt: 42, conditions: 'unthrottled', entities: {},
       });
       expect(run).not.toHaveProperty('metadata');
@@ -140,7 +143,7 @@ describe('Summarize run', () => {
       }], 'run.json', 0.05, 0);
 
       // 40 of growth within 2 seconds
-      expect(entities['case']?.metrics).toEqual({
+      expect(entities['case']?.metrics).toStrictEqual({
         entityDuration: flat('cumulative', 2000, 1),
         TaskDuration: {...flat('cumulative', 40, 2), rate: 20},
         cpuProfileActiveTime: flat('total', 120, 1),
@@ -157,8 +160,8 @@ describe('Summarize run', () => {
         },
       };
 
-      expect(missingMetricsOf(run, ['entityDuration', 'lcp', 'Nodes', 'JSHeapUsedSize'])).toEqual(['Nodes', 'JSHeapUsedSize']);
-      expect(missingMetricsOf(run, [])).toEqual([]);
+      expect(missingMetricsOf(run, ['entityDuration', 'lcp', 'Nodes', 'JSHeapUsedSize'])).toStrictEqual(['Nodes', 'JSHeapUsedSize']);
+      expect(missingMetricsOf(run, [])).toStrictEqual([]);
     });
   });
 
@@ -180,7 +183,7 @@ describe('Summarize run', () => {
         {lcpElement: 'img#hero', inpTarget: 'button#buy', inpEventType: 'click'},
       ), 0.05);
 
-      expect(summary?.attribution).toEqual({
+      expect(summary?.attribution).toStrictEqual({
         lcp: {element: 'img#hero', url: ''},
         cls: {source: 'div.banner'},
         inp: {target: 'button#buy', eventType: 'click'},
@@ -200,7 +203,7 @@ describe('Summarize run', () => {
         {loafTopScripts: JSON.stringify([script])},
       ), 0.05);
 
-      expect(summary?.longAnimationFrameScripts).toEqual([script]);
+      expect(summary?.longAnimationFrameScripts).toStrictEqual([script]);
     });
 
     it.each([

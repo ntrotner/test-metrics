@@ -21,7 +21,7 @@ describe('resolutionsFor', () => {
   it('should keep a valid resolution of a relative rule and skip static rules', () => {
     const resolved = {condition: 'unthrottled', baselines: []};
 
-    expect(resolutionsFor(rules, [undefined, resolved, 'invalid'], fallback)).toEqual([
+    expect(resolutionsFor(rules, [undefined, resolved, 'invalid'], fallback)).toStrictEqual([
       undefined,
       resolved,
       {condition: 'unthrottled', baselines: [], reason: 'No baseline was resolved'},
@@ -29,7 +29,7 @@ describe('resolutionsFor', () => {
   });
 
   it('should fall back for every relative rule when the resolutions are no list', () => {
-    expect(resolutionsFor(rules, undefined, fallback)).toEqual([
+    expect(resolutionsFor(rules, undefined, fallback)).toStrictEqual([
       undefined,
       {condition: 'unthrottled', baselines: [], reason: 'No baseline was resolved'},
       {condition: 'unthrottled', baselines: [], reason: 'No baseline was resolved'},

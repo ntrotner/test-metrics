@@ -18,7 +18,7 @@ describe('sampledChunkOf', () => {
     const chunk = sampledChunkOf(results, {caseId: 'case', stepId: 'step', name: 'step'}, sample);
 
     expect(chunk['case']?.['step']).toMatchObject({endMeasurement: 2000, endMeasurementOffset: 5, samplingMetrics: [{metric: {usedJsHeapSize: 1}}]});
-    expect(results.case.step.samplingMetrics).toEqual([]);
+    expect(results.case.step.samplingMetrics).toStrictEqual([]);
   });
 
   it('should create the test or step when the results do not have it yet', () => {

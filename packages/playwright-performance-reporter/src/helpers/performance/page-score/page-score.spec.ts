@@ -16,7 +16,7 @@ describe('scorePages', () => {
     expect(scorePages([
       page({largestContentfulPaint: 4000, firstContentfulPaint: 3000, cumulativeLayoutShift: 0.25}),
       page({totalBlockingTime: 600}),
-    ], {device: 'mobile'})).toEqual([
+    ], {device: 'mobile'})).toStrictEqual([
       {
         id: 'page-1', type: 'page', url: 'https://example.com', metric: {performanceScore: 50, performanceScoreMissing: 'speedIndex'},
       },
@@ -24,10 +24,10 @@ describe('scorePages', () => {
   });
 
   it('should skip targets that are no page and pages without enough inputs', () => {
-    expect(scorePages([{id: 'worker', type: 'worker', metric: {largestContentfulPaint: 1}}, page({largestContentfulPaint: 1000})], undefined)).toEqual([]);
+    expect(scorePages([{id: 'worker', type: 'worker', metric: {largestContentfulPaint: 1}}, page({largestContentfulPaint: 1000})], undefined)).toStrictEqual([]);
   });
 
   it('should not score when scoring is disabled', () => {
-    expect(scorePages([page({largestContentfulPaint: 1000, totalBlockingTime: 0})], false)).toEqual([]);
+    expect(scorePages([page({largestContentfulPaint: 1000, totalBlockingTime: 0})], false)).toStrictEqual([]);
   });
 });

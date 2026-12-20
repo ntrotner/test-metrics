@@ -19,7 +19,7 @@ import {
  */
 async function launchOptionsOf(fixtures: ReturnType<typeof perWorkerDebuggingPort>, launchOptions: LaunchOptions, parallelIndex: number): Promise<LaunchOptions> {
   const [fixture, settings] = new DebuggingPortFixture(fixtures).launchOptions;
-  expect(settings).toEqual({scope: 'worker'});
+  expect(settings).toStrictEqual({scope: 'worker'});
 
   let provided: LaunchOptions = {};
   await fixture({launchOptions}, async value => {
@@ -32,11 +32,11 @@ describe('Per worker debugging port', () => {
   it('should launch every worker with its own port and keep the other options', async () => {
     const launchOptions = {headless: true, args: ['--remote-debugging-port=9222', '--mute-audio']};
 
-    expect(await launchOptionsOf(perWorkerDebuggingPort(), launchOptions, 0)).toEqual({headless: true, args: ['--mute-audio', `--remote-debugging-port=${defaultDebuggingPort}`]});
-    expect(await launchOptionsOf(perWorkerDebuggingPort(), launchOptions, 3)).toEqual({headless: true, args: ['--mute-audio', '--remote-debugging-port=9225']});
+    expect(await launchOptionsOf(perWorkerDebuggingPort(), launchOptions, 0)).toStrictEqual({headless: true, args: ['--mute-audio', `--remote-debugging-port=${defaultDebuggingPort}`]});
+    expect(await launchOptionsOf(perWorkerDebuggingPort(), launchOptions, 3)).toStrictEqual({headless: true, args: ['--mute-audio', '--remote-debugging-port=9225']});
   });
 
   it('should use the configured base port without arguments', async () => {
-    expect(await launchOptionsOf(perWorkerDebuggingPort({base: 9400}), {}, 1)).toEqual({args: ['--remote-debugging-port=9401']});
+    expect(await launchOptionsOf(perWorkerDebuggingPort({base: 9400}), {}, 1)).toStrictEqual({args: ['--remote-debugging-port=9401']});
   });
 });

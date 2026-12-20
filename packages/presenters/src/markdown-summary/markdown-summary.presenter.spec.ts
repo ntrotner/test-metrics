@@ -115,12 +115,15 @@ describe('Markdown summary presenter', () => {
       metric: 'largestContentfulPaint', name: 'Open | profile', actual: 3120, limit: 2500, direction: 'max', unit: 'ms',
     }]);
 
-    expect(markdown).toContain('## Perf\n\n2 step(s) · 1 regressed · 1 improved · 0 mixed · 1 budget violation(s) · commit `abcdef1`\n\n> Compared 2 step(s): 1 regressed\n');
-    expect(markdown).toContain('| Test / step | Duration | LCP | Verdict |\n|---|---:|---:|---|');
-    expect(markdown).toContain(String.raw`| Open \| profile | 1.26 s | 1.38 s | 🔴 regressed (+23 % LCP) |`);
-    expect(markdown).toContain('| Open tab | 100 ms | 640 ms | 🟢 improved (-10 % TaskDuration) |');
-    expect(markdown).toContain('| **chromium > example.spec.ts > Profile** | 1.60 s | – | 🟡 mixed |');
-    expect(markdown).toContain(String.raw`### Budget violations` + '\n\n' + String.raw`- metric "largestContentfulPaint" = 3120 > 2500 (ms) (test: "Open \| profile")`);
+    // Every part is in the summary, the list names the missing ones
+    expect([
+      '## Perf\n\n2 step(s) · 1 regressed · 1 improved · 0 mixed · 1 budget violation(s) · commit `abcdef1`\n\n> Compared 2 step(s): 1 regressed\n',
+      '| Test / step | Duration | LCP | Verdict |\n|---|---:|---:|---|',
+      String.raw`| Open \| profile | 1.26 s | 1.38 s | 🔴 regressed (+23 % LCP) |`,
+      '| Open tab | 100 ms | 640 ms | 🟢 improved (-10 % TaskDuration) |',
+      '| **chromium > example.spec.ts > Profile** | 1.60 s | – | 🟡 mixed |',
+      String.raw`### Budget violations` + '\n\n' + String.raw`- metric "largestContentfulPaint" = 3120 > 2500 (ms) (test: "Open \| profile")`,
+    ].filter(part => !markdown.includes(part))).toStrictEqual([]);
   });
 
   it('should render relative violations and skipped budget rules without counting the skips as violations', async () => {

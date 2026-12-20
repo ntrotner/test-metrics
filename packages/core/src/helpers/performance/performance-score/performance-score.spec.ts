@@ -26,14 +26,14 @@ describe('Performance score', () => {
 
     const score = performanceScore(atMedian, 'mobile');
     expect(score).toMatchObject({score: 50, missing: ['speedIndex']});
-    expect(Object.keys(score!.breakdown)).toEqual(['firstContentfulPaint', 'largestContentfulPaint', 'totalBlockingTime', 'cumulativeLayoutShift']);
+    expect(Object.keys(score!.breakdown)).toStrictEqual(['firstContentfulPaint', 'largestContentfulPaint', 'totalBlockingTime', 'cumulativeLayoutShift']);
     for (const value of Object.values(score!.breakdown)) {
       expect(value).toBeCloseTo(0.5, 5);
     }
 
     // Same values are better on the slower mobile curves than on desktop
     expect(performanceScore(atMedian, 'desktop')!.score).toBeLessThan(50);
-    expect(performanceScore({...atMedian, speedIndex: 5800}, 'mobile')!.missing).toEqual([]);
+    expect(performanceScore({...atMedian, speedIndex: 5800}, 'mobile')!.missing).toStrictEqual([]);
   });
 
   it('should treat paints of 0 as not measured, but a blocking time of 0 as perfect', () => {
@@ -44,7 +44,7 @@ describe('Performance score', () => {
     expect(score).toMatchObject({
       score: 98, breakdown: {totalBlockingTime: 1, cumulativeLayoutShift: 1}, missing: ['firstContentfulPaint', 'speedIndex'],
     });
-    expect(Object.keys(score!.breakdown)).toEqual(['largestContentfulPaint', 'totalBlockingTime', 'cumulativeLayoutShift']);
+    expect(Object.keys(score!.breakdown)).toStrictEqual(['largestContentfulPaint', 'totalBlockingTime', 'cumulativeLayoutShift']);
     expect(score!.breakdown['largestContentfulPaint']).toBeCloseTo(0.95, 2);
   });
 

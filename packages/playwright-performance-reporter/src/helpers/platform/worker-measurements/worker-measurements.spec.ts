@@ -12,7 +12,7 @@ import {
 
 describe('parseWorkerMeasurements', () => {
   it('should parse a list of chunks', () => {
-    expect(parseWorkerMeasurements(Buffer.from('[{"case":{}}]'))).toEqual({chunks: [{case: {}}]});
+    expect(parseWorkerMeasurements(Buffer.from('[{"case":{}}]'))).toStrictEqual({chunks: [{case: {}}]});
   });
 
   it('should reject a body that is no json', () => {
@@ -23,6 +23,6 @@ describe('parseWorkerMeasurements', () => {
   });
 
   it('should reject json that is no list of chunks', () => {
-    expect(parseWorkerMeasurements(Buffer.from('[1]'))).toEqual({error: 'Not a list of chunks'});
+    expect(parseWorkerMeasurements(Buffer.from('[1]'))).toStrictEqual({error: 'Not a list of chunks'});
   });
 });

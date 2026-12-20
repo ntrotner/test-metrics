@@ -65,9 +65,9 @@ describe('Navigation timing observer', () => {
 
     await observer.onStop(accumulator, client);
 
-    expect(observer.plugins).toEqual([]);
-    expect(executedCommands).toEqual(['Runtime.evaluate']);
-    expect(accumulator).toEqual(navigationTiming);
+    expect(observer.plugins).toStrictEqual([]);
+    expect(executedCommands).toStrictEqual(['Runtime.evaluate']);
+    expect(accumulator).toStrictEqual(navigationTiming);
   });
 
   it('should read the same snapshot on start and sampling', async () => {
@@ -79,8 +79,8 @@ describe('Navigation timing observer', () => {
     await observer.onStart(startAccumulator, client);
     await observer.onSampling(samplingAccumulator, client);
 
-    expect(startAccumulator).toEqual(navigationTiming);
-    expect(samplingAccumulator).toEqual(navigationTiming);
+    expect(startAccumulator).toStrictEqual(navigationTiming);
+    expect(samplingAccumulator).toStrictEqual(navigationTiming);
   });
 
   it('should compute the phases from the navigation entry', async () => {
@@ -112,7 +112,7 @@ describe('Navigation timing observer', () => {
 
     await observer.onStop(accumulator, client);
 
-    expect(Object.keys(accumulator)).toEqual([
+    expect(Object.keys(accumulator)).toStrictEqual([
       'timeToFirstByte',
       'redirectTime',
       'dnsLookupTime',
@@ -133,14 +133,14 @@ describe('Navigation timing observer', () => {
 
     await new nativeChromiumObservers.navigationTiming().onStop(accumulator, client);
 
-    expect(accumulator).toEqual({existing: 1});
+    expect(accumulator).toStrictEqual({existing: 1});
   });
 
   it('should compare the latest navigation timing in milliseconds', () => {
-    expect(classifyMetric('timeToFirstByte')).toEqual('total');
-    expect(metricUnit('timeToFirstByte')).toEqual('ms');
-    expect(metricUnit('dnsLookupTime')).toEqual('ms');
-    expect(metricUnit('loadEventTime')).toEqual('ms');
-    expect(metricUnit('navigationTransferSize')).toEqual('bytes');
+    expect(classifyMetric('timeToFirstByte')).toStrictEqual('total');
+    expect(metricUnit('timeToFirstByte')).toStrictEqual('ms');
+    expect(metricUnit('dnsLookupTime')).toStrictEqual('ms');
+    expect(metricUnit('loadEventTime')).toStrictEqual('ms');
+    expect(metricUnit('navigationTransferSize')).toStrictEqual('bytes');
   });
 });

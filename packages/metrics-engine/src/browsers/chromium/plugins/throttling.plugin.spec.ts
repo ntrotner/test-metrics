@@ -38,7 +38,7 @@ describe('Throttling', () => {
   it('should throttle CPU and network, and disable the cache', async () => {
     await nativeChromiumPlugins.createThrottlingPlugin(resolveConditions({cpuSlowdown: 4, network: 'slow-4g', disableCache: true})!)(client);
 
-    expect(mockClient.send.mock.calls).toEqual([
+    expect(mockClient.send.mock.calls).toStrictEqual([
       ['Emulation.setCPUThrottlingRate', {rate: 4}],
       ['Network.enable'],
       ['Network.emulateNetworkConditions', {
@@ -50,11 +50,11 @@ describe('Throttling', () => {
 
   it('should only send the configured conditions', async () => {
     await nativeChromiumPlugins.createThrottlingPlugin(resolveConditions({cpuSlowdown: 2})!)(client);
-    expect(mockClient.send.mock.calls).toEqual([['Emulation.setCPUThrottlingRate', {rate: 2}]]);
+    expect(mockClient.send.mock.calls).toStrictEqual([['Emulation.setCPUThrottlingRate', {rate: 2}]]);
 
     mockClient.send.mockClear();
     await nativeChromiumPlugins.createThrottlingPlugin(resolveConditions({network: 'offline'})!)(client);
-    expect(mockClient.send.mock.calls).toEqual([
+    expect(mockClient.send.mock.calls).toStrictEqual([
       ['Network.enable'],
       ['Network.emulateNetworkConditions', {
         offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
