@@ -118,7 +118,7 @@ describe('Metrics engine', () => {
     }).toStrictEqual({
       setUp: true,
       metric: [],
-      endpoints: [[bidiEndpoint]],
+      endpoints: [[bidiEndpoint], [bidiEndpoint]],
       warnings: [['Firefox is measured via page.evaluate, as WebDriver BiDi is not available', 'Error: The BiDi endpoint refused the connection']],
     });
   });

@@ -10,6 +10,7 @@ import {
 } from '../evaluate';
 import {
   isBidiEndpoint,
+  toBidiSessionEndpoint,
 } from '../../helpers/network/bidi-endpoint';
 import {
   createBidiSession,
@@ -46,11 +47,18 @@ const openBidiConnection: BidiConnector = async endpoint => BidiConnection.open(
  */
 export class FirefoxClient extends EvaluateClient {
   /**
-   * The one attempt to connect, as Firefox allows one BiDi session and the client never switches mid-run
+   * The attempt to connect that is running, which concurrent measurements share, as Firefox allows one BiDi session
    */
   private attaching: Promise<void> | undefined;
 
   private connection: BidiConnection | undefined;
+
+  /**
+   * Set when no endpoint is configured or found, which no later attempt changes
+   */
+  private unconfigured = false;
+
+  private warned = false;
 
   /**
    * @param bidi where to find the WebDriver BiDi endpoint, none measures via `page.evaluate` only
@@ -60,11 +68,20 @@ export class FirefoxClient extends EvaluateClient {
   }
 
   /**
-   * Opens a BiDi session on the first call and measures its tabs, or logs one warning why it cannot and stays on `page.evaluate`
+   * Opens a BiDi session and measures its tabs, or logs one warning why it cannot and stays on `page.evaluate`.
+   * Tries again on every call until the session is open, as the reporter measures the first test before its worker launches Firefox.
    */
   public override async connect(): Promise<void> {
+    if (this.connection !== undefined || this.unconfigured) {
+      return;
+    }
+
     this.attaching ??= this.attach();
-    await this.attaching;
+    try {
+      await this.attaching;
+    } finally {
+      this.attaching = undefined;
+    }
   }
 
   /**
@@ -88,13 +105,34 @@ export class FirefoxClient extends EvaluateClient {
   }
 
   private async attach(): Promise<void> {
+    let endpoint: string;
     try {
-      const connection = await (this.bidi.connect ?? openBidiConnection)(await this.endpoint());
+      endpoint = await this.endpoint();
+    } catch (error: unknown) {
+      this.unconfigured = true;
+      this.warnOnce(error);
+      return;
+    }
+
+    try {
+      const connection = await (this.bidi.connect ?? openBidiConnection)(endpoint);
       this.connection = connection;
       await this.openSession(connection);
     } catch (error: unknown) {
-      Logger.warning(bidiFallbackWarning, String(error));
+      this.warnOnce(error);
       await this.destroy();
+    }
+  }
+
+  /**
+   * Logs why Firefox is measured via `page.evaluate` for the first failed attempt only, as later ones fail alike
+   *
+   * @param error why the attempt failed
+   */
+  private warnOnce(error: unknown): void {
+    if (!this.warned) {
+      this.warned = true;
+      Logger.warning(bidiFallbackWarning, String(error));
     }
   }
 
@@ -111,7 +149,7 @@ export class FirefoxClient extends EvaluateClient {
       throw new Error(`${String(endpoint)} is no ws: or wss: URL`);
     }
 
-    return endpoint;
+    return toBidiSessionEndpoint(endpoint);
   }
 
   /**

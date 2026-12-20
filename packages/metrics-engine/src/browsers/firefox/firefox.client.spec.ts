@@ -201,13 +201,27 @@ describe('Firefox client', () => {
     vi.spyOn(Logger, 'warning').mockImplementation(() => {});
     const folder = await mkdtemp(path.join(tmpdir(), 'firefox-log-'));
     const logPath = path.join(folder, 'firefox.log');
-    await writeFile(logPath, `Started\nWebDriver BiDi listening on ${endpoint}\n`);
+    await writeFile(logPath, 'Started\nWebDriver BiDi listening on ws://127.0.0.1:9222\n');
     const {client, connect} = createConnectedClient(acceptingFirefox, {logPath});
 
     await client.connect();
     await rm(folder, {recursive: true});
 
     expect(connect.mock.calls).toStrictEqual([[endpoint]]);
+  });
+
+  it.each([
+    ['ws://127.0.0.1:9222', endpoint],
+    ['ws://127.0.0.1:9222/', endpoint],
+    [endpoint, endpoint],
+    ['wss://firefox.example/bidi/session', 'wss://firefox.example/bidi/session'],
+  ])('should open new sessions of %s on %s, as Firefox accepts session.new only there', async (configured, opened) => {
+    vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const {client, connect} = createConnectedClient(acceptingFirefox, {endpoint: configured});
+
+    await client.connect();
+
+    expect(connect.mock.calls).toStrictEqual([[opened]]);
   });
 
   it('should close the connection when destroyed', async () => {
@@ -240,7 +254,7 @@ describe('Firefox client', () => {
     });
   });
 
-  it('should warn once and close the connection when Firefox refuses the session', async () => {
+  it('should warn once and close every connection whose session Firefox refuses', async () => {
     const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
     const {client, socket} = createConnectedClient({});
 
@@ -250,7 +264,7 @@ describe('Firefox client', () => {
 
     expect({warnings: warning.mock.calls, closed: socket.close.mock.calls.length}).toStrictEqual({
       warnings: [['Firefox is measured via page.evaluate, as WebDriver BiDi is not available', 'Error: session.new failed: unknown command: session.new is not answered']],
-      closed: 1,
+      closed: 3,
     });
   });
 
@@ -266,6 +280,27 @@ describe('Firefox client', () => {
     await client.getMetric(new nativeChromiumObservers.navigationTiming(), 'onStop');
 
     expect(warning.mock.calls).toStrictEqual([['Firefox is measured via page.evaluate, as WebDriver BiDi is not available', 'Error: The BiDi endpoint did not open within 5000 ms']]);
+  });
+
+  it('should connect on a later measurement when Firefox was not listening yet, and warn only once', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const socket = new WebSocketFixture();
+    socket.answer(acceptingFirefox);
+    const connect = vi.fn(async (_endpoint: string) => new BidiConnection(socket.socket));
+    connect.mockRejectedValueOnce(new Error('The BiDi endpoint refused the connection'));
+    connect.mockRejectedValueOnce(new Error('The BiDi endpoint refused the connection'));
+    const client = new FirefoxClient({endpoint, connect});
+
+    await client.connect();
+    await client.connect();
+    await client.connect();
+    await client.connect();
+
+    expect({connected: connect.mock.calls.length, targets: Object.keys(client['targets']), warnings: warning.mock.calls}).toStrictEqual({
+      connected: 3,
+      targets: ['context-1'],
+      warnings: [['Firefox is measured via page.evaluate, as WebDriver BiDi is not available', 'Error: The BiDi endpoint refused the connection']],
+    });
   });
 
   it('should warn once when the session is not answered in time', async () => {

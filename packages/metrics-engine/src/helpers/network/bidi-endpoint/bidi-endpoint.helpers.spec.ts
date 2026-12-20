@@ -5,6 +5,7 @@ import {
 } from 'vitest';
 import {
   findBidiEndpoint,
+  toBidiSessionEndpoint,
 } from '.';
 
 describe('bidi endpoint helpers', () => {
@@ -26,5 +27,13 @@ describe('bidi endpoint helpers', () => {
 
   it('should return undefined for an endpoint that is no URL', () => {
     expect(findBidiEndpoint('WebDriver BiDi listening on ws://[::1\n')).toBeUndefined();
+  });
+
+  it.each([
+    ['ws://[::1]:9222', 'ws://[::1]:9222/session'],
+    ['ws://127.0.0.1:9222/session', 'ws://127.0.0.1:9222/session'],
+    ['wss://firefox.example/bidi', 'wss://firefox.example/bidi'],
+  ])('should open new sessions of %s on %s', (endpoint, sessionEndpoint) => {
+    expect(toBidiSessionEndpoint(endpoint)).toBe(sessionEndpoint);
   });
 });

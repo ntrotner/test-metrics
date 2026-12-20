@@ -7,3 +7,8 @@ export const bidiListeningPattern = /WebDriver BiDi listening on (wss?:\/\/\S+)/
  * URL protocols of a WebDriver BiDi endpoint
  */
 export const bidiEndpointProtocols: readonly string[] = ['ws:', 'wss:'];
+
+/**
+ * Path of a WebDriver BiDi endpoint on which Firefox accepts `session.new`, which its log leaves out
+ */
+export const bidiSessionPath = '/session';
