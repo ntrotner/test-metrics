@@ -15,15 +15,9 @@ import {
 import {
   type WaterfallPresenterOptions,
 } from './waterfall.interfaces';
-
-/**
- * HAR file written for a test or step
- */
-type HarReference = {
-  testName: string;
-  stepName: string;
-  file: string;
-};
+import {
+  type HarReference,
+} from './har-reference.interfaces';
 
 /**
  * Phases of a request in order, with their color

@@ -7,14 +7,9 @@ import process from 'node:process';
 import {
   Logger,
 } from '@test-metrics/core';
-
-/**
- * Chart.js bundle of the installed package
- */
-type ChartJsBundle = {
-  version: string;
-  source: string;
-};
+import {
+  type ChartJsBundle,
+} from './html-assets.interfaces';
 
 /**
  * Bundle read once per process, as every report embeds the same file

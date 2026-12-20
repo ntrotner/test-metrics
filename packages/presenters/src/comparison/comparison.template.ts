@@ -12,23 +12,12 @@ import {
 } from '../helpers/platform/escape-html';
 import {
   type ComparisonReport,
-  type LongAnimationFrameScript,
   type RunSummary,
-  type WebVitalsAttribution,
 } from './comparison.interfaces';
-
-/**
- * Sorting and labeling of the runs on the x-axis of the timeline chart
- */
-type RunAxis = {
-  sortValue: (run: RunSummary) => number;
-  label: (run: RunSummary) => string;
-
-  /**
-   * Embed Chart.js instead of loading it from the CDN, defaults to true
-   */
-  inlineAssets?: boolean;
-};
+import {
+  type RunAxis,
+  type EmbeddedData,
+} from './comparison-template.interfaces';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 const metricLabels: Record<string, string> = {
@@ -51,19 +40,6 @@ const metricLabels: Record<string, string> = {
   totalBlockingTime: 'TBT',
 };
 /* eslint-enable @typescript-eslint/naming-convention */
-
-/**
- * Data embedded into the visual report
- */
-type EmbeddedData = {
-  currentRunId: string | undefined;
-  runs: Array<{id: string; label: string}>;
-  steps: Array<{key: string; name: string; kind: string; attribution?: WebVitalsAttribution; scripts?: LongAnimationFrameScript[]}>;
-  metrics: Array<{name: string; label: string; unit: string}>;
-  thresholds: Record<string, {good: number; poor: number}>;
-  bandPercentile: number;
-  values: Record<string, Record<string, Array<{median: number; lower: number; upper: number; observations: number} | undefined>>>;
-};
 
 /**
  * Serialize data to be safely embedded in a script tag

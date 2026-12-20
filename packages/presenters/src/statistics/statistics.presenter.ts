@@ -4,7 +4,6 @@ import {
   type PresenterWriter,
   type ResultAccumulator,
   type TargetMetric,
-  type TestExecution,
   testCaseParent,
   entityDurationMetric,
   Logger,
@@ -20,44 +19,11 @@ import {
   type StepStatistics,
   type TestStatistics,
 } from './statistics.interfaces';
-
-/**
- * Merged measurements of a test or step in one execution
- */
-type ExecutionEntry = {
-  stepId: string;
-  name: string;
-  start: number;
-  end: number;
-
-  /**
-   * Latest stop value per metric, preferring pages over other targets
-   */
-  values: Record<string, number>;
-};
-
-/**
- * Measurements of one execution of a test
- */
-type Execution = {
-  name?: string;
-  execution?: TestExecution;
-  entries: Map<string, ExecutionEntry>;
-};
-
-/**
- * Executions of the same step of a test
- */
-type StepGroup = {
-  name: string;
-  occurrence: number;
-
-  /**
-   * Position of the step in the first execution that contains it
-   */
-  order: number;
-  entries: ExecutionEntry[];
-};
+import {
+  type ExecutionEntry,
+  type Execution,
+  type StepGroup,
+} from './statistics-execution.interfaces';
 
 /**
  * Presenter that writes statistics across the executions of every test and step, e.g. with `repeatEach`
