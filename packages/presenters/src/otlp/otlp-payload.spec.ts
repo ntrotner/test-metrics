@@ -103,6 +103,16 @@ describe('buildExportRequest', () => {
     });
   });
 
+  it('leaves out the test name of a step without its test', () => {
+    const metrics = buildExportRequest([stepRow], {}).resourceMetrics[0]?.scopeMetrics[0]?.metrics;
+
+    expect(metrics?.[0]?.gauge.dataPoints[0]?.attributes).toEqual([
+      {key: 'test.case.id', value: {stringValue: 'case-1'}},
+      {key: 'test.step.id', value: {stringValue: 'step-1'}},
+      {key: 'test.step.name', value: {stringValue: 'open menu'}},
+    ]);
+  });
+
   it('converts the end in epoch milliseconds to nanoseconds without losing precision', () => {
     const request = buildExportRequest([{...stepRow, end: 1_734_700_000_123}], {});
 
