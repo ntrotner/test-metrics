@@ -45,3 +45,12 @@ export type MeasurementTarget = {
   hook: Hooks;
   browser: SupportedBrowsers;
 };
+
+/**
+ * Step the port mode measures, with the browser of its worker
+ */
+export type MeasuredStep = {
+  browserName: SupportedBrowsers;
+  caseIdentifier: {id: string; name: string};
+  stepIdentifier: {id: string; name: string};
+};

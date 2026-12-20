@@ -69,6 +69,7 @@ import {
   scorePages,
 } from '../helpers';
 import {
+  type MeasuredStep,
   type MeasurementTarget,
   type WorkerContext,
 } from './reporter.interfaces';
@@ -333,20 +334,12 @@ export class PerformanceReporter implements Reporter {
       return;
     }
 
-    const {browserName, caseIdentifier, stepIdentifier} = measured;
+    const {caseIdentifier, stepIdentifier} = measured;
     const worker = this.getWorker(result);
     Object.assign(worker, {latestCaseId: caseIdentifier.id, latestStepId: stepIdentifier.id, latestName: stepIdentifier.name});
 
-    const results = this.createTestPerformance(caseIdentifier.id, stepIdentifier.id, stepIdentifier.name);
-    await this.executeMetrics({
-      results, caseId: caseIdentifier.id, stepId: stepIdentifier.id, hook: 'onTestStep', browser: browserName,
-    }, 'onStart');
-    await this.writeToPresenters(results);
-
-    const samplingResults = this.createTestPerformance(caseIdentifier.id, stepIdentifier.id, stepIdentifier.name);
-    await this.executeMetrics({
-      results: samplingResults, caseId: caseIdentifier.id, stepId: stepIdentifier.id, hook: 'onTestStep', browser: browserName,
-    }, 'onSampling');
+    await this.writeToPresenters(await this.measureStep(measured, 'onStart'));
+    await this.measureStep(measured, 'onSampling');
   }
 
   /**
@@ -358,14 +351,25 @@ export class PerformanceReporter implements Reporter {
       return;
     }
 
+    this.destroySamplingRunner(measured.caseIdentifier.id, measured.stepIdentifier.id, 'onTestStep');
+    const results = await this.measureStep(measured, 'onStop');
+    this.captureFinalMetrics(results);
+    await this.writeToPresenters(results);
+  }
+
+  /**
+   * Run the step observers at one point of the step, each point into its own results
+   *
+   * @param measured browser and identifiers of the step
+   * @param hookOrder whether the observers start, sample or stop
+   */
+  private async measureStep(measured: MeasuredStep, hookOrder: HookOrder): Promise<ResultAccumulator> {
     const {browserName, caseIdentifier, stepIdentifier} = measured;
-    this.destroySamplingRunner(caseIdentifier.id, stepIdentifier.id, 'onTestStep');
     const results = this.createTestPerformance(caseIdentifier.id, stepIdentifier.id, stepIdentifier.name);
     await this.executeMetrics({
       results, caseId: caseIdentifier.id, stepId: stepIdentifier.id, hook: 'onTestStep', browser: browserName,
-    }, 'onStop');
-    this.captureFinalMetrics(results);
-    await this.writeToPresenters(results);
+    }, hookOrder);
+    return results;
   }
 
   /**
@@ -376,7 +380,7 @@ export class PerformanceReporter implements Reporter {
    * @param step Playwright step that begins or ends
    * @returns undefined if the step is not measured: in the fixture mode, without a stable browser, when the step is not selected or the root of the suite
    */
-  private measuredStepOf(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
+  private measuredStepOf(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep): MeasuredStep | undefined {
     const browserName = this.getWorker(result).metricsEngine.getBrowser();
     if (this.options.mode === 'fixture' || !browserName || !this.isMeasuredStep(step)) {
       return undefined;
