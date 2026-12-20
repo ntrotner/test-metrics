@@ -12,7 +12,6 @@ import {
 } from '../../../comparison/comparison.consts';
 import {
   type ExcludedRun,
-  type RunRecord,
   type RunSummary,
 } from '../../../comparison/comparison.interfaces';
 import {
@@ -52,15 +51,6 @@ export async function readStagedRun(filePath: string, file: string, bandPercenti
 
   const {mtimeMs} = await fs.promises.stat(filePath);
   return {run: summarizeRun(results, {file, bandPercentile, fallbackStartedAt: mtimeMs})};
-}
-
-/**
- * Compact record of a run, as written into the history
- *
- * @param run summary of the run
- */
-export function toRunRecord(run: RunSummary): RunRecord {
-  return {version: runRecordVersion, ...run};
 }
 
 /**

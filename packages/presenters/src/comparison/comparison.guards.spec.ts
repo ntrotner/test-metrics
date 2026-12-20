@@ -15,7 +15,7 @@ import {
 } from '../helpers/performance/summarize-run';
 import {
   toRunRecord,
-} from '../helpers/platform/run-history';
+} from '../helpers/performance/run-record';
 import {
   type MetricSummary,
 } from './comparison.interfaces';

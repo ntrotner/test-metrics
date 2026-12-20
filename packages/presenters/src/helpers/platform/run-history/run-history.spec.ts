@@ -24,7 +24,6 @@ import {
 import {
   loadHistory,
   readStagedRun,
-  toRunRecord,
 } from '.';
 
 /**
@@ -103,22 +102,6 @@ describe('Run history', () => {
   const write = (file: string, content: string) => {
     fs.writeFileSync(path.join(historyDir, file), content);
   };
-
-  describe('toRunRecord', () => {
-    it('should write the record with the version first and keep the order of every field', () => {
-      const json = JSON.stringify(toRunRecord(summarizeRun(checkoutRun, {file: 'run-1.json', bandPercentile: 0.05, fallbackStartedAt: 0})));
-
-      expect(json).toBe('{"version":1,"id":"run-1","file":"run-1.json","startedAt":1000,"conditions":"cpu 4x","metadata":{"commit":"abc"},"entities":{'
-        + '"case":{"key":"case","kind":"test","testId":"case","testName":"checkout","order":0,"duration":2000,"metrics":{'
-        + '"entityDuration":{"kind":"cumulative","value":2000,"lower":2000,"upper":2000,"median":2000,"observations":1},'
-        + '"JSHeapUsedSize":{"kind":"gauge","value":218.75,"lower":100,"median":200,"upper":300,"observations":4}},'
-        + '"finalMetrics":{"JSHeapUsedSize":[300]}},'
-        + '"case|open|0":{"key":"case|open|0","kind":"step","testId":"case","testName":"checkout","stepName":"open","order":1,"duration":1000,"metrics":{'
-        + '"entityDuration":{"kind":"cumulative","value":1000,"lower":1000,"upper":1000,"median":1000,"observations":1},'
-        + '"JSHeapUsedSize":{"kind":"gauge","value":225,"lower":200,"median":200,"upper":250,"observations":2}},'
-        + '"finalMetrics":{"JSHeapUsedSize":[250]}}}}');
-    });
-  });
 
   describe('loadHistory', () => {
     it('should read the compact records oldest first and exclude everything else by name', async () => {

@@ -26,10 +26,12 @@ import {
   missingMetricsOf,
 } from '../helpers/performance/summarize-run';
 import {
+  toRunRecord,
+} from '../helpers/performance/run-record';
+import {
   type LoadedRun,
   loadHistory,
   readStagedRun,
-  toRunRecord,
 } from '../helpers/platform/run-history';
 import {
   renderComparisonHtml,

@@ -34,9 +34,11 @@ import {
   summarizeRun,
 } from '../helpers/performance/summarize-run';
 import {
+  toRunRecord,
+} from '../helpers/performance/run-record';
+import {
   loadHistory,
   readStagedRun,
-  toRunRecord,
 } from '../helpers/platform/run-history';
 import {
   classifyMetric,
