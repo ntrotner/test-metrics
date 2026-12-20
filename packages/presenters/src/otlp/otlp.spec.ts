@@ -90,6 +90,14 @@ describe('Otlp presenter', () => {
     expect(await presenter.write(chunk)).toBe(false);
   });
 
+  it('should resolve false and log when a chunk cannot be collected', async () => {
+    const presenter = new nativePresenters.otlpPresenter({file});
+
+    // @ts-expect-error -- a chunk that is not an object makes collecting throw
+    expect(await presenter.write(null)).toBe(false);
+    expect(Logger.error).toHaveBeenCalledWith('OTLP presenter could not collect a chunk: TypeError');
+  });
+
   it('should log once and export nothing without endpoint and file', async () => {
     const presenter = new nativePresenters.otlpPresenter({});
 
@@ -123,6 +131,17 @@ describe('Otlp presenter', () => {
 
     expect(await presenter.delete()).toBe(true);
     expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('should resolve false and log when the written file cannot be removed', async () => {
+    const presenter = new nativePresenters.otlpPresenter({file});
+    await presenter.write(chunk);
+    await presenter.close();
+    fs.rmSync(file);
+    fs.mkdirSync(path.join(file, 'content'), {recursive: true});
+
+    expect(await presenter.delete()).toBe(false);
+    expect(Logger.error).toHaveBeenCalledOnce();
   });
 
   describe('endpoint', () => {
@@ -194,6 +213,16 @@ describe('Otlp presenter', () => {
       await expect(presenter.close()).resolves.toBe(false);
       expect(fetchMock).toHaveBeenCalledOnce();
       expect(Logger.error).toHaveBeenCalledOnce();
+    });
+
+    it('should resolve false and log when the request fails with a value that is not an error', async () => {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- fetch may reject with any value
+      stubFetch(Promise.reject('boom'));
+      const presenter = new nativePresenters.otlpPresenter({endpoint: 'http://localhost:4318'});
+      await presenter.write(chunk);
+
+      await expect(presenter.close()).resolves.toBe(false);
+      expect(Logger.error).toHaveBeenCalledWith('OTLP presenter could not send to http://localhost:4318/v1/metrics: unknown error');
     });
 
     it('should resolve false without a request for an invalid endpoint', async () => {
@@ -272,9 +301,9 @@ describe('Otlp presenter', () => {
     /**
      * Start a collector on a free port
      *
-     * @param respond whether to answer the request
+     * @param status status of the answer, none to never answer
      */
-    const listen = async (respond: boolean): Promise<string> => {
+    const listen = async (status?: number): Promise<string> => {
       server = http.createServer((request, response) => {
         let body = '';
         request.setEncoding('utf8');
@@ -285,8 +314,8 @@ describe('Otlp presenter', () => {
           received.push({
             method: request.method, url: request.url, contentType: request.headers['content-type'], body,
           });
-          if (respond) {
-            response.writeHead(200, {'content-type': 'application/json'}).end('{}');
+          if (status !== undefined) {
+            response.writeHead(status, {'content-type': 'application/json', location: '/elsewhere'}).end('{}');
           }
         });
       });
@@ -313,7 +342,7 @@ describe('Otlp presenter', () => {
     });
 
     it('should send the request to a collector', async () => {
-      const endpoint = await listen(true);
+      const endpoint = await listen(200);
       const presenter = new nativePresenters.otlpPresenter({endpoint, file});
       await presenter.write(chunk);
 
@@ -323,8 +352,18 @@ describe('Otlp presenter', () => {
       }]);
     });
 
+    it('should resolve false after one request when the collector redirects', async () => {
+      const endpoint = await listen(302);
+      const presenter = new nativePresenters.otlpPresenter({endpoint});
+      await presenter.write(chunk);
+
+      expect(await presenter.close()).toBe(false);
+      expect(received).toHaveLength(1);
+      expect(Logger.error).toHaveBeenCalledOnce();
+    });
+
     it('should resolve false when the collector does not answer in time', async () => {
-      const endpoint = await listen(false);
+      const endpoint = await listen();
       const presenter = new nativePresenters.otlpPresenter({endpoint, timeoutMs: 50});
       await presenter.write(chunk);
 
