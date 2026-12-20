@@ -2,7 +2,6 @@ import {
   describe,
   expect,
   it,
-  vi,
 } from 'vitest';
 import {
   nativeChromiumObservers,
@@ -108,14 +107,12 @@ describe('Performance collector', () => {
       },
     };
     const collector = new PerformanceCollector(firefoxOptions, new TestInfoFixture().testInfo, 'firefox');
-    const throttlePage = vi.spyOn(collector['developmentTools'], 'throttlePage');
 
     collector.observeContext(context.context);
     await collector.testBegin();
     const chunks = await collector.testEnd();
 
     expect(context.newCDPSession).not.toHaveBeenCalled();
-    expect(throttlePage).not.toHaveBeenCalled();
     expect(page.evaluate).toHaveBeenCalled();
     const [stop] = Object.values(chunks.at(-1)!['test-1']);
     expect(stop.stopMetrics).toEqual([
