@@ -115,6 +115,16 @@ describe('Otlp presenter', () => {
     expect(Logger.error).toHaveBeenCalled();
   });
 
+  it('should resolve false and log when the export cannot be built', async () => {
+    // @ts-expect-error -- metrics that are not a list, as an untyped config may pass them
+    const presenter = new nativePresenters.otlpPresenter({file, metrics: 5});
+    await presenter.write(chunk);
+
+    expect(await presenter.close()).toBe(false);
+    expect(Logger.error).toHaveBeenCalledWith('OTLP presenter could not build the export: TypeError');
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
   it('should export nothing when deleted before close', async () => {
     const presenter = new nativePresenters.otlpPresenter({file});
     await presenter.write(chunk);
