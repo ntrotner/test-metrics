@@ -293,10 +293,10 @@ function checkGroup(rule: BudgetRule, group: BudgetGroup, bounds: Bound[]): Budg
  *
  * @param rule budget rule with relative limits
  * @param resolution baselines of the rule
- * @param baselineRuns amount of usable baseline runs
- * @param identity test or step with `aggregate: 'each'`
+ * @param baseline amount of usable baseline runs, and the test or step with `aggregate: 'each'`
  */
-function skipOf(rule: RelativeBudgetRule, resolution: BudgetRuleResolution | undefined, baselineRuns: number, identity?: BudgetIdentity): BudgetSkip {
+function skipOf(rule: RelativeBudgetRule, resolution: BudgetRuleResolution | undefined, baseline: {runs: number; identity?: BudgetIdentity}): BudgetSkip {
+  const {runs: baselineRuns, identity} = baseline;
   return {
     metric: rule.metric,
     namePattern: rule.namePattern ?? '*',
@@ -320,14 +320,14 @@ function skipOf(rule: RelativeBudgetRule, resolution: BudgetRuleResolution | und
  */
 function evaluateRelativeRule(rule: RelativeBudgetRule, groups: BudgetGroup[], resolution: BudgetRuleResolution | undefined): BudgetEvaluation {
   if (!resolution) {
-    return {violations: [], skipped: [skipOf(rule, resolution, 0)]};
+    return {violations: [], skipped: [skipOf(rule, resolution, {runs: 0})]};
   }
 
   const evaluation: BudgetEvaluation = {violations: [], skipped: []};
   const perIdentity = (rule.aggregate ?? 'each') === 'each';
   const ruleBaseline = resolution.baselines.find(baseline => baseline.identity === undefined);
   if (!perIdentity && ruleBaseline?.value === undefined) {
-    return {violations: [], skipped: [skipOf(rule, resolution, ruleBaseline?.runs ?? 0)]};
+    return {violations: [], skipped: [skipOf(rule, resolution, {runs: ruleBaseline?.runs ?? 0})]};
   }
 
   for (const group of groups) {
@@ -336,7 +336,7 @@ function evaluateRelativeRule(rule: RelativeBudgetRule, groups: BudgetGroup[], r
       ? resolution.baselines.find(candidate => candidate.identity !== undefined && budgetIdentityKey(candidate.identity) === key)
       : ruleBaseline;
     if (baseline?.value === undefined) {
-      evaluation.skipped.push(skipOf(rule, resolution, baseline?.runs ?? 0, group.identity));
+      evaluation.skipped.push(skipOf(rule, resolution, {runs: baseline?.runs ?? 0, identity: group.identity}));
       continue;
     }
 

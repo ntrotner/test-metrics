@@ -201,7 +201,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
         activity.transferSize = cdpResponse.encodedDataLength;
       }
 
-      this.finishRecord(client, requestId, cdpResponse.timestamp, {encodedDataLength: cdpResponse.encodedDataLength});
+      this.finishRecord(client, requestId, {encodedDataLength: cdpResponse.encodedDataLength, endTimestamp: cdpResponse.timestamp});
     });
   }
 
@@ -219,7 +219,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
         activity.duration = Date.now() - (this.requestStartTimes.get(requestId) ?? Date.now());
       }
 
-      this.finishRecord(client, requestId, cdpResponse.timestamp, {errorText: cdpResponse.errorText});
+      this.finishRecord(client, requestId, {errorText: cdpResponse.errorText, endTimestamp: cdpResponse.timestamp});
     });
   }
 
@@ -235,7 +235,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
     if (previous && event.redirectResponse) {
       this.applyResponse(previous, event.redirectResponse);
       previous.redirectURL = event.request.url;
-      this.finishRecord(client, event.requestId, event.timestamp, {encodedDataLength: event.redirectResponse.encodedDataLength});
+      this.finishRecord(client, event.requestId, {encodedDataLength: event.redirectResponse.encodedDataLength, endTimestamp: event.timestamp});
     }
 
     const record: NetworkRequestRecord = {
@@ -275,17 +275,16 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
    *
    * @param client client of the target
    * @param requestId id of the request
-   * @param timestamp monotonic end time in seconds
-   * @param result transferred bytes or error of the request
+   * @param result transferred bytes or error of the request, and its monotonic end time in seconds
    */
-  private finishRecord(client: CDP.Client, requestId: string, timestamp: number, result: Pick<NetworkRequestRecord, 'encodedDataLength' | 'errorText'>): void {
+  private finishRecord(client: CDP.Client, requestId: string, result: Pick<NetworkRequestRecord, 'encodedDataLength' | 'errorText' | 'endTimestamp'>): void {
     const running = this.runningRecords.get(client);
     const record = running?.get(requestId);
     if (!record) {
       return;
     }
 
-    Object.assign(record, result, {endTimestamp: timestamp});
+    Object.assign(record, result);
     running?.delete(requestId);
   }
 

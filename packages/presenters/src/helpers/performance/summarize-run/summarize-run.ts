@@ -206,7 +206,7 @@ function summarizeEntityMetrics(raw: RawEntity, metricTimelines: Map<string, Poi
     },
   };
   for (const [metricName, pointsPerTarget] of metricTimelines) {
-    const summary = summarizeMetric(metricName, pointsPerTarget, {start, end}, bandPercentile);
+    const summary = summarizeMetric(metricName, pointsPerTarget, {start, end, bandPercentile});
     if (summary) {
       metrics[metricName] = summary;
     }
@@ -391,6 +391,7 @@ function summarizeLongAnimationFrameScripts(observations: Observation[]): LongAn
  * @param bandPercentile percentile of the lower band
  * @param fallbackStartedAt start of the run without measurements
  */
+// eslint-disable-next-line max-params -- the characterization specs of the record format call it with these four positional arguments
 export function summarizeRun(chunks: ResultAccumulator[], file: string, bandPercentile: number, fallbackStartedAt: number): RunSummary {
   const measurements = chunks.flatMap(chunk => Object.values(chunk).flatMap(steps => Object.values(steps ?? {}).map(performance => performance?.startMeasurement)))
     .filter(value => typeof value === 'number');

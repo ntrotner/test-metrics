@@ -600,6 +600,7 @@ export class PerformanceReporter implements Reporter {
    * @param hookOrder playwright hook order
    * @param browser which settings and metrics to use
    */
+  // eslint-disable-next-line max-params -- the reporter specs replace and assert it with these positional arguments
   private async executeMetrics(results: ResultAccumulator, caseId: string, stepId: string, hook: Hooks, hookOrder: HookOrder, browser: SupportedBrowsers) {
     if (hookOrder === 'onSampling') {
       await this.executeSamplingMetrics(results, caseId, stepId, hook, browser);
@@ -668,6 +669,7 @@ export class PerformanceReporter implements Reporter {
    * @param hook playwright hook
    * @param browser which settings and metrics to use
    */
+  // eslint-disable-next-line max-params -- the reporter specs call it with these positional arguments
   private async executeSamplingMetrics(results: ResultAccumulator, caseId: string, stepId: string, hook: Hooks, browser: SupportedBrowsers) {
     const samplingConfig = this.options.browsers[browser]?.sampling?.metrics;
     if (!samplingConfig) {

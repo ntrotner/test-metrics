@@ -18,6 +18,7 @@ import {
 import {
   type ComparisonContext,
   type ComparisonSettings,
+  type ComparedMetric,
 } from './compare-runs.interfaces';
 import {
   madToStandardDeviation,
@@ -87,8 +88,7 @@ function medianOf(values: number[]): number | undefined {
  */
 function compareMetric(
   entity: ComparisonEntity,
-  metric: string,
-  kind: MetricKind,
+  {metric, kind}: ComparedMetric,
   {recent, baseline, settings}: ComparisonContext,
 ): MetricComparison {
   const valueOf = (run: RunSummary, field: 'value' | 'rate') => run.entities[entity.key]?.metrics[metric]?.[field];
@@ -216,13 +216,13 @@ export function compareRuns(recent: RunSummary[], baseline: RunSummary[], settin
   for (const entity of collectEntities([...baseline, ...recent])) {
     // Entity that vanished from the current run is reported once instead of for every metric
     if (current.entities[entity.key] === undefined) {
-      comparisons.push(compareMetric(entity, entityDurationMetric, 'cumulative', context));
+      comparisons.push(compareMetric(entity, {metric: entityDurationMetric, kind: 'cumulative'}, context));
       continue;
     }
 
     for (const [metric, kind] of metricKindsOf([...baseline, ...recent], entity.key)) {
       if (metric === entityDurationMetric || !settings.comparedMetrics || settings.comparedMetrics.includes(metric)) {
-        comparisons.push(compareMetric(entity, metric, kind, context));
+        comparisons.push(compareMetric(entity, {metric, kind}, context));
       }
     }
   }

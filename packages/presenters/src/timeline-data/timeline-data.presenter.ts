@@ -5,6 +5,7 @@ import {
   type ResultAccumulator,
   type TestPerformance,
   Logger,
+  stepEntriesOf,
 } from '@test-metrics/core';
 import {
   type TimelineDataPoint,
@@ -104,16 +105,14 @@ export class TimelineDataPresenter implements PresenterWriter {
     }
 
     try {
-      for (const [caseId, steps] of Object.entries(content)) {
-        for (const [stepId, testPerformance] of Object.entries(steps)) {
-          if (stepId === 'TEST_CASE_PARENT') {
-            this.testIdToParentNameMap.set(caseId, testPerformance.name);
-          }
+      for (const {caseId, stepId, performance} of stepEntriesOf(content)) {
+        if (stepId === 'TEST_CASE_PARENT') {
+          this.testIdToParentNameMap.set(caseId, performance.name);
+        }
 
-          const datapoint = this.extractDatapoint(caseId, testPerformance);
-          if (datapoint) {
-            this.timelineData.push(datapoint);
-          }
+        const datapoint = this.extractDatapoint(caseId, performance);
+        if (datapoint) {
+          this.timelineData.push(datapoint);
         }
       }
 

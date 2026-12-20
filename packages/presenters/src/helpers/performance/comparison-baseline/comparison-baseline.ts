@@ -56,10 +56,10 @@ function baselineOf(valuesPerRun: Array<number | undefined>, settings: BaselineS
  *
  * @param rule budget rule with relative limits
  * @param runs comparable previous runs, newest first
- * @param samples final metrics of the current run
- * @param settings amount of runs a baseline is based on
+ * @param current final metrics of the current run, and the amount of runs a baseline is based on
  */
-function resolveRule(rule: RelativeBudgetRule, runs: RunSummary[], samples: BudgetSample[], settings: BaselineSettings): BudgetBaseline[] {
+function resolveRule(rule: RelativeBudgetRule, runs: RunSummary[], current: {samples: BudgetSample[]; settings: BaselineSettings}): BudgetBaseline[] {
+  const {samples, settings} = current;
   const groupsPerRun = runs.map(run => groupBudgetSamples(samplesOf(run, rule.metric), rule) ?? []);
   const aggregate = rule.aggregate ?? 'each';
   if (aggregate !== 'each') {
@@ -95,6 +95,6 @@ export function resolveBudgetBaselines(history: RunSummary[], input: BudgetResol
     .toSorted((a, b) => b.startedAt - a.startedAt);
 
   return input.rules.map(rule => isRelativeBudgetRule(rule)
-    ? {condition: input.condition, minBaselineRuns: settings.minBaselineRuns, baselines: resolveRule(rule, runs, input.samples, settings)}
+    ? {condition: input.condition, minBaselineRuns: settings.minBaselineRuns, baselines: resolveRule(rule, runs, {samples: input.samples, settings})}
     : undefined);
 }

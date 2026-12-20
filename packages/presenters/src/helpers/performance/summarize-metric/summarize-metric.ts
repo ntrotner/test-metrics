@@ -114,11 +114,10 @@ function weightedPercentile(values: number[], weights: number[], fraction: numbe
  *
  * @param metricName name of the metric
  * @param pointsPerTarget observations of the metric for each target
- * @param metricWindow time window of the entity
- * @param bandPercentile percentile of the lower band
+ * @param metricWindow time window of the entity and the percentile of its lower band
  */
-export function summarizeMetric(metricName: string, pointsPerTarget: Point[][], metricWindow: {start: number; end: number}, bandPercentile: number): MetricSummary | undefined {
-  const {start, end} = metricWindow;
+export function summarizeMetric(metricName: string, pointsPerTarget: Point[][], metricWindow: {start: number; end: number; bandPercentile: number}): MetricSummary | undefined {
+  const {start, end, bandPercentile} = metricWindow;
   const kind = classifyMetric(metricName);
   const values: number[] = [];
   const weights: number[] = [];

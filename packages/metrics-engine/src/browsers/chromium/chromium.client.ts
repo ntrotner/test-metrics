@@ -87,12 +87,19 @@ export class ChromiumClient implements BrowserClient {
     const metricRequests = [];
 
     // The known targets are measured while the connection looks for new ones
-    metricRequests.push(...currentAvailableTargets.map(async targetId => this.runPredefinedMetricFetch(targetId, targetMetric, metric, hookOrder)));
+    const fetchInto = async (targetId: string) => {
+      const fetched = await this.runPredefinedMetricFetch(targetId, metric, hookOrder);
+      if (fetched) {
+        targetMetric[targetId] = fetched;
+      }
+    };
+
+    metricRequests.push(...currentAvailableTargets.map(async targetId => fetchInto(targetId)));
 
     await newConnectionRequests;
     const newTargets = this.targetsFor(metric).filter(targetId => !currentAvailableTargets.includes(targetId));
     if (newTargets.length > 0) {
-      metricRequests.push(...newTargets.map(async targetId => this.runPredefinedMetricFetch(targetId, targetMetric, metric, hookOrder)));
+      metricRequests.push(...newTargets.map(async targetId => fetchInto(targetId)));
     }
 
     await Promise.allSettled(metricRequests);
@@ -174,24 +181,24 @@ export class ChromiumClient implements BrowserClient {
   /**
    * Fetch metric for a target
    *
-   * @param targetId target to fill
-   * @param targetMetric mapping of all targets
+   * @param targetId target to measure
    * @param metric type of metric or observer
    * @param hookOrder hook order
+   * @returns the metric of the target, undefined if the target has no client
    */
-  private async runPredefinedMetricFetch(targetId: string, targetMetric: Record<string, TargetMetric>, metric: ChromiumMetricObserver, hookOrder: HookOrder): Promise<void> {
+  private async runPredefinedMetricFetch(targetId: string, metric: ChromiumMetricObserver, hookOrder: HookOrder): Promise<TargetMetric | undefined> {
     const newTargetMetric: TargetMetric = {
       metric: {},
     };
 
     const client = this.clients[targetId];
     if (client === undefined) {
-      return;
+      return undefined;
     }
 
     await this.runPlugins(targetId, metric);
     await metric[hookOrder](newTargetMetric.metric, client);
-    targetMetric[targetId] = newTargetMetric;
+    return newTargetMetric;
   }
 
   /**

@@ -292,6 +292,9 @@ export default [
       '@typescript-eslint/no-magic-numbers': ['error', {ignore: [-1, 0, 1, 2], ignoreEnums: true, ignoreReadonlyClassProperties: true, ignoreTypeIndexes: true, ignoreNumericLiteralTypes: true}],
       // A name says what the value is, not that it is one
       'id-denylist': ['error', 'data', 'item', 'items', 'obj', 'object', 'temp', 'tmp', 'val', 'res', 'ret', 'stuff', 'thing', 'things', 'foo', 'bar', 'baz', 'dummy'],
+      // More arguments become one object, deeper blocks a function of their own
+      'max-params': ['error', 3],
+      'max-depth': ['error', 3],
     },
   },
   {
@@ -311,6 +314,7 @@ export default [
       '@typescript-eslint/strict-boolean-expressions': 'off',
       '@typescript-eslint/no-magic-numbers': 'off',
       'id-denylist': 'off',
+      'max-params': ['warn', {max: 4}],
     },
   },
   {

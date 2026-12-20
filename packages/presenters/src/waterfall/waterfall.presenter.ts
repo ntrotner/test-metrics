@@ -11,6 +11,7 @@ import {
   bytesPerKibibyte,
   bytesPerMebibyte,
   percent,
+  stepEntriesOf,
 } from '@test-metrics/core';
 import {
   escapeHtml,
@@ -80,17 +81,15 @@ export class WaterfallPresenter implements PresenterWriter {
    * @inheritdoc
    */
   public async write(content: ResultAccumulator): Promise<boolean> {
-    for (const [caseId, steps] of Object.entries(content)) {
-      for (const [stepId, performance] of Object.entries(steps ?? {})) {
-        if (stepId === testCaseParent) {
-          this.testNames.set(caseId, performance.name);
-        }
+    for (const {caseId, stepId, performance} of stepEntriesOf(content)) {
+      if (stepId === testCaseParent) {
+        this.testNames.set(caseId, performance.name);
+      }
 
-        for (const targetMetric of performance.stopMetrics ?? []) {
-          const file = targetMetric?.metric?.harFile;
-          if (typeof file === 'string') {
-            this.references.push({testName: caseId, stepName: performance.name, file});
-          }
+      for (const targetMetric of performance.stopMetrics ?? []) {
+        const file = targetMetric?.metric?.harFile;
+        if (typeof file === 'string') {
+          this.references.push({testName: caseId, stepName: performance.name, file});
         }
       }
     }
