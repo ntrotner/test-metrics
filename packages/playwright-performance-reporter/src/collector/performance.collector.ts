@@ -20,24 +20,18 @@ import {
 } from '@test-metrics/core';
 import {
   PerformanceReporter,
-} from '../reporter/playwright-reporter';
+} from '../reporter/playwright.reporter';
 import {
   type ReportedTestCase,
   type ReportedTestResult,
   type ReportedTestStep,
 } from '../types/reporter.interfaces';
 import {
-  RequestRecorder,
-} from './request-recorder';
-
-/**
- * Step that is currently running
- */
-type RunningStep = {
-  titlePath: string[];
-  startTime: Date;
-  parent?: RunningStep;
-};
+  type RunningStep,
+} from './collector.interfaces';
+import {
+  RequestCollector,
+} from './request.collector';
 
 /**
  * Measures a single test inside its worker on the CDP sessions of its pages.
@@ -74,7 +68,7 @@ export class PerformanceCollector {
   /**
    * Requests of the pages and the API request context of the test
    */
-  private readonly requestRecorder = new RequestRecorder();
+  private readonly requestCollector = new RequestCollector();
 
   constructor(options: Options, private readonly testInfo: TestInfo) {
     this.developmentTools = new ChromiumSessionClient(resolveConditions(options.browsers.chromium?.conditions));
@@ -103,7 +97,7 @@ export class PerformanceCollector {
 
     // Virtual target for observers of what Playwright records, so they also measure tests without a page
     const recordingClient = createRecordingClient();
-    registerRequestSource(recordingClient, this.requestRecorder);
+    registerRequestSource(recordingClient, this.requestCollector);
     this.developmentTools.addTarget({id: 'playwright', type: playwrightTargetType, url: ''}, recordingClient);
   }
 
@@ -113,7 +107,7 @@ export class PerformanceCollector {
    * @param context browser context of the test
    */
   public observeContext(context: BrowserContext): void {
-    this.requestRecorder.observeContext(context);
+    this.requestCollector.observeContext(context);
     for (const page of context.pages()) {
       this.trackPage(context, page);
     }
@@ -130,7 +124,7 @@ export class PerformanceCollector {
    */
   // fallow-ignore-next-line unused-class-member -- withPerformance calls it on its performanceCollector fixture, typed only by test.extend
   public wrapApiRequest(request: APIRequestContext): APIRequestContext {
-    return this.requestRecorder.wrapApiRequest(request);
+    return this.requestCollector.wrapApiRequest(request);
   }
 
   /**

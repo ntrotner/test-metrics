@@ -67,49 +67,18 @@ import {
 import {
   createStepFilter,
 } from '../helpers/platform/step-selection';
-
-/**
- * Whether a presenter returned usable baselines for a rule
- *
- * @param value entry returned by the presenter
- */
-function isBudgetRuleResolution(value: unknown): value is BudgetRuleResolution {
-  return typeof value === 'object' && value !== null && 'condition' in value && typeof value.condition === 'string'
-    && 'baselines' in value && Array.isArray(value.baselines);
-}
-
-/**
- * Playwright hook of a measurement
- */
-type HookKind = 'testBegin' | 'stepBegin' | 'stepEnd' | 'testEnd';
+import {
+  isBudgetRuleResolution,
+} from './reporter.guards';
+import {
+  type HookKind,
+  type WorkerContext,
+} from './reporter.interfaces';
 
 /**
  * Hooks that may measure concurrently when Playwright calls them one after another, e.g. the ends of nested steps
  */
 const concurrentHookKinds = new Set<HookKind>(['stepBegin', 'stepEnd']);
-
-/**
- * Browser connection and active test or step of a worker
- */
-type WorkerContext = {
-  metricsEngine: MetricsEngine;
-  latestCaseId?: string;
-  latestStepId?: string;
-  latestName?: string;
-
-  /**
-   * Hooks of the worker that ran or are still running, in the order Playwright called them.
-   * Playwright doesn't await the hooks, so without the queue the start of a step could run
-   * while the stop of the previous step is still measuring, or the test end could close the
-   * connection before the last step was measured.
-   */
-  hookQueue: Promise<void>;
-
-  /**
-   * Consecutive hooks of the same kind, which start after all hooks of the worker before them
-   */
-  hookBatch?: {kind: HookKind; start: Promise<void>};
-};
 
 export class PerformanceReporter implements Reporter {
   /**

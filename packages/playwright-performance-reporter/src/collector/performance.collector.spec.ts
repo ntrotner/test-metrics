@@ -10,7 +10,7 @@ import {
 } from '..';
 import {
   PerformanceCollector,
-} from './performance-collector';
+} from './performance.collector';
 import {
   BrowserContextFixture,
   PageFixture,

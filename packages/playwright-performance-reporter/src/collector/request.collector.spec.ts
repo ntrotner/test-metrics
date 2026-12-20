@@ -8,8 +8,8 @@ import {
   BrowserContextFixture,
 } from './playwright.fixture';
 import {
-  RequestRecorder,
-} from './request-recorder';
+  RequestCollector,
+} from './request.collector';
 
 const pageRequest = (url: string, timing: Record<string, number>, status?: number) => ({
   url: () => url,
@@ -23,7 +23,7 @@ const pageRequest = (url: string, timing: Record<string, number>, status?: numbe
 
 describe('Request recorder', () => {
   it('should record the finished and failed requests of the pages', async () => {
-    const recorder = new RequestRecorder();
+    const recorder = new RequestCollector();
     const context = new BrowserContextFixture();
     recorder.observeContext(context.context);
 
@@ -45,7 +45,7 @@ describe('Request recorder', () => {
   });
 
   it('should record the requests of the API request context and keep its other members', async () => {
-    const recorder = new RequestRecorder();
+    const recorder = new RequestCollector();
     const response = (status: number, timing?: Record<string, number>) => ({
       status: () => status, url: () => 'https://api.shop.com/users', ...(timing ? {timing: () => timing} : {}),
     });

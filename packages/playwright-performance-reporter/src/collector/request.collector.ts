@@ -7,30 +7,17 @@ import type {
 import {
   type RecordedRequest,
 } from '@test-metrics/core';
-
-/**
- * Methods of the API request context that send a request
- */
-const apiMethods = ['fetch', 'get', 'post', 'put', 'patch', 'delete', 'head'] as const;
-
-/**
- * Whether a property of the API request context is a method that sends a request
- *
- * @param property property of the API request context
- */
-function isApiMethod(property: string | symbol): property is typeof apiMethods[number] {
-  return (apiMethods as readonly unknown[]).includes(property);
-}
-
-/**
- * Optional timing of an API response, available in newer Playwright versions
- */
-type TimedApiResponse = APIResponse & {timing?: () => {startTime: number; requestStart: number; responseStart: number; responseEnd: number}};
+import {
+  isApiMethod,
+} from './collector.guards';
+import {
+  type TimedApiResponse,
+} from './collector.interfaces';
 
 /**
  * Records the requests of the pages of a context and of the API request context of a test
  */
-export class RequestRecorder {
+export class RequestCollector {
   public readonly requests: RecordedRequest[] = [];
 
   /**

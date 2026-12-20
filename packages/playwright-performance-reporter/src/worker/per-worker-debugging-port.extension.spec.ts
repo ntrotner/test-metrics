@@ -8,7 +8,7 @@ import {
 } from '@test-metrics/core';
 import {
   perWorkerDebuggingPort,
-} from './per-worker-debugging-port';
+} from './per-worker-debugging-port.extension';
 import {
   DebuggingPortFixture,
   type LaunchOptions,

@@ -1164,10 +1164,10 @@ packages/
     README.md, LICENSE            # the npm page of the reporter and its license, published with lib/
     skills/playwright-performance-reporter/ # the agent skill, SKILL.md and references/, published with lib/
     src/index.ts                  # public exports: default reporter, nativeChromiumObservers, nativeChromiumPlugins, nativePresenters, types
-    src/reporter/playwright-reporter.ts # Playwright Reporter: hooks, sampling timers, presenter fan-out
+    src/reporter/playwright.reporter.ts # Playwright Reporter: hooks, sampling timers, presenter fan-out
     src/helpers/platform/         # test-case, test-step and step-selection, built from Playwright's TestCase and TestStep
-    src/worker/                   # `playwright-performance-reporter/worker`: perWorkerDebuggingPort, withPerformance
-    src/collector/                # `mode: 'fixture'`: measures a test inside its worker via a worker local reporter
+    src/worker/                   # `playwright-performance-reporter/worker`: per-worker-debugging-port.extension.ts, with-performance.extension.ts
+    src/collector/                # `mode: 'fixture'`: performance.collector.ts measures a test inside its worker via a worker local reporter, request.collector.ts records its requests
     src/types/                    # attachments.consts.ts: the attachment that carries the measurements of a worker
     lib/                          # build output (tsdown): index, worker/ and the shared chunks/
 scripts/                          # plain Node scripts: the version check of the release, the e2e suite

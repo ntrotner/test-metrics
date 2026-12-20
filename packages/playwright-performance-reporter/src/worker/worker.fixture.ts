@@ -7,7 +7,7 @@ import type {
 } from '@playwright/test';
 import {
   type perWorkerDebuggingPort,
-} from './per-worker-debugging-port';
+} from './per-worker-debugging-port.extension';
 
 /**
  * Fixture of `withPerformance` that measures a test, as the specs call it

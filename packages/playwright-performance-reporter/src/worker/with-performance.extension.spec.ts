@@ -10,7 +10,7 @@ import {
 } from '@test-metrics/metrics-engine';
 import {
   withPerformance,
-} from './with-performance';
+} from './with-performance.extension';
 import {
   PlaywrightTestFixture,
 } from './worker.fixture';
@@ -23,7 +23,7 @@ const mockCollector = {
   stepEnd: vi.fn(),
 };
 
-vi.mock('../collector/performance-collector', () => ({
+vi.mock('../collector/performance.collector', () => ({
   // Vitest calls the implementation with `new`, which an arrow function refuses
   // eslint-disable-next-line @typescript-eslint/naming-convention
   PerformanceCollector: vi.fn(class {
