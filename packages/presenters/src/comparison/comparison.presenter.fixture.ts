@@ -3,7 +3,7 @@ import {
 } from 'vitest';
 import {
   type ComparisonPresenter,
-} from './comparison';
+} from './comparison.presenter';
 
 export class ComparisonPresenterFixture {
   public getReport = vi.fn();

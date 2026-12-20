@@ -1157,7 +1157,7 @@ packages/
     helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), request-source (recorded requests per recording target)
     engines/metrics.engine.ts     # selects the browser client
     fixtures.ts                   # test doubles of the engine, `@test-metrics/metrics-engine/fixtures`
-  presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ... (register in index.ts)
+  presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ..., each with its <name>.presenter.ts (register in index.ts)
     helpers/platform/html-assets/ # Chart.js embedding of the HTML reports
   playwright-performance-reporter/
     README.md, LICENSE            # the npm page of the reporter and its license, published with lib/

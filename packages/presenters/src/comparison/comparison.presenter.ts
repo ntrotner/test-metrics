@@ -31,7 +31,7 @@ import {
 } from './comparison-baseline';
 import {
   renderComparisonHtml,
-} from './html';
+} from './comparison.template';
 import {
   type ComparisonPresenterOptions,
   type ComparisonReport,

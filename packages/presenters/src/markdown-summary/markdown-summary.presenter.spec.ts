@@ -19,7 +19,7 @@ import {
 } from '..';
 import {
   ComparisonPresenterFixture,
-} from '../comparison/comparison.fixture';
+} from '../comparison/comparison.presenter.fixture';
 import {
   formatMetricValue,
 } from '.';

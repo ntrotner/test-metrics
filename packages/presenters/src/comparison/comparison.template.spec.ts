@@ -5,7 +5,7 @@ import {
 } from 'vitest';
 import {
   renderComparisonHtml,
-} from './html';
+} from './comparison.template';
 import {
   type ComparisonReport,
   type RunSummary,
