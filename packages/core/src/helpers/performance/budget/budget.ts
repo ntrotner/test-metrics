@@ -2,7 +2,6 @@ import {
   type BudgetAggregate,
   type BudgetEvaluation,
   type BudgetIdentity,
-  type BudgetPercentile,
   type BudgetRule,
   type BudgetRuleResolution,
   type BudgetSample,
@@ -20,6 +19,17 @@ import {
   metricUnit,
   percentile,
 } from '../statistics';
+import {
+  isNamedAggregate,
+  isRelativeBudgetRule,
+} from './budget.guards';
+import {
+  type Bound,
+  type BudgetGroup,
+  type CheckedValue,
+  type NamedAggregate,
+  type ResolvedBaseline,
+} from './budget.interfaces';
 
 /**
  * Convert a glob pattern with `*` and `?` wildcards into an anchored regular expression
@@ -36,11 +46,6 @@ export function globToRegExp(pattern: string): RegExp {
 }
 
 /**
- * Aggregates that are no percentile
- */
-type NamedAggregate = Exclude<BudgetAggregate, 'each' | BudgetPercentile>;
-
-/**
  * Ways to condense the values of the executions of a test or step, by aggregate that is no percentile
  */
 const namedAggregators: Record<NamedAggregate, (values: number[]) => number> = {
@@ -49,15 +54,6 @@ const namedAggregators: Record<NamedAggregate, (values: number[]) => number> = {
   min: values => Math.min(...values),
   max: values => Math.max(...values),
 };
-
-/**
- * Whether an aggregate is one of the named aggregates, else it's a percentile
- *
- * @param aggregate aggregate of a budget rule
- */
-function isNamedAggregate(aggregate: string): aggregate is NamedAggregate {
-  return Object.hasOwn(namedAggregators, aggregate);
-}
 
 /**
  * Fraction of a percentile aggregate, e.g. 0.9 for `p90`, or undefined if it's no percentile from `p0` to `p100`
@@ -86,15 +82,6 @@ export function aggregateValues(values: number[], aggregate: Exclude<BudgetAggre
   }
 
   return percentile(values, fraction);
-}
-
-/**
- * Whether a rule is checked against the baseline of previous runs instead of fixed limits
- *
- * @param rule budget rule
- */
-export function isRelativeBudgetRule(rule: BudgetRule): rule is RelativeBudgetRule {
-  return rule.relative !== undefined;
 }
 
 /**
@@ -182,14 +169,6 @@ export function budgetIdentityKey(identity: BudgetIdentity): string {
 }
 
 /**
- * Numeric values of a metric of all executions of a test or step
- */
-type BudgetGroup = {
-  identity: BudgetIdentity;
-  values: number[];
-};
-
-/**
  * Group the values of the samples a rule applies to by their test or step
  *
  * @param samples final metrics of all tests and steps
@@ -227,23 +206,6 @@ export function groupBudgetSamples(
 
   return measured ? [...groups.values()] : undefined;
 }
-
-/**
- * Value of a test or step that is checked against the limits
- */
-type CheckedValue = Pick<BudgetViolation, 'actual' | 'aggregate' | 'executions'>;
-
-/**
- * Limit of a budget rule in one direction
- */
-type Bound = Pick<BudgetViolation, 'direction' | 'limit'> & {
-  relative?: Omit<RelativeBudgetDetails, 'change'>;
-};
-
-/**
- * Baseline a relative rule is checked against
- */
-type ResolvedBaseline = Pick<RelativeBudgetDetails, 'baseline' | 'condition' | 'baselineRuns'>;
 
 /**
  * Values of a test or step that are checked, every execution or their aggregate

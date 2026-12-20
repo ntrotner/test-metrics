@@ -1,1 +1,1 @@
-export * from './result-accumulator';
+export * from './result-accumulator.guards';
