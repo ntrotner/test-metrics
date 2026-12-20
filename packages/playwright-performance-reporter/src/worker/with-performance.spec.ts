@@ -9,6 +9,9 @@ import {
   type Options,
 } from '@test-metrics/metrics-engine';
 import {
+  PerformanceCollector,
+} from '../collector/performance-collector';
+import {
   withPerformance,
 } from './with-performance';
 import {
@@ -86,18 +89,19 @@ describe('withPerformance', () => {
     expect(testInfo.attach).toHaveBeenCalled();
   });
 
-  it('should not measure browsers without CDP sessions', async () => {
+  it.each(['firefox', 'webkit'])('should measure %s through the collector of its browser', async browserName => {
     const base = new PlaywrightTestFixture();
     const test = withPerformance(base.test, options);
     const [fixture] = base.collectorFixture;
     const testInfo = {attach: vi.fn()};
 
-    await fixture({context: {}, browserName: 'firefox'}, async () => {
+    await fixture({context: {}, browserName}, async () => {
       await test.step('Open profile', async () => undefined);
     }, testInfo);
 
-    expect(mockCollector.testBegin).not.toHaveBeenCalled();
-    expect(mockCollector.stepBegin).not.toHaveBeenCalled();
-    expect(testInfo.attach).not.toHaveBeenCalled();
+    expect(PerformanceCollector).toHaveBeenCalledWith(options, testInfo, browserName);
+    expect(mockCollector.testBegin).toHaveBeenCalled();
+    expect(mockCollector.stepBegin).toHaveBeenCalledWith('Open profile');
+    expect(testInfo.attach).toHaveBeenCalledWith('playwright-performance-reporter', {body: '[{"case":{}}]', contentType: 'application/json'});
   });
 });

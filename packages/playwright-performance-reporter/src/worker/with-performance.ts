@@ -37,7 +37,9 @@ function isExtensionOf<T extends BaseTestType>(test: BaseTestType, _base: T): te
 }
 
 /**
- * Measure every test inside its worker on Playwright's CDP session, for the reporter option `mode: 'fixture'`.
+ * Measure every test inside its worker, for the reporter option `mode: 'fixture'`:
+ * on Playwright's CDP session in Chromium, through `page.evaluate` in Firefox and WebKit,
+ * where observers that need the Chrome DevTools Protocol report `{unsupported}`.
  * Works with any amount of workers and with sharding, as no debugging port is needed.
  * `test.step()` of the returned test type measures the step, so apply it after all other `extend` calls.
  *
@@ -52,19 +54,13 @@ function isExtensionOf<T extends BaseTestType>(test: BaseTestType, _base: T): te
  * @param options same options as passed to the reporter
  */
 export function withPerformance<T extends BaseTestType>(base: T, options: Options): T {
-  const test = (base as BaseTestType).extend<{performanceCollector: PerformanceCollector | undefined}>({
+  const test = (base as BaseTestType).extend<{performanceCollector: PerformanceCollector}>({
     // The requests of the API request context are recorded for `requestTiming`
     async request({request, performanceCollector}, use) {
-      await use(performanceCollector ? performanceCollector.wrapApiRequest(request) : request);
+      await use(performanceCollector.wrapApiRequest(request));
     },
     performanceCollector: [async ({context, browserName}, use, testInfo) => {
-      if (browserName !== 'chromium') {
-        // CDP sessions are only available in Chromium
-        await use(undefined);
-        return;
-      }
-
-      const collector = new PerformanceCollector(options, testInfo);
+      const collector = new PerformanceCollector(options, testInfo, browserName);
       collector.observeContext(context);
       activeCollector = collector;
       try {
