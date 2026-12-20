@@ -8,6 +8,9 @@ import {
   reportContentSecurityPolicy,
 } from '../helpers/platform/html-assets';
 import {
+  escapeHtml,
+} from '../helpers/platform/escape-html';
+import {
   type ComparisonReport,
   type LongAnimationFrameScript,
   type RunSummary,
@@ -314,20 +317,6 @@ function renderChart() {
 
 renderSelectors();
 `;
-
-/**
- * Escape text for HTML content
- *
- * @param text text to escape
- */
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll('\'', '&#039;');
-}
 
 /**
  * Generate the visual comparison report focused on test steps

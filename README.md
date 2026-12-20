@@ -1158,8 +1158,8 @@ packages/
     engines/metrics.engine.ts     # selects the browser client
     fixtures.ts                   # test doubles of the engine, `@test-metrics/metrics-engine/fixtures`
   presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ..., each with its <name>.presenter.ts (register in index.ts)
-    helpers/performance/<helper>/ # summarize-run, summarize-metric and merge-repeats (condense a run), compare-runs, comparison-baseline
-    helpers/platform/<helper>/    # html-assets (Chart.js embedding of the HTML reports), run-history (compact run records of the history)
+    helpers/performance/<helper>/ # summarize-run, summarize-metric and merge-repeats (condense a run), compare-runs, comparison-baseline, metrics-summary, format-metric-value
+    helpers/platform/<helper>/    # html-assets (Chart.js embedding of the HTML reports), escape-html, run-history (compact run records of the history)
   playwright-performance-reporter/
     README.md, LICENSE            # the npm page of the reporter and its license, published with lib/
     skills/playwright-performance-reporter/ # the agent skill, SKILL.md and references/, published with lib/

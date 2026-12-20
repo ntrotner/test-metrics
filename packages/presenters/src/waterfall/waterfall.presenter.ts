@@ -10,6 +10,9 @@ import {
   Logger,
 } from '@test-metrics/core';
 import {
+  escapeHtml,
+} from '../helpers/platform/escape-html';
+import {
   type WaterfallPresenterOptions,
 } from './waterfall.interfaces';
 
@@ -33,20 +36,6 @@ const phases: Array<{key: keyof HarEntry['timings']; color: string}> = [
   {key: 'wait', color: '#22c55e'},
   {key: 'receive', color: '#3b82f6'},
 ];
-
-/**
- * Escape text for HTML content and attributes
- *
- * @param text text to escape
- */
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll('\'', '&#039;');
-}
 
 /**
  * Human readable size
