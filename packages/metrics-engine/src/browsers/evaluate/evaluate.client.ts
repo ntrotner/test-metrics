@@ -5,6 +5,7 @@ import {
   type SupportedBrowsers,
   type TargetMetric,
   Logger,
+  supportsObserver,
 } from '@test-metrics/core';
 import {
   ChromiumSessionClient,
@@ -64,7 +65,7 @@ export class EvaluateClient extends ChromiumSessionClient {
    * @param hookOrder which hook to run
    */
   public override async getMetric(metric: MetricObserver<CDP.Client>, hookOrder: HookOrder): Promise<TargetMetric[]> {
-    if (metric.capabilities?.some(capability => capability === 'evaluate' || capability === 'playwright')) {
+    if (supportsObserver(metric.capabilities, ['evaluate', 'playwright'])) {
       return super.getMetric(metric, hookOrder);
     }
 

@@ -26,7 +26,8 @@ export type MetricObserver<T> = {
   /**
    * What the observer needs: `cdp` observers use the Chrome DevTools Protocol, `evaluate` observers only send
    * `Runtime.evaluate`, so they also run in browsers without it, `playwright` observers read what `withPerformance`
-   * recorded with Playwright, e.g. requests, and only run in the fixture mode. Defaults to `['cdp']`.
+   * recorded with Playwright, e.g. requests, and only run in the fixture mode, `bidi-network` observers also run on the
+   * network events of WebDriver BiDi, translated to CDP. Defaults to `['cdp']`.
    */
   capabilities?: readonly ObserverCapability[];
   plugins: Array<MeasurePlugin<T>>;
@@ -36,10 +37,10 @@ export type MetricObserver<T> = {
 };
 
 /**
- * What an observer needs: the Chrome DevTools Protocol, only `Runtime.evaluate` in the page, or the recordings of
- * Playwright in the fixture mode
+ * What an observer needs: the Chrome DevTools Protocol, only `Runtime.evaluate` in the page, the recordings of
+ * Playwright in the fixture mode, or the network events of WebDriver BiDi
  */
-export type ObserverCapability = 'cdp' | 'playwright' | 'evaluate';
+export type ObserverCapability = 'cdp' | 'playwright' | 'evaluate' | 'bidi-network';
 
 /**
  * Define which metric should regularly be requested

@@ -9,6 +9,7 @@ export * from './platform/observers';
 export * from './performance/performance-score';
 export * from './performance/pick-metrics';
 export * from './platform/sanitizer';
+export * from './performance/supports-observer';
 export * from './performance/statistics';
 export * from './platform/logger';
 export * from './platform/metadata';
