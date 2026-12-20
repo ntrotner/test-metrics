@@ -7,7 +7,7 @@ import {
   nativeChromiumObservers,
   type Options,
   type ResultAccumulator,
-} from '..';
+} from '../..';
 import {
   PerformanceCollector,
 } from './performance.collector';
@@ -15,7 +15,7 @@ import {
   BrowserContextFixture,
   PageFixture,
   TestInfoFixture,
-} from './playwright.fixture';
+} from './performance.collector.fixture';
 
 const options: Options = {
   deleteOnFailure: false,

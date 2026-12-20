@@ -1,16 +1,3 @@
-import type {
-  PlaywrightTestArgs,
-  PlaywrightTestOptions,
-  PlaywrightWorkerArgs,
-  PlaywrightWorkerOptions,
-  TestType,
-} from '@playwright/test';
-
-/**
- * Default test type of Playwright
- */
-export type BaseTestType = TestType<PlaywrightTestArgs & PlaywrightTestOptions, PlaywrightWorkerArgs & PlaywrightWorkerOptions>;
-
 /**
  * Extension without own test or worker values.
  * Not a `Record`, whose index signature would accept unknown fixtures in the tests.

@@ -4,9 +4,11 @@ import {
   it,
 } from 'vitest';
 import {
-  ApiRequestContextFixture,
   BrowserContextFixture,
-} from './playwright.fixture';
+} from '../performance/performance.collector.fixture';
+import {
+  ApiRequestContextFixture,
+} from './request.collector.fixture';
 import {
   RequestCollector,
 } from './request.collector';

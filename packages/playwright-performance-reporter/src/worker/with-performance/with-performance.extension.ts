@@ -3,16 +3,16 @@ import {
 } from '@test-metrics/metrics-engine';
 import {
   measurementsAttachmentName,
-} from '../types/attachments.consts';
+} from '../../types/attachments.consts';
 import {
   PerformanceCollector,
-} from '../collector/performance.collector';
+} from '../../collectors/performance/performance.collector';
 import {
   isExtensionOf,
-} from './worker.guards';
+} from './with-performance.guards';
 import {
   type BaseTestType,
-} from './worker.interfaces';
+} from './with-performance.interfaces';
 
 /**
  * Collector of the test that currently runs in this worker. A worker runs one test at a time.

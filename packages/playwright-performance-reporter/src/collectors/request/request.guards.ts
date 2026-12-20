@@ -1,6 +1,6 @@
 import {
   apiMethods,
-} from './collector.consts';
+} from './request.consts';
 
 /**
  * Whether a property of the API request context is a method that sends a request

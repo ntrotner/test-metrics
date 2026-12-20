@@ -7,11 +7,11 @@ import {
 } from '@test-metrics/core';
 import {
   withDebuggingPortArgument,
-} from '../helpers/platform/debugging-port';
+} from '../../helpers/platform/debugging-port';
 import {
   type NoExtension,
   type PerWorkerDebuggingPortOptions,
-} from './worker.interfaces';
+} from './per-worker-debugging-port.interfaces';
 
 /**
  * Launch options that start the browser of every worker with its own remote debugging port,

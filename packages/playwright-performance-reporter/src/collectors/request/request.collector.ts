@@ -9,10 +9,10 @@ import {
 } from '@test-metrics/core';
 import {
   isApiMethod,
-} from './collector.guards';
+} from './request.guards';
 import {
   type TimedApiResponse,
-} from './collector.interfaces';
+} from './request.interfaces';
 
 /**
  * Records the requests of the pages of a context and of the API request context of a test

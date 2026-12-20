@@ -8,9 +8,9 @@ import {
 } from 'vitest';
 import {
   isExtensionOf,
-} from './worker.guards';
+} from './with-performance.guards';
 
-describe('Worker guards', () => {
+describe('withPerformance guards', () => {
   describe('isExtensionOf', () => {
     it('should accept a test type created by extend', () => {
       const extended = base.extend<{value: number}>({value: 1});

@@ -5,9 +5,9 @@ import {
 } from 'vitest';
 import {
   isApiMethod,
-} from './collector.guards';
+} from './request.guards';
 
-describe('Collector guards', () => {
+describe('Request guards', () => {
   describe('isApiMethod', () => {
     it.each(['fetch', 'get', 'post', 'put', 'patch', 'delete', 'head'])('should accept %s', property => {
       expect(isApiMethod(property)).toBe(true);

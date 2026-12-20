@@ -13,7 +13,7 @@ import {
 } from './with-performance.extension';
 import {
   PlaywrightTestFixture,
-} from './worker.fixture';
+} from './with-performance.extension.fixture';
 
 const mockCollector = {
   observeContext: vi.fn(),
@@ -23,7 +23,7 @@ const mockCollector = {
   stepEnd: vi.fn(),
 };
 
-vi.mock('../collector/performance.collector', () => ({
+vi.mock('../../collectors/performance/performance.collector', () => ({
   // Vitest calls the implementation with `new`, which an arrow function refuses
   // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors the class name of the mocked module
   PerformanceCollector: vi.fn(class {

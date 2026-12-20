@@ -1,6 +1,6 @@
 import {
   type BaseTestType,
-} from './worker.interfaces';
+} from './with-performance.interfaces';
 
 /**
  * Whether a test type extends the base, which holds for every result of `base.extend()`:

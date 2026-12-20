@@ -12,7 +12,7 @@ import {
 import {
   DebuggingPortFixture,
   type LaunchOptions,
-} from './worker.fixture';
+} from './per-worker-debugging-port.extension.fixture';
 
 /**
  * Run the launch options fixture of a worker and return the launch options it provides
