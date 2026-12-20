@@ -10,7 +10,10 @@ import {
 import {
   closePresenters,
   deleteFromPresenters,
+  finishPresenters,
   notifyBudgetEvaluation,
+  presentersOf,
+  writeToPresenters,
 } from '.';
 
 describe('presenter calls', () => {
@@ -49,6 +52,45 @@ describe('presenter calls', () => {
 
       expect(onBudgetViolations).toHaveBeenCalledExactlyOnceWith(evaluation.violations);
       expect(onBudgetSkipped).toHaveBeenCalledExactlyOnceWith(evaluation.skipped);
+    });
+  });
+
+  describe('presentersOf', () => {
+    it('should keep the configured presenters', () => {
+      const presenters = [presenterOf(Promise.resolve(true))];
+
+      expect(presentersOf(presenters)).toBe(presenters);
+    });
+  });
+
+  describe('writeToPresenters', () => {
+    it('should write the chunk to every presenter when one fails', async () => {
+      const failing = presenterOf(Promise.resolve(true));
+      vi.mocked(failing.write).mockRejectedValue(new Error('disk full'));
+      const working = presenterOf(Promise.resolve(true));
+      const content = {test: {}};
+
+      await writeToPresenters([failing, working], content);
+
+      expect(vi.mocked(working.write).mock.calls).toStrictEqual([[content]]);
+    });
+  });
+
+  describe('finishPresenters', () => {
+    it('should close and delete the files when the report is not kept', async () => {
+      const presenters = [presenterOf(Promise.resolve(true))];
+
+      const closed = await finishPresenters(presenters, true);
+
+      expect({closed, deleted: vi.mocked(presenters[0]!.delete).mock.calls.length}).toStrictEqual({closed: true, deleted: 1});
+    });
+
+    it('should keep the files when a presenter fails to close', async () => {
+      const presenters = [presenterOf(Promise.reject(new Error('disk full')))];
+
+      const closed = await finishPresenters(presenters, true);
+
+      expect({closed, deleted: vi.mocked(presenters[0]!.delete).mock.calls.length}).toStrictEqual({closed: false, deleted: 0});
     });
   });
 });

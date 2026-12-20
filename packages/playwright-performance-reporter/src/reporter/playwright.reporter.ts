@@ -9,25 +9,13 @@ import {
 } from '@playwright/test/reporter';
 import {
   type SupportedBrowsers,
-  type Hooks,
   type HookOrder,
-  HookOrderToMetricOrder,
-  HookOrderToMeasurementOrder,
-  HookOrderToMeasurementOffsetOrder,
   testCaseParent,
   type ResultAccumulator,
   type PresenterWriter,
   defaultDebuggingPort,
-  type BudgetSample,
   type AppliedConditions,
-  type BudgetEvaluation,
-  type BudgetRule,
-  type BudgetRuleResolution,
   type RunMetadata,
-  evaluateBudgetRules,
-  isRelativeBudgetRule,
-  unthrottledDescription,
-  validateBudgetRules,
   Logger,
   collectRunMetadata,
 } from '@test-metrics/core';
@@ -38,9 +26,6 @@ import {
   type ProjectSettings,
   MetricsEngine,
 } from '@test-metrics/metrics-engine';
-import {
-  nativePresenters,
-} from '@test-metrics/presenters';
 import {
   measurementsAttachmentName,
 } from '../types/attachments.consts';
@@ -54,19 +39,19 @@ import {
   buildTestPerformance,
   buildTestStepIdentifier,
   createStepFilter,
-  logBudgetEvaluation,
   sampledChunkOf,
   resolveBrowserConditions,
   configuredDebuggingPortOf,
   withDebuggingPortArgument,
   enqueueHook,
-  closePresenters,
-  deleteFromPresenters,
+  finishPresenters,
   notifyBudgetEvaluation,
   parseWorkerMeasurements,
-  budgetSamplesOf,
-  resolutionsFor,
-  scorePages,
+  presentersOf,
+  withHookMeasurement,
+  writeToPresenters,
+  BudgetLedger,
+  SamplingTimers,
 } from '../helpers';
 import {
   type MeasuredStep,
@@ -78,16 +63,6 @@ import {
  * Playwright reporter that measures the configured metrics on every test and step and hands the chunks to the presenters
  */
 export class PerformanceReporter implements Reporter {
-  /**
-   * Maps unique playwright test ids to the computed name
-   */
-  private readonly idToNameMapping = new Map<string, string>();
-
-  /**
-   * Maps unique playwright test ids to the name of the test
-   */
-  private readonly testNames = new Map<string, string>();
-
   /*
    * Metrics engine to retrieve metrics from the browser of the first worker
    */
@@ -110,27 +85,19 @@ export class PerformanceReporter implements Reporter {
   private readonly presenters: PresenterWriter[];
 
   /**
-   * Reference to the unsubscribe function for a hook and test id
+   * Intervals of the sampled metrics of the running tests and steps
    */
-  private readonly samplingRunner = new Map<Hooks, Map<string, () => void>>([
-    ['onTest', new Map()],
-    ['onTestStep', new Map()],
-  ]);
+  private readonly samplingTimers = new SamplingTimers();
 
   /**
-   * Final metrics of tests and steps, used to evaluate budgets
+   * Final metrics, test names and conditions the budgets are evaluated against
    */
-  private readonly budgetStore: BudgetSample[] = [];
+  private readonly budgetLedger: BudgetLedger;
 
   /**
    * Validated throttling conditions per browser
    */
   private readonly conditions: Partial<Record<SupportedBrowsers, AppliedConditions>>;
-
-  /**
-   * Conditions of the first test that recorded them, which relative budgets select their baseline for
-   */
-  private runCondition: string | undefined;
 
   /**
    * Whether a step is measured
@@ -147,10 +114,7 @@ export class PerformanceReporter implements Reporter {
       EventEmitter.setMaxListeners(options.maxListeners);
     }
 
-    if (options.budgets) {
-      validateBudgetRules(options.budgets.rules);
-    }
-
+    this.budgetLedger = new BudgetLedger(options.budgets);
     const {conditions, ignored} = resolveBrowserConditions(options.browsers);
     this.conditions = conditions;
     for (const browser of ignored) {
@@ -165,14 +129,7 @@ export class PerformanceReporter implements Reporter {
 
     this.metadata = collectRunMetadata(options.metadata);
     this.metricsEngine = new MetricsEngine();
-    this.presenters = options.presenters && options.presenters.length > 0
-      ? options.presenters
-      : [
-        new nativePresenters.jsonChunkPresenter({
-          outputDir: './',
-          outputFile: `performance-report-${Date.now()}.json`,
-        }),
-      ];
+    this.presenters = presentersOf(options.presenters);
   }
 
   public onBegin(_config: FullConfig, _suite: Suite): void {}
@@ -192,32 +149,18 @@ export class PerformanceReporter implements Reporter {
     // Playwright doesn't await the other hooks, so the last test can still be measured
     await Promise.all([...this.workers.values()].map(async worker => worker.hookQueue));
 
-    // Enforce budgets before closing presenters, so a failing presenter can't skip it
-    const evaluation = await this.enforceBudgets(result);
-    if (evaluation) {
-      await notifyBudgetEvaluation(this.presenters, evaluation);
+    // Enforce budgets before closing presenters, so a failing presenter can't skip it.
+    // The status is also returned, as Playwright may pass a copy of the result.
+    const verdict = await this.budgetLedger.evaluate(this.presenters);
+    if (verdict) {
+      if (verdict.failsRun && result.status === 'passed') {
+        result.status = 'failed';
+      }
+
+      await notifyBudgetEvaluation(this.presenters, verdict.evaluation);
     }
 
-    let closeStatus: boolean;
-
-    try {
-      closeStatus = await closePresenters(this.presenters);
-    } catch {
-      closeStatus = false;
-    }
-
-    if (!closeStatus) {
-      Logger.error('Error writing report');
-      return {status: result.status};
-    }
-
-    if (result.status !== 'passed' && this.options.deleteOnFailure) {
-      await deleteFromPresenters(this.presenters);
-      Logger.info('Test failed and file deleted');
-    } else {
-      Logger.info('Successfully closed presenters');
-    }
-
+    await finishPresenters(this.presenters, result.status !== 'passed' && this.options.deleteOnFailure);
     return {status: result.status};
   }
 
@@ -270,7 +213,7 @@ export class PerformanceReporter implements Reporter {
 
     this.caseToWorker.set(id, worker);
     Object.assign(worker, {latestCaseId: id, latestStepId: testCaseParent, latestName: name});
-    this.testNames.set(id, name);
+    this.budgetLedger.nameTest(id, name);
     const results = this.createTestPerformance(id, testCaseParent, name);
     const testPerformance = results[id]?.[testCaseParent];
     if (testPerformance !== undefined) {
@@ -296,7 +239,7 @@ export class PerformanceReporter implements Reporter {
     if (this.options.mode === 'fixture') {
       // Groups the repeats of the test for aggregated budgets, as in port mode
       const {id, name} = buildTestCaseIdentifier(test);
-      this.testNames.set(id, name);
+      this.budgetLedger.nameTest(id, name);
       await this.readWorkerMeasurements(result);
       return;
     }
@@ -314,12 +257,12 @@ export class PerformanceReporter implements Reporter {
       return;
     }
 
-    this.destroySamplingRunner(id, testCaseParent, 'onTest');
+    this.samplingTimers.stop({hook: 'onTest', caseId: id, stepId: testCaseParent});
     const results = this.createTestPerformance(id, testCaseParent, name);
     await this.executeMetrics({
       results, caseId: id, stepId: testCaseParent, hook: 'onTest', browser: browserName,
     }, 'onStop');
-    this.captureFinalMetrics(results);
+    this.budgetLedger.record(results);
     worker.metricsEngine.destroy();
     this.caseToWorker.delete(id);
     await this.writeToPresenters(results);
@@ -351,9 +294,9 @@ export class PerformanceReporter implements Reporter {
       return;
     }
 
-    this.destroySamplingRunner(measured.caseIdentifier.id, measured.stepIdentifier.id, 'onTestStep');
+    this.samplingTimers.stop({hook: 'onTestStep', caseId: measured.caseIdentifier.id, stepId: measured.stepIdentifier.id});
     const results = await this.measureStep(measured, 'onStop');
-    this.captureFinalMetrics(results);
+    this.budgetLedger.record(results);
     await this.writeToPresenters(results);
   }
 
@@ -391,83 +334,13 @@ export class PerformanceReporter implements Reporter {
   }
 
   /**
-   * Write data to all presenters concurrently
+   * Write a chunk to all presenters, noting the conditions of the run for relative budgets
    *
    * @param content chunk of measured tests and steps
    */
   private async writeToPresenters(content: ResultAccumulator): Promise<void> {
-    this.runCondition ??= Object.values(content)
-      .map(steps => steps[testCaseParent]?.conditions?.description)
-      .find(description => typeof description === 'string');
-    await Promise.allSettled(this.presenters.map(async presenter => presenter.write(content)));
-  }
-
-  /**
-   * Retain the final metrics that budgets refer to, without keeping large payloads like heap dumps in memory
-   *
-   * @param results result accumulator after the 'onStop' measurement
-   */
-  private captureFinalMetrics(results: ResultAccumulator) {
-    if (!this.options.budgets) {
-      return;
-    }
-
-    this.budgetStore.push(...budgetSamplesOf(results, this.options.budgets.rules.map(rule => rule.metric), this.testNames));
-  }
-
-  /**
-   * Evaluate budgets and fail the run on violations, if configured.
-   * The status is also returned from `onEnd`, as Playwright may pass a copy of the result.
-   *
-   * @param result result of the full test run
-   */
-  private async enforceBudgets(result: FullResult): Promise<BudgetEvaluation | undefined> {
-    if (!this.options.budgets) {
-      return undefined;
-    }
-
-    try {
-      const shouldFail = (this.options.budgets.onViolation ?? 'fail') === 'fail';
-      const {rules} = this.options.budgets;
-      const evaluation = evaluateBudgetRules(this.budgetStore, rules, await this.resolveBudgetRules(rules));
-      logBudgetEvaluation(evaluation, shouldFail);
-
-      if (shouldFail && evaluation.violations.length > 0 && result.status === 'passed') {
-        result.status = 'failed';
-      }
-
-      return evaluation;
-    } catch (error) {
-      Logger.error('Error evaluating budgets', String(error));
-      return undefined;
-    }
-  }
-
-  /**
-   * Baselines of the relative budget rules from the first presenter that resolves them, e.g. the comparison presenter.
-   * A rule without baselines is skipped, so a failing presenter can't stop the other rules from being enforced.
-   *
-   * @param rules budget rules from the options
-   */
-  private async resolveBudgetRules(rules: BudgetRule[]): Promise<Array<BudgetRuleResolution | undefined>> {
-    if (!rules.some(rule => isRelativeBudgetRule(rule))) {
-      return [];
-    }
-
-    const condition = this.runCondition ?? unthrottledDescription;
-    const resolver = this.presenters.find(presenter => presenter.resolveBudgetRules !== undefined);
-    let resolutions: unknown = [];
-    let reason = 'No presenter resolves baselines, configure the comparisonPresenter';
-    if (resolver?.resolveBudgetRules) {
-      try {
-        resolutions = await resolver.resolveBudgetRules({rules, samples: this.budgetStore, condition});
-        reason = 'No baseline was resolved';
-      } catch (error) {
-        reason = `Resolving the baselines failed: ${String(error)}`;
-      }
-    }
-
-    return resolutionsFor(rules, resolutions, {condition, reason});
+    this.budgetLedger.noteRunCondition(content);
+    await writeToPresenters(this.presenters, content);
   }
 
   /**
@@ -478,24 +351,11 @@ export class PerformanceReporter implements Reporter {
    * @param name human friendly identifier
    */
   private createTestPerformance(caseId: string, stepId: string, name: string): ResultAccumulator {
-    this.idToNameMapping.set(caseId, name);
     return {
       [caseId]: {
         [stepId]: buildTestPerformance(name),
       },
     };
-  }
-
-  /**
-   * Destroys sampling for metrics
-   *
-   * @param caseId identifier for case
-   * @param stepId identifier for step
-   * @param hook playwright hook
-   */
-  private destroySamplingRunner(caseId: string, stepId: string, hook: Hooks) {
-    this.samplingRunner.get(hook)?.get(caseId + stepId)?.call(this);
-    this.samplingRunner.get(hook)?.delete(caseId + stepId);
   }
 
   /**
@@ -522,17 +382,15 @@ export class PerformanceReporter implements Reporter {
     const resolvedMetrics = await Promise.all(metrics.map(async metric => metricsEngine.getMetric(metric, hookOrder)));
     const endOfTrigger = Date.now();
 
-    const performance = results[caseId]?.[stepId];
-    if (performance === undefined) {
+    const steps = results[caseId];
+    const performance = steps?.[stepId];
+    if (steps === undefined || performance === undefined) {
       throw new Error(`No measurement was started for step ${stepId} of test ${caseId}`);
     }
 
-    performance[HookOrderToMeasurementOrder[hookOrder]] = endOfTrigger;
-    performance[HookOrderToMeasurementOffsetOrder[hookOrder]] = endOfTrigger - startOfTrigger;
-    performance[HookOrderToMetricOrder[hookOrder]].push(...resolvedMetrics.filter(m => m !== undefined).flat());
-    if (hookOrder === 'onStop') {
-      performance.stopMetrics.push(...scorePages(performance.stopMetrics, this.options.scoring));
-    }
+    steps[stepId] = withHookMeasurement(performance, {
+      hookOrder, metrics: resolvedMetrics.filter(m => m !== undefined).flat(), end: endOfTrigger, duration: endOfTrigger - startOfTrigger,
+    }, this.options.scoring);
   }
 
   /**
@@ -547,13 +405,10 @@ export class PerformanceReporter implements Reporter {
     }
 
     const worker = this.getWorkerOfCase(caseId);
-    // Every sampling metric has its own interval, which all have to be cleared at the end of the test or step
-    const intervals = samplingConfig.map(samplingItem => setInterval(async () => this.sampleMetric(results, worker, samplingItem.metric), samplingItem.samplingTimeoutInMilliseconds));
-    this.samplingRunner.get(hook)?.set(caseId + stepId, () => {
-      for (const interval of intervals) {
-        clearInterval(interval);
-      }
-    });
+    this.samplingTimers.start({hook, caseId, stepId}, samplingConfig.map(samplingItem => ({
+      intervalInMilliseconds: samplingItem.samplingTimeoutInMilliseconds,
+      sample: async () => this.sampleMetric(results, worker, samplingItem.metric),
+    })));
   }
 
   /**
@@ -597,7 +452,7 @@ export class PerformanceReporter implements Reporter {
 
     // Sequentially, as presenters expect the chunks in order of measurement
     for (const chunk of measurements.chunks) {
-      this.captureFinalMetrics(chunk);
+      this.budgetLedger.record(chunk);
       // eslint-disable-next-line no-await-in-loop -- keeps the order of the chunks for the presenters
       await this.writeToPresenters(chunk);
     }

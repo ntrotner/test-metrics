@@ -435,11 +435,11 @@ describe('Playwright Performance Reporter', () => {
         results, caseId: '1f', stepId: '2f', hook: 'onTest', browser: 'chromium',
       });
 
-      expect(playwrightPerformanceReporter['samplingRunner'].get('onTest')?.size).toStrictEqual(1);
+      expect(playwrightPerformanceReporter['samplingTimers']['intervals'].size).toStrictEqual(1);
 
-      playwrightPerformanceReporter['destroySamplingRunner']('1f', '2f', 'onTest');
+      playwrightPerformanceReporter['samplingTimers'].stop({hook: 'onTest', caseId: '1f', stepId: '2f'});
 
-      expect(playwrightPerformanceReporter['samplingRunner'].get('onTest')?.size).toStrictEqual(0);
+      expect(playwrightPerformanceReporter['samplingTimers']['intervals'].size).toStrictEqual(0);
 
       expect(setInterval).toHaveBeenLastCalledWith(expect.any(Function), 10);
       vi.advanceTimersByTime(1000);
@@ -470,7 +470,7 @@ describe('Playwright Performance Reporter', () => {
       });
       clearIntervalSpy.mockClear();
 
-      playwrightPerformanceReporter['destroySamplingRunner']('1f', '2f', 'onTest');
+      playwrightPerformanceReporter['samplingTimers'].stop({hook: 'onTest', caseId: '1f', stepId: '2f'});
 
       expect(clearIntervalSpy).toHaveBeenCalledTimes(2);
       clearIntervalSpy.mockRestore();
@@ -677,7 +677,7 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onTestEnd(mockTestCase, mockTestResult);
       await reporter.onStepEnd(mockTestCase, mockTestResult, mockTestStep);
 
-      expect(reporter['budgetStore']).toStrictEqual([
+      expect(reporter['budgetLedger']['samples']).toStrictEqual([
         {name: 'title > path', testName: undefined, metric: {largestContentfulPaint: 3000}},
         {name: 'title > path', testName: undefined, metric: {largestContentfulPaint: 3000}},
         {name: 'file > path', testName: undefined, metric: {largestContentfulPaint: 3000}},
@@ -691,12 +691,12 @@ describe('Playwright Performance Reporter', () => {
 
       await reporter.onTestEnd(mockTestCase, mockTestResult);
 
-      expect(reporter['budgetStore']).toHaveLength(0);
+      expect(reporter['budgetLedger']['samples']).toHaveLength(0);
     });
 
     it('should fail the run on violation', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
+      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
       expect(await reporter.onEnd(result)).toStrictEqual({status: 'failed'});
@@ -706,7 +706,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should keep the run passing when budgets are satisfied', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 50}]});
-      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
+      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
       expect(await reporter.onEnd(result)).toStrictEqual({status: 'passed'});
@@ -721,7 +721,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should only warn on violation with onViolation warn', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}], onViolation: 'warn'});
-      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
+      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
       await reporter.onEnd(result);
@@ -732,7 +732,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should not override an interrupted run', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
+      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('interrupted');
 
       await reporter.onEnd(result);
@@ -743,7 +743,7 @@ describe('Playwright Performance Reporter', () => {
     it('should enforce budgets when closing presenters fails', async () => {
       presenter.close.mockRejectedValue(new Error('close failed'));
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
+      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
       const result = buildResult('passed');
 
       expect(await reporter.onEnd(result)).toStrictEqual({status: 'failed'});
@@ -753,7 +753,7 @@ describe('Playwright Performance Reporter', () => {
     it('should delete reports on violation when deleteOnFailure is enabled', async () => {
       options.deleteOnFailure = true;
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      reporter['budgetStore'].push({name: 'X', metric: {value: 10}});
+      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
 
       await reporter.onEnd(buildResult('passed'));
 
@@ -788,7 +788,7 @@ describe('Playwright Performance Reporter', () => {
         const reporter = new PlaywrightPerformanceReporter({
           ...options, presenters: [resolver], budgets: {rules: [relativeRule, {metric: 'value', max: 100}], onViolation},
         });
-        reporter['budgetStore'].push({name: 'X', testName: 'T', metric: {value: 12}});
+        reporter['budgetLedger']['samples'].push({name: 'X', testName: 'T', metric: {value: 12}});
         return {reporter, resolver, calls};
       };
 
@@ -854,7 +854,7 @@ describe('Playwright Performance Reporter', () => {
         const onBudgetSkipped = vi.fn(async () => {});
         const reporter = createReporter({rules: [relativeRule, {metric: 'value', max: 5}]});
         Object.assign(presenter, {onBudgetSkipped});
-        reporter['budgetStore'].push({name: 'X', testName: 'T', metric: {value: 12}});
+        reporter['budgetLedger']['samples'].push({name: 'X', testName: 'T', metric: {value: 12}});
 
         expect(await reporter.onEnd(buildResult('passed'))).toStrictEqual({status: 'failed'});
         expect(onBudgetSkipped).toHaveBeenCalledWith([expect.objectContaining({
@@ -867,7 +867,7 @@ describe('Playwright Performance Reporter', () => {
         const {reporter, resolver, calls} = createResolvingReporter(async () => {
           throw new Error('history unreadable');
         });
-        reporter['budgetStore'].push({name: 'Y', metric: {value: 200}});
+        reporter['budgetLedger']['samples'].push({name: 'Y', metric: {value: 200}});
 
         expect(await reporter.onEnd(buildResult('passed'))).toStrictEqual({status: 'failed'});
         expect(calls).toStrictEqual(['resolve', 'violations', 'skipped', 'close']);
@@ -906,7 +906,7 @@ describe('Playwright Performance Reporter', () => {
     it('should close presenters when evaluation fails', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
       // @ts-expect-error -- a broken sample, which fails the evaluation
-      reporter['budgetStore'].push(null);
+      reporter['budgetLedger']['samples'].push(null);
       const result = buildResult('passed');
 
       await reporter.onEnd(result);
@@ -992,7 +992,7 @@ describe('Playwright Performance Reporter', () => {
       await reporter['executeSamplingMetrics']({
         results, caseId: '1f', stepId: '2f', hook: 'onTestStep', browser: 'chromium',
       });
-      reporter['destroySamplingRunner']('1f', '2f', 'onTestStep');
+      reporter['samplingTimers'].stop({hook: 'onTestStep', caseId: '1f', stepId: '2f'});
       await vi.advanceTimersByTimeAsync(100);
 
       expect(mockMetricsEngine.getMetric).not.toHaveBeenCalled();
@@ -1059,7 +1059,7 @@ describe('Playwright Performance Reporter', () => {
     it('should group the budget samples of the attached chunks by the test name', async () => {
       await reporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify([chunk('a', 1000)])));
 
-      expect(reporter['budgetStore']).toStrictEqual([{name: 'a', testName: 'title > path', metric: {largestContentfulPaint: 1000}}]);
+      expect(reporter['budgetLedger']['samples']).toStrictEqual([{name: 'a', testName: 'title > path', metric: {largestContentfulPaint: 1000}}]);
     });
 
     it('should ignore tests without measurements and log invalid ones', async () => {
@@ -1183,7 +1183,7 @@ describe('Playwright Performance Reporter', () => {
 
       const [chunk] = presenterWrite.mock.calls[0]!;
       expect(chunk['1f']?.['TEST_CASE_PARENT']?.execution).toStrictEqual({repeatEachIndex: 2, retry: 1});
-      expect(reporter['budgetStore']).toContainEqual({name: 'title > path', testName: 'title > path', metric: {value: 2}});
+      expect(reporter['budgetLedger']['samples']).toContainEqual({name: 'title > path', testName: 'title > path', metric: {value: 2}});
     });
   });
 
@@ -1223,7 +1223,7 @@ describe('Playwright Performance Reporter', () => {
       const reporter = new PlaywrightPerformanceReporter({
         ...options, presenters: [presenter, withoutHook], budgets: {rules: [{metric: 'value', max: 1}]},
       });
-      reporter['budgetStore'].push({name: 'step', metric: {value: 2}});
+      reporter['budgetLedger']['samples'].push({name: 'step', metric: {value: 2}});
 
       await reporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
 

@@ -1164,9 +1164,9 @@ packages/
     README.md, LICENSE            # the npm page of the reporter and its license, published with lib/
     skills/playwright-performance-reporter/ # the agent skill, SKILL.md and references/, published with lib/
     src/index.ts                  # public exports: default reporter, nativeChromiumObservers, nativeChromiumPlugins, nativePresenters, types
-    src/reporter/playwright.reporter.ts # Playwright Reporter: hooks, sampling timers, presenter fan-out
-    src/helpers/performance/      # page-score, budget-samples, budget-resolution and sampled-chunk, the pure parts of the reporter
-    src/helpers/platform/         # test-case, test-step and step-selection from Playwright's TestCase and TestStep; hook-queue, presenter-calls, budget-log, debugging-port, browser-conditions, worker-measurements
+    src/reporter/playwright.reporter.ts # Playwright Reporter: adapts the hooks of Playwright to the measurements, budgets and presenters
+    src/helpers/performance/      # page-score, hook-measurement, budget-samples, budget-resolution and sampled-chunk, the pure parts of the reporter; budget-ledger keeps and evaluates the budget samples of the run
+    src/helpers/platform/         # test-case, test-step and step-selection from Playwright's TestCase and TestStep; hook-queue, sampling-timers, presenter-calls (default presenters, writing, closing), budget-log, debugging-port, browser-conditions, worker-measurements
     src/worker/<extension>/       # `playwright-performance-reporter/worker` (worker/index.ts): per-worker-debugging-port/, with-performance/, each with its <extension>.extension.ts
     src/collectors/<collector>/   # `mode: 'fixture'`: performance/performance.collector.ts measures a test inside its worker via a worker local reporter, request/request.collector.ts records its requests
     src/types/                    # attachments.consts.ts: the attachment that carries the measurements of a worker
