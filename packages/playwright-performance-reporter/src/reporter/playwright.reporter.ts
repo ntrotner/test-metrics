@@ -69,6 +69,7 @@ import {
   scorePages,
 } from '../helpers';
 import {
+  type MeasurementTarget,
   type WorkerContext,
 } from './reporter.interfaces';
 
@@ -276,11 +277,15 @@ export class PerformanceReporter implements Reporter {
       Object.assign(testPerformance, {execution: {repeatEachIndex: test.repeatEachIndex, retry: result.retry}, metadata: this.metadata}, conditions ? {conditions} : {});
     }
 
-    await this.executeMetrics(results, id, testCaseParent, 'onTest', 'onStart', browserName);
+    await this.executeMetrics({
+      results, caseId: id, stepId: testCaseParent, hook: 'onTest', browser: browserName,
+    }, 'onStart');
     await this.writeToPresenters(results);
 
     const samplingResults = this.createTestPerformance(id, testCaseParent, name);
-    await this.executeMetrics(samplingResults, id, testCaseParent, 'onTest', 'onSampling', browserName);
+    await this.executeMetrics({
+      results: samplingResults, caseId: id, stepId: testCaseParent, hook: 'onTest', browser: browserName,
+    }, 'onSampling');
   }
 
   /**
@@ -310,7 +315,9 @@ export class PerformanceReporter implements Reporter {
 
     this.destroySamplingRunner(id, testCaseParent, 'onTest');
     const results = this.createTestPerformance(id, testCaseParent, name);
-    await this.executeMetrics(results, id, testCaseParent, 'onTest', 'onStop', browserName);
+    await this.executeMetrics({
+      results, caseId: id, stepId: testCaseParent, hook: 'onTest', browser: browserName,
+    }, 'onStop');
     this.captureFinalMetrics(results);
     worker.metricsEngine.destroy();
     this.caseToWorker.delete(id);
@@ -331,11 +338,15 @@ export class PerformanceReporter implements Reporter {
     Object.assign(worker, {latestCaseId: caseIdentifier.id, latestStepId: stepIdentifier.id, latestName: stepIdentifier.name});
 
     const results = this.createTestPerformance(caseIdentifier.id, stepIdentifier.id, stepIdentifier.name);
-    await this.executeMetrics(results, caseIdentifier.id, stepIdentifier.id, 'onTestStep', 'onStart', browserName);
+    await this.executeMetrics({
+      results, caseId: caseIdentifier.id, stepId: stepIdentifier.id, hook: 'onTestStep', browser: browserName,
+    }, 'onStart');
     await this.writeToPresenters(results);
 
     const samplingResults = this.createTestPerformance(caseIdentifier.id, stepIdentifier.id, stepIdentifier.name);
-    await this.executeMetrics(samplingResults, caseIdentifier.id, stepIdentifier.id, 'onTestStep', 'onSampling', browserName);
+    await this.executeMetrics({
+      results: samplingResults, caseId: caseIdentifier.id, stepId: stepIdentifier.id, hook: 'onTestStep', browser: browserName,
+    }, 'onSampling');
   }
 
   /**
@@ -350,7 +361,9 @@ export class PerformanceReporter implements Reporter {
     const {browserName, caseIdentifier, stepIdentifier} = measured;
     this.destroySamplingRunner(caseIdentifier.id, stepIdentifier.id, 'onTestStep');
     const results = this.createTestPerformance(caseIdentifier.id, stepIdentifier.id, stepIdentifier.name);
-    await this.executeMetrics(results, caseIdentifier.id, stepIdentifier.id, 'onTestStep', 'onStop', browserName);
+    await this.executeMetrics({
+      results, caseId: caseIdentifier.id, stepId: stepIdentifier.id, hook: 'onTestStep', browser: browserName,
+    }, 'onStop');
     this.captureFinalMetrics(results);
     await this.writeToPresenters(results);
   }
@@ -484,19 +497,16 @@ export class PerformanceReporter implements Reporter {
   /**
    * Execute metrics gathering for metrics
    *
-   * @param results result accumulator
-   * @param caseId identifier for case
-   * @param stepId identifier for step
-   * @param hook playwright hook
+   * @param target test or step to measure, its hook and browser, and the results to write into
    * @param hookOrder playwright hook order
-   * @param browser which settings and metrics to use
    */
-  // eslint-disable-next-line max-params -- the reporter specs replace and assert it with these positional arguments
-  private async executeMetrics(results: ResultAccumulator, caseId: string, stepId: string, hook: Hooks, hookOrder: HookOrder, browser: SupportedBrowsers) {
+  private async executeMetrics(target: MeasurementTarget, hookOrder: HookOrder) {
     if (hookOrder === 'onSampling') {
-      await this.executeSamplingMetrics(results, caseId, stepId, hook, browser);
+      await this.executeSamplingMetrics(target);
       return;
     }
+
+    const {results, caseId, stepId, hook, browser} = target;
 
     const metrics = this.options.browsers[browser]?.[hook]?.metrics ?? [];
     if (metrics.length > 0) {
@@ -524,14 +534,9 @@ export class PerformanceReporter implements Reporter {
   /**
    * Setup sampling for metrics
    *
-   * @param results result accumulator
-   * @param caseId identifier for case
-   * @param stepId identifier for step
-   * @param hook playwright hook
-   * @param browser which settings and metrics to use
+   * @param target test or step to sample, its hook and browser, and the results to write into
    */
-  // eslint-disable-next-line max-params -- the reporter specs call it with these positional arguments
-  private async executeSamplingMetrics(results: ResultAccumulator, caseId: string, stepId: string, hook: Hooks, browser: SupportedBrowsers) {
+  private async executeSamplingMetrics({results, caseId, stepId, hook, browser}: MeasurementTarget) {
     const samplingConfig = this.options.browsers[browser]?.sampling?.metrics;
     if (!samplingConfig) {
       return;

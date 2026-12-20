@@ -1,4 +1,9 @@
 import {
+  type Hooks,
+  type ResultAccumulator,
+  type SupportedBrowsers,
+} from '@test-metrics/core';
+import {
   type MetricsEngine,
 } from '@test-metrics/metrics-engine';
 
@@ -28,4 +33,15 @@ export type WorkerContext = {
    * Consecutive hooks of the same kind, which start after all hooks of the worker before them
    */
   hookBatch?: {kind: HookKind; start: Promise<void>};
+};
+
+/**
+ * Test or step whose metrics a hook measures, and the results the measurements go into
+ */
+export type MeasurementTarget = {
+  results: ResultAccumulator;
+  caseId: string;
+  stepId: string;
+  hook: Hooks;
+  browser: SupportedBrowsers;
 };

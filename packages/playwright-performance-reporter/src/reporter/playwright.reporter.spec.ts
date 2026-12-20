@@ -291,7 +291,9 @@ describe('Playwright Performance Reporter', () => {
       await playwrightPerformanceReporter.onTestBegin(mockTestCase, mockTestResult);
 
       expect(createTestPerformance).toHaveBeenCalledWith('1f', 'TEST_CASE_PARENT', 'title > path');
-      expect(executeMetrics).toHaveBeenCalledWith({}, '1f', 'TEST_CASE_PARENT', 'onTest', 'onStart', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledWith({
+        results: {}, caseId: '1f', stepId: 'TEST_CASE_PARENT', hook: 'onTest', browser: 'chromium',
+      }, 'onStart');
     });
 
     it('should skip TestPerformance creation when identifier is empty in onTestEnd', async () => {
@@ -309,7 +311,9 @@ describe('Playwright Performance Reporter', () => {
       Object.assign(playwrightPerformanceReporter, {executeMetrics});
       await playwrightPerformanceReporter.onTestEnd(mockTestCase, mockTestResult);
 
-      expect(executeMetrics).toHaveBeenCalledWith(expect.anything(), '1f', 'TEST_CASE_PARENT', 'onTest', 'onStop', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledWith(expect.objectContaining({
+        caseId: '1f', stepId: 'TEST_CASE_PARENT', hook: 'onTest', browser: 'chromium',
+      }), 'onStop');
     });
 
     it('should skip TestPerformance creation when identifier is empty in onStepBegin', async () => {
@@ -331,7 +335,9 @@ describe('Playwright Performance Reporter', () => {
       await playwrightPerformanceReporter.onStepBegin(mockTestCase, mockTestResult, mockTestStep);
 
       expect(createTestPerformance).toHaveBeenCalledWith('1f', expect.anything(), 'file > path');
-      expect(executeMetrics).toHaveBeenCalledWith({}, '1f', expect.anything(), 'onTestStep', 'onStart', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledWith(expect.objectContaining({
+        results: {}, caseId: '1f', hook: 'onTestStep', browser: 'chromium',
+      }), 'onStart');
     });
 
     it('should skip TestPerformance creation when identifier is empty in onStepEnd', async () => {
@@ -349,7 +355,7 @@ describe('Playwright Performance Reporter', () => {
       Object.assign(playwrightPerformanceReporter, {executeMetrics});
       await playwrightPerformanceReporter.onStepEnd(mockTestCase, mockTestResult, mockTestStep);
 
-      expect(executeMetrics).toHaveBeenCalledWith(expect.anything(), '1f', expect.anything(), 'onTestStep', 'onStop', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledWith(expect.objectContaining({caseId: '1f', hook: 'onTestStep', browser: 'chromium'}), 'onStop');
     });
   });
 
@@ -375,7 +381,9 @@ describe('Playwright Performance Reporter', () => {
       const customName = 'customName';
       const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
       mockMetricsEngine.getMetric.mockReturnValue(Promise.resolve([{metric1: 123}]));
-      await playwrightPerformanceReporter['executeMetrics'](results, pivot, customTest, 'onTest', 'onStart', 'chromium');
+      await playwrightPerformanceReporter['executeMetrics']({
+        results, caseId: pivot, stepId: customTest, hook: 'onTest', browser: 'chromium',
+      }, 'onStart');
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledTimes(2);
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(options.browsers.chromium?.onTest?.metrics[0], 'onStart');
       expect(mockMetricsEngine.getMetric).toHaveBeenCalledWith(options.browsers.chromium?.onTest?.metrics[1], 'onStart');
@@ -387,8 +395,12 @@ describe('Playwright Performance Reporter', () => {
       const customTest = 'Test - Case';
       const customName = 'customName';
       const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
-      await playwrightPerformanceReporter['executeMetrics'](results, pivot, customTest, 'onTest', 'onStart', 'chromium');
-      await playwrightPerformanceReporter['executeMetrics'](results, pivot, customTest, 'onTest', 'onStop', 'chromium');
+      await playwrightPerformanceReporter['executeMetrics']({
+        results, caseId: pivot, stepId: customTest, hook: 'onTest', browser: 'chromium',
+      }, 'onStart');
+      await playwrightPerformanceReporter['executeMetrics']({
+        results, caseId: pivot, stepId: customTest, hook: 'onTest', browser: 'chromium',
+      }, 'onStop');
 
       expect(mockMetricsEngine.runCustomMetric).toHaveBeenCalledTimes(0);
     });
@@ -419,7 +431,9 @@ describe('Playwright Performance Reporter', () => {
       Object.assign(playwrightPerformanceReporter, {options: optionsWithSamplingMetrics});
       mockMetricsEngine.getMetric.mockReturnValue(Promise.resolve([{metric1: 123}]));
       const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
-      await playwrightPerformanceReporter['executeSamplingMetrics'](results, '1f', '2f', 'onTest', 'chromium');
+      await playwrightPerformanceReporter['executeSamplingMetrics']({
+        results, caseId: '1f', stepId: '2f', hook: 'onTest', browser: 'chromium',
+      });
 
       expect(playwrightPerformanceReporter['samplingRunner'].get('onTest')?.size).toStrictEqual(1);
 
@@ -451,7 +465,9 @@ describe('Playwright Performance Reporter', () => {
         },
       });
       const results = playwrightPerformanceReporter['createTestPerformance']('1f', '2f', 'name');
-      await playwrightPerformanceReporter['executeSamplingMetrics'](results, '1f', '2f', 'onTest', 'chromium');
+      await playwrightPerformanceReporter['executeSamplingMetrics']({
+        results, caseId: '1f', stepId: '2f', hook: 'onTest', browser: 'chromium',
+      });
       clearIntervalSpy.mockClear();
 
       playwrightPerformanceReporter['destroySamplingRunner']('1f', '2f', 'onTest');
@@ -498,7 +514,9 @@ describe('Playwright Performance Reporter', () => {
       const customTest = 'Test - Case';
       const customName = 'customName';
       const results = playwrightPerformanceReporter['createTestPerformance'](pivot, customTest, customName);
-      void playwrightPerformanceReporter['executeMetrics'](results, pivot, customTest, 'onTest', 'onStart', 'firefox');
+      void playwrightPerformanceReporter['executeMetrics']({
+        results, caseId: pivot, stepId: customTest, hook: 'onTest', browser: 'firefox',
+      }, 'onStart');
 
       expect(mockMetricsEngine.getMetric).not.toHaveBeenCalled();
       expect(mockMetricsEngine.runCustomMetric).not.toHaveBeenCalled();
@@ -516,7 +534,7 @@ describe('Playwright Performance Reporter', () => {
           finishStop = resolve;
         }),
       };
-      const executeMetrics = vi.fn(async (_results: unknown, _caseId: string, _stepId: string, _hook: string, hookOrder: string) => {
+      const executeMetrics = vi.fn(async (_target: unknown, hookOrder: string) => {
         calls.push(`${hookOrder}:begin`);
         await measuring[hookOrder]?.();
 
@@ -548,7 +566,7 @@ describe('Playwright Performance Reporter', () => {
 
       const calls: string[] = [];
       const pending: Array<() => void> = [];
-      const executeMetrics = vi.fn(async (_results: unknown, _caseId: string, stepId: string, hook: string) => {
+      const executeMetrics = vi.fn(async ({stepId, hook}: {stepId: string; hook: string}) => {
         calls.push(`${hook}:${stepId}`);
         await new Promise<void>(resolve => {
           pending.push(resolve);
@@ -971,7 +989,9 @@ describe('Playwright Performance Reporter', () => {
       mockMetricsEngine.getMetric.mockResolvedValue([]);
       const results = reporter['createTestPerformance']('1f', '2f', 'step');
 
-      await reporter['executeSamplingMetrics'](results, '1f', '2f', 'onTestStep', 'chromium');
+      await reporter['executeSamplingMetrics']({
+        results, caseId: '1f', stepId: '2f', hook: 'onTestStep', browser: 'chromium',
+      });
       reporter['destroySamplingRunner']('1f', '2f', 'onTestStep');
       await vi.advanceTimersByTimeAsync(100);
 
@@ -1147,7 +1167,7 @@ describe('Playwright Performance Reporter', () => {
       await reporter.onStepBegin(mockTestCase, mockTestResult, {...mockTestStep, category: 'test.step'});
 
       expect(executeMetrics).toHaveBeenCalledTimes(2);
-      expect(executeMetrics).toHaveBeenCalledWith(expect.anything(), '1f', expect.any(String), 'onTestStep', 'onStart', 'chromium');
+      expect(executeMetrics).toHaveBeenCalledWith(expect.objectContaining({caseId: '1f', hook: 'onTestStep', browser: 'chromium'}), 'onStart');
     });
   });
 
@@ -1240,7 +1260,9 @@ describe('Playwright Performance Reporter', () => {
         name: 'observer', plugins: [], async onStart() {}, async onSampling() {}, async onStop() {},
       };
       Object.assign(reporter, {options: {...reporter['options'], browsers: {chromium: {onTestStep: {metrics: metrics.map(() => observer)}}}}});
-      await reporter['executeMetrics'](results, '1f', 'step', 'onTestStep', 'onStop', 'chromium');
+      await reporter['executeMetrics']({
+        results, caseId: '1f', stepId: 'step', hook: 'onTestStep', browser: 'chromium',
+      }, 'onStop');
       return results['1f']!['step']!.stopMetrics as Array<{id?: string; type?: string; metric: Record<string, unknown>}>;
     };
 
