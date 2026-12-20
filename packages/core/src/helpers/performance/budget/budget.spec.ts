@@ -191,6 +191,19 @@ describe('Budget helpers', () => {
       expect(evaluateBudgets(samples, [{metric: 'value', max: 5}])).toHaveLength(0);
     });
 
+    it('should neither read unsupported observers nor missing long task keys as 0', () => {
+      const samples: BudgetSample[] = [
+        {name: 'Firefox', metric: {unsupported: 'cpuProfile'}},
+        {name: 'WebKit', metric: {}},
+      ];
+
+      expect(evaluateBudgets(samples, [{metric: 'longTaskCount', min: 1}])).toEqual([]);
+      expect(warningSpy.mock.calls.flat().join('\n')).toMatch('"longTaskCount" was never measured');
+
+      const violations = evaluateBudgets([...samples, {name: 'Chromium', metric: {longTaskCount: 0}}], [{metric: 'longTaskCount', min: 1}]);
+      expect(violations.map(violation => [violation.name, violation.actual])).toEqual([['Chromium', 0]]);
+    });
+
     it('should annotate the unit of known metrics', () => {
       const violations = evaluateBudgets([{name: 'X', metric: {largestContentfulPaint: 3000}}], [{metric: 'largestContentfulPaint', max: 2500}]);
 

@@ -594,6 +594,44 @@ describe('Comparison presenter', () => {
       expect(step('case|renamed step|0')?.status).toBe('new');
     });
 
+    it('should neither compare unsupported observers nor read missing long task keys as 0', async () => {
+      // Stop entry of the second step as Chromium writes it with long tasks, and as Firefox and WebKit write it
+      const withStop = (input: RunInput, metric: TargetMetric['metric']): ResultAccumulator[] => {
+        const stopTime = input.start + 1013;
+        const stop: ResultAccumulator = {
+          case: {
+            second: {
+              name: 'submit form',
+              startMetrics: [],
+              stopMetrics: [target(metric)],
+              samplingMetrics: [],
+              startMeasurement: stopTime,
+              endMeasurement: stopTime,
+              endMeasurementOffset: 1,
+            },
+          },
+        };
+        return [...buildRun(input), stop];
+      };
+
+      for (const [index, input] of baselineInputs.entries()) {
+        writeRun(`run-${index}.json`, withStop(input, {longTaskCount: 2, totalBlockingTime: 40}));
+      }
+
+      const current = withStop({...baselineInputs[0], start: 10_000}, {unsupported: 'cpuProfile'});
+      const {entities} = summarizeRun(current, 'current.json', 0.05, 0);
+      const {report} = await runPresenter(current);
+      const submitForm = report.steps.find(step => step.key === 'case|submit form|0');
+      const longTaskCount = submitForm?.changes.find(change => change.metric === 'longTaskCount');
+
+      expect(entities['case|submit form|0'].finalMetrics).toEqual({TaskDuration: [5.5]});
+      expect(Object.keys(entities['case|submit form|0'].metrics)).not.toContain('unsupported');
+      expect(Object.keys(entities['case|submit form|0'].metrics)).not.toContain('longTaskCount');
+      expect(submitForm?.changes.map(change => change.metric)).not.toContain('unsupported');
+      expect(longTaskCount?.status).toBe('missing');
+      expect(longTaskCount?.current).toBeUndefined();
+    });
+
     it('should only compare runs measured under the same conditions', async () => {
       const throttled = (chunks: ResultAccumulator[]) => {
         const [first, ...rest] = chunks;

@@ -122,6 +122,18 @@ describe('Json aggregate presenter', () => {
     });
   });
 
+  it('should keep unsupported observers and missing long task keys as written', async () => {
+    const unsupported: TargetMetric = {id: 'page', metric: {unsupported: 'cpuProfile'}};
+    const withoutLongTasks: TargetMetric = {id: 'page', metric: {}};
+    const result = await writeAll([
+      chunk('case', 'step', {startMetrics: [withoutLongTasks], startMeasurement: 1000, startMeasurementOffset: 1}),
+      chunk('case', 'step', {stopMetrics: [unsupported, withoutLongTasks], endMeasurement: 2000, endMeasurementOffset: 1}),
+    ]);
+
+    expect(result.case.step.startMetrics).toEqual([withoutLongTasks]);
+    expect(result.case.step.stopMetrics).toEqual([unsupported, withoutLongTasks]);
+  });
+
   it('should prefer measured start and end over placeholders of other chunks', async () => {
     const result = await writeAll([
       // Sampling of the parent test assigned to the step while its start metrics are still collected
