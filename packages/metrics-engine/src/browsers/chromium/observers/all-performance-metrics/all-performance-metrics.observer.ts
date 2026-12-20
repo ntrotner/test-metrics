@@ -8,48 +8,31 @@ import {
   type ChromiumMetricObserver,
 } from '../../../../types/observers.interfaces';
 import {
+  SnapshotObserver,
+} from '../../../../helpers/performance/snapshot-observer';
+import {
   nativeChromiumPlugins,
 } from '../../plugins';
 
 /**
  * Every metric of the CDP Performance domain, e.g. `JSHeapUsedSize`, `TaskDuration` and `LayoutCount`
  */
-export class AllPerformanceMetricsObserver implements ChromiumMetricObserver {
+export class AllPerformanceMetricsObserver extends SnapshotObserver implements ChromiumMetricObserver {
   public readonly name = 'allPerformanceMetrics';
   public readonly plugins = [
     nativeChromiumPlugins.performanceDomainPlugin,
   ];
 
   constructor(protected options?: ObserverOptions) {
+    super();
     enhanceGarbageCollectionPlugin(nativeChromiumPlugins.heapGarbageCollectorPlugin, this, this.options);
   }
 
   /**
    * @inheritdoc
    */
-  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools);
-  }
-
-  /**
-   * Common function for onStart and onStop hook
-   */
-  private async common(accumulator: Metric, client: CDP.Client) {
-    return new Promise(resolve => {
+  protected async measure(accumulator: Metric, client: CDP.Client): Promise<boolean> {
+    return new Promise<boolean>(resolve => {
       client.send('Performance.getMetrics', (error, cdpResponse) => {
         if (!cdpResponse || !('metrics' in cdpResponse) || Boolean(error)) {
           resolve(false);

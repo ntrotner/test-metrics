@@ -8,13 +8,16 @@ import {
   type ChromiumMetricObserver,
 } from '../../../../types/observers.interfaces';
 import {
+  SnapshotObserver,
+} from '../../../../helpers/performance/snapshot-observer';
+import {
   nativeChromiumPlugins,
 } from '../../plugins';
 
 /**
  * JS heap a page has allocated, from the CDP Performance domain
  */
-export class TotalJsHeapSizeObserver implements ChromiumMetricObserver {
+export class TotalJsHeapSizeObserver extends SnapshotObserver implements ChromiumMetricObserver {
   public readonly name = 'totalJsHeapSize';
   public readonly chromiumCompatibleName = 'JSHeapTotalSize';
   public readonly plugins = [
@@ -22,35 +25,15 @@ export class TotalJsHeapSizeObserver implements ChromiumMetricObserver {
   ];
 
   constructor(protected options?: ObserverOptions) {
+    super();
     enhanceGarbageCollectionPlugin(nativeChromiumPlugins.heapGarbageCollectorPlugin, this, this.options);
   }
 
   /**
    * @inheritdoc
    */
-  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools);
-  }
-
-  /**
-   * Common function for onStart and onStop hook
-   */
-  private async common(accumulator: Metric, client: CDP.Client) {
-    return new Promise(resolve => {
+  protected async measure(accumulator: Metric, client: CDP.Client): Promise<boolean> {
+    return new Promise<boolean>(resolve => {
       client.send('Performance.getMetrics', (error, cdpResponse) => {
         if (!cdpResponse || !('metrics' in cdpResponse) || Boolean(error)) {
           resolve(false);

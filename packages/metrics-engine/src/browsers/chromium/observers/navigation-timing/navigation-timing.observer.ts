@@ -7,6 +7,9 @@ import {
   type ChromiumMetricObserver,
 } from '../../../../types/observers.interfaces';
 import {
+  SnapshotObserver,
+} from '../../../../helpers/performance/snapshot-observer';
+import {
   evaluatePageObject,
 } from '../../../../helpers/performance/page-evaluation';
 import {
@@ -34,7 +37,7 @@ const loadMilestoneMetrics = ['domContentLoadedTime', 'domCompleteTime', 'loadEv
 /**
  * Navigation Timing of every page, read in the page: protocol, transfer sizes and load milestones
  */
-export class NavigationTimingObserver implements ChromiumMetricObserver {
+export class NavigationTimingObserver extends SnapshotObserver implements ChromiumMetricObserver {
   public readonly name = 'navigationTiming';
   public readonly plugins = [];
 
@@ -47,6 +50,7 @@ export class NavigationTimingObserver implements ChromiumMetricObserver {
   private readonly stringMetrics: string[];
 
   constructor(protected options?: NavigationTimingObserverOptions) {
+    super();
     const excludedMetrics = new Set([
       ...(options?.includeSizes ?? true ? [] : sizeMetrics),
       ...(options?.includeLoadMilestones ?? true ? [] : loadMilestoneMetrics),
@@ -58,28 +62,7 @@ export class NavigationTimingObserver implements ChromiumMetricObserver {
   /**
    * @inheritdoc
    */
-  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools);
-  }
-
-  /**
-   * Read the navigation timing of the current document and write it into the accumulator
-   */
-  private async common(accumulator: Metric, client: CDP.Client): Promise<void> {
+  protected async measure(accumulator: Metric, client: CDP.Client): Promise<void> {
     const value = await evaluatePageObject(client, this.getNavigationTimingExpression());
     if (value === undefined) {
       return;
