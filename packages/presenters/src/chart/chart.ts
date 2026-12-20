@@ -54,7 +54,7 @@ export class ChartPresenter extends TimelineDataPresenter {
     const defaultTest = testNames[0] ?? '';
 
     // Serialize chart data for JavaScript consumption
-    const chartDataJson = JSON.stringify(this.toRelativeTimeline(this.timelineData).map(d => ({
+    const chartDataJson = this.toScriptJson(this.toRelativeTimeline(this.timelineData).map(d => ({
       name: d.name,
       execution: d.execution,
       timestamp: d.timestamp,
@@ -63,7 +63,7 @@ export class ChartPresenter extends TimelineDataPresenter {
     })));
 
     // Serialize metrics summary for JavaScript consumption
-    const metricsSummaryJson = JSON.stringify([...this.computeMetricsSummary(defaultTest).entries()].map(([key, value]) => ({
+    const metricsSummaryJson = this.toScriptJson([...this.computeMetricsSummary(defaultTest).entries()].map(([key, value]) => ({
       name: key,
       ...value,
     })));
@@ -232,6 +232,15 @@ export class ChartPresenter extends TimelineDataPresenter {
     const metricsSummaryData = ${metricsSummaryJson};
     let chart = null;
 
+    function escapeHtml(text) {
+      return String(text)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
     function formatMetricValue(name, value) {
       if (name.includes('Heap') || name.includes('Size')) {
         if (value > 1048576) {
@@ -294,7 +303,7 @@ export class ChartPresenter extends TimelineDataPresenter {
 
         html += \`
           <div class="metric-card">
-            <h3>\${metric}</h3>
+            <h3>\${escapeHtml(metric)}</h3>
             <div class="metric-value">\${formattedAvg}</div>
             <div class="metric-label">Average</div>
             <div class="metric-stats">
@@ -435,6 +444,13 @@ export class ChartPresenter extends TimelineDataPresenter {
   </script>
 </body>
 </html>`;
+  }
+
+  /**
+   * Serialize a value for an inline script, with `<` escaped so a string can't close the script, e.g. `</script>`
+   */
+  private toScriptJson(value: unknown): string {
+    return JSON.stringify(value).replaceAll('<', String.raw`\u003c`);
   }
 
   /**

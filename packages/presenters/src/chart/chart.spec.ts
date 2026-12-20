@@ -78,6 +78,19 @@ describe('Chart presenter', () => {
     expect(html).not.toContain('<h2>Artifacts</h2>');
   });
 
+  it('should keep a hostile metric key from breaking out of the inline script and the metric cards', async () => {
+    const hostile = '</script><img src=x onerror=alert(1)>';
+    const html = await generate([
+      {'case-a': {step1: entry('Open page', [{id: 'page', metric: {[hostile]: 5}}])}},
+    ]);
+    const scripts = html.split('<script>').slice(1).map(script => script.split('</script>')[0] ?? '');
+
+    expect(html).not.toContain('<img src=x');
+    expect(scripts.join('')).toContain(String.raw`\u003c/script>\u003cimg src=x onerror=alert(1)>`);
+    expect(html).toContain('<option value="&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;">');
+    expect(html).toMatch(/<h3>\${escapeHtml\(metric\)}<\/h3>/);
+  });
+
   it('should embed Chart.js by default, so the report works offline', async () => {
     const html = await render();
 
