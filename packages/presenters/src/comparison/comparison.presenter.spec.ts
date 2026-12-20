@@ -26,13 +26,17 @@ import {
   splitRuns,
 } from '../helpers/performance/compare-runs';
 import {
-  loadHistory,
   mergeRepeats,
-  readStagedRun,
+} from '../helpers/performance/merge-repeats';
+import {
   summarizeEntities,
   summarizeRun,
+} from '../helpers/performance/summarize-run';
+import {
+  loadHistory,
+  readStagedRun,
   toRunRecord,
-} from './history';
+} from '../helpers/platform/run-history';
 import {
   classifyMetric,
 } from './comparison.consts';

@@ -23,12 +23,14 @@ import {
   resolveBudgetBaselines,
 } from '../helpers/performance/comparison-baseline';
 import {
+  missingMetricsOf,
+} from '../helpers/performance/summarize-run';
+import {
   type LoadedRun,
   loadHistory,
-  missingMetricsOf,
   readStagedRun,
   toRunRecord,
-} from './history';
+} from '../helpers/platform/run-history';
 import {
   renderComparisonHtml,
 } from './comparison.template';

@@ -23,7 +23,7 @@ import {
 } from '../../../comparison/comparison.interfaces';
 import {
   isRunRecord,
-} from '../../../comparison/history';
+} from '../../../comparison/comparison.guards';
 
 /**
  * Test or step of a compact record with the final values of a metric
