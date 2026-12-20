@@ -13,15 +13,12 @@ import {
   unthrottledDescription,
 } from '@test-metrics/core';
 import {
-  type ComparisonReport,
   type EntitySummary,
   type RunSummary,
-} from './comparison.interfaces';
-
-/**
- * Amount of runs a baseline is based on
- */
-type BaselineSettings = Pick<ComparisonReport['settings'], 'baselineWindow' | 'minBaselineRuns'>;
+} from '../../../comparison/comparison.interfaces';
+import {
+  type BaselineSettings,
+} from './comparison-baseline.interfaces';
 
 /**
  * Test or step of an entity, named like the budget samples of the reporter

@@ -20,6 +20,12 @@ import {
   nativePresenters,
 } from '..';
 import {
+  buildStepComparisons,
+  compareRuns,
+  scaledMedianAbsoluteDeviation,
+  splitRuns,
+} from '../helpers/performance/compare-runs';
+import {
   loadHistory,
   mergeRepeats,
   readStagedRun,
@@ -27,12 +33,6 @@ import {
   summarizeRun,
   toRunRecord,
 } from './history';
-import {
-  buildStepComparisons,
-  compareRuns,
-  scaledMedianAbsoluteDeviation,
-  splitRuns,
-} from './compare-runs';
 import {
   classifyMetric,
 } from './comparison.consts';

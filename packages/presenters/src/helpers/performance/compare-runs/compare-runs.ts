@@ -5,22 +5,20 @@ import {
 } from '@test-metrics/core';
 import {
   higherIsBetterMetrics,
-} from './comparison.consts';
+} from '../../../comparison/comparison.consts';
 import {
   type ComparisonEntity,
-  type ComparisonReport,
   type ComparisonStatus,
   type MetricComparison,
   type MetricKind,
   type RunSummary,
   type StepComparison,
   type StepStatus,
-} from './comparison.interfaces';
-
-/**
- * Thresholds to decide if a change is significant
- */
-type ComparisonSettings = Pick<ComparisonReport['settings'], 'minBaselineRuns' | 'relativeThreshold' | 'zScoreThreshold' | 'comparedMetrics'>;
+} from '../../../comparison/comparison.interfaces';
+import {
+  type ComparisonContext,
+  type ComparisonSettings,
+} from './compare-runs.interfaces';
 
 /**
  * Median absolute deviation scaled to be comparable with the standard deviation
@@ -45,15 +43,6 @@ function describeEntity(entity: ComparisonEntity): string {
   const occurrence = entity.occurrence ? ` #${entity.occurrence + 1}` : '';
   return `${entity.testName} > ${entity.stepName ?? ''}${occurrence}`;
 }
-
-/**
- * Runs and thresholds of a comparison
- */
-type ComparisonContext = {
-  recent: RunSummary[];
-  baseline: RunSummary[];
-  settings: ComparisonSettings;
-};
 
 /**
  * Decide the verdict of a change.

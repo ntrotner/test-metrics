@@ -16,14 +16,14 @@ import {
 } from '@test-metrics/core';
 import {
   nativePresenters,
-} from '..';
+} from '../../..';
 import {
   type EntitySummary,
   type RunSummary,
-} from './comparison.interfaces';
+} from '../../../comparison/comparison.interfaces';
 import {
   isRunRecord,
-} from './history';
+} from '../../../comparison/history';
 
 /**
  * Test or step of a compact record with the final values of a metric

@@ -18,7 +18,10 @@ import {
   collectEntities,
   compareRuns,
   splitRuns,
-} from './compare-runs';
+} from '../helpers/performance/compare-runs';
+import {
+  resolveBudgetBaselines,
+} from '../helpers/performance/comparison-baseline';
 import {
   type LoadedRun,
   loadHistory,
@@ -26,9 +29,6 @@ import {
   readStagedRun,
   toRunRecord,
 } from './history';
-import {
-  resolveBudgetBaselines,
-} from './comparison-baseline';
 import {
   renderComparisonHtml,
 } from './comparison.template';

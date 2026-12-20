@@ -12,7 +12,7 @@ import {
 } from '@test-metrics/core';
 import {
   scaledMedianAbsoluteDeviation,
-} from '../comparison/compare-runs';
+} from '../helpers/performance/compare-runs';
 import {
   type MetricStatistics,
   type StatisticsPresenterOptions,
