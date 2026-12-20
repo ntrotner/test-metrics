@@ -64,6 +64,25 @@ describe('BidiConnection', () => {
     });
   });
 
+  it('should log a listener that throws and still call the other listeners of the event', () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const socket = new WebSocketFixture();
+    const connection = new BidiConnection(socket.socket);
+    const next = vi.fn();
+    connection.on('network.responseStarted', () => {
+      throw new Error('listener failed');
+    });
+    connection.on('network.responseStarted', next);
+
+    socket.receive({type: 'event', method: 'network.responseStarted', params: {request: {request: '7'}}});
+
+    expect({next: next.mock.calls, warnings: warning.mock.calls}).toStrictEqual({
+      next: [[{request: {request: '7'}}]],
+      warnings: [['A listener of the BiDi event network.responseStarted failed', new Error('listener failed')]],
+    });
+    warning.mockRestore();
+  });
+
   it('should reject pending commands when the browser closes the socket', async () => {
     const socket = new WebSocketFixture();
     const connection = new BidiConnection(socket.socket);

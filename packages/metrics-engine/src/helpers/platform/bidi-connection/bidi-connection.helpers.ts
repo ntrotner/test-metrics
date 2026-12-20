@@ -181,6 +181,23 @@ export class BidiConnection {
     return command;
   }
 
+  /**
+   * Calls the listeners of an event one by one; a listener that throws is logged, as the throw would leave the
+   * WebSocket's message handler as an uncaught exception and skip the other listeners
+   *
+   * @param method BiDi event the browser sent
+   * @param parameters params of the event
+   */
+  private dispatch(method: string, parameters: unknown): void {
+    for (const listener of this.listeners.get(method) ?? []) {
+      try {
+        listener(parameters);
+      } catch (error) {
+        Logger.warning(`A listener of the BiDi event ${method} failed`, error);
+      }
+    }
+  }
+
   private receive(frame: unknown): void {
     const message = parseFrame(frame);
     if (isBidiSuccess(message)) {
@@ -189,10 +206,7 @@ export class BidiConnection {
     }
 
     if (isBidiEvent(message)) {
-      for (const listener of this.listeners.get(message.method) ?? []) {
-        listener(message.params);
-      }
-
+      this.dispatch(message.method, message.params);
       return;
     }
 
