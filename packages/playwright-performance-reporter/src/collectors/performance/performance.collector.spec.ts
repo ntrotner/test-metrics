@@ -28,6 +28,15 @@ const options: Options = {
   },
 };
 
+/**
+ * Urls of the pages measured at the end of each test or step
+ *
+ * @param chunks chunks the collector wrote
+ */
+function stoppedUrls(chunks: ResultAccumulator[]): Array<string | undefined> {
+  return chunks.flatMap(chunk => Object.values(chunk['test-1']!).flatMap(performance => performance.stopMetrics.map(metric => metric.url)));
+}
+
 describe('Performance collector', () => {
   it('should measure the test and its nested steps on the pages of the context', async () => {
     const page = new PageFixture('about:blank');
@@ -72,8 +81,36 @@ describe('Performance collector', () => {
     await collector.stepEnd();
     const chunks = await collector.testEnd();
 
-    const urls = chunks.flatMap(chunk => Object.values(chunk['test-1']!).flatMap(performance => performance.stopMetrics.map(metric => metric.url)));
-    expect(urls).toStrictEqual(['https://example.com', 'https://example.com']);
+    expect(stoppedUrls(chunks)).toStrictEqual(['https://example.com', 'https://example.com']);
+  });
+
+  it('should skip pages whose session is no CDP session', async () => {
+    const context = new BrowserContextFixture([new PageFixture('https://no-session.com'), new PageFixture('https://example.com')]);
+    // @ts-expect-error -- a session without send, on and off, as Playwright never returns it
+    context.newCDPSession.mockResolvedValueOnce({});
+    const collector = new PerformanceCollector(options, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+
+    await collector.stepBegin('step');
+    await collector.stepEnd();
+    const chunks = await collector.testEnd();
+
+    expect(stoppedUrls(chunks)).toStrictEqual(['https://example.com', 'https://example.com']);
+  });
+
+  it('should stop measuring a page once it is closed', async () => {
+    const closing = new PageFixture('https://closing.com');
+    const context = new BrowserContextFixture([closing, new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector(options, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+
+    await collector.testBegin();
+    closing.emit('close');
+    await collector.stepBegin('step');
+    await collector.stepEnd();
+    const chunks = await collector.testEnd();
+
+    expect(stoppedUrls(chunks)).toStrictEqual(['https://example.com', 'https://example.com']);
   });
 
   it('should apply the title pattern of the step selection to test.step()', async () => {
