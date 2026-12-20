@@ -49,6 +49,21 @@ export type OtlpBuildOptions = {
 };
 
 /**
+ * Options of the OTLP presenter, which exports to an endpoint, a file or both
+ */
+export type OtlpPresenterOptions = OtlpBuildOptions & {
+  /**
+   * URL of the OTLP/HTTP collector, `/v1/metrics` is appended unless present
+   */
+  endpoint?: string;
+
+  /**
+   * Path of the file to write the OTLP/HTTP JSON request to
+   */
+  file?: string;
+};
+
+/**
  * Value of an OTLP attribute in the JSON encoding, 64-bit integers as decimal strings
  */
 type OtlpAnyValue = {stringValue: string} | {intValue: string};
