@@ -1,5 +1,6 @@
 import {createRequire} from 'node:module';
 import checkFile from 'eslint-plugin-check-file';
+import jsdocPlugin from 'eslint-plugin-jsdoc';
 import oxlint from 'eslint-plugin-oxlint';
 import {type FlatXoConfig, type XoConfigItem} from 'xo';
 
@@ -303,6 +304,19 @@ export default [
     },
   },
   {
+    // JSDoc adds what the signature doesn't say: every export has one, it doesn't restate the name or repeat the types,
+    // its description reads as a sentence and its @param names match the parameters. oxlint has no informative-docs.
+    files: [sourceFiles],
+    plugins: {jsdoc: jsdocPlugin},
+    rules: {
+      'jsdoc/informative-docs': 'error',
+      'jsdoc/match-description': ['error', {matchDescription: '^[A-Z`\'"\\d][\\s\\S]*$'}],
+      'jsdoc/require-jsdoc': ['error', {publicOnly: true, require: {FunctionDeclaration: true, ClassDeclaration: true, ArrowFunctionExpression: true, FunctionExpression: true}}],
+      'jsdoc/check-param-names': ['error', {checkDestructured: false}],
+      'jsdoc/no-types': 'error',
+    },
+  },
+  {
     // A .consts.ts file is where the numbers are named
     files: ['packages/*/src/**/*.consts.ts'],
     rules: {
@@ -319,6 +333,11 @@ export default [
       '@typescript-eslint/strict-boolean-expressions': 'off',
       '@typescript-eslint/no-magic-numbers': 'off',
       'id-denylist': 'off',
+      'jsdoc/informative-docs': 'off',
+      'jsdoc/match-description': 'off',
+      'jsdoc/require-jsdoc': 'off',
+      'jsdoc/check-param-names': 'off',
+      'jsdoc/no-types': 'off',
       'max-params': ['warn', {max: 4}],
       // Specs keep xo's ceiling: one spec per file they test, however many cases it has
       'max-lines': ['warn', {max: 1500, skipComments: true}],

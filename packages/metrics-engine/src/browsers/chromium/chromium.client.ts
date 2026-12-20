@@ -25,6 +25,9 @@ import {
  */
 const throttledTargetTypes = new Set(['page', 'iframe']);
 
+/**
+ * Measures Chromium through its remote debugging port, with one CDP connection per page or iframe
+ */
 export class ChromiumClient implements BrowserClient {
   /**
    * Chrome dev tools protocol client
@@ -114,7 +117,7 @@ export class ChromiumClient implements BrowserClient {
    * Cleans up client connection.
    * If `targetId` is not provided, then all clients are destroyed.
    *
-   * @param {string=} targetId id to indicate which client to destroy
+   * @param targetId id of the client to destroy
    */
   public async destroy(targetId?: string): Promise<void> {
     const listOfClients: string[] = [];
@@ -183,7 +186,7 @@ export class ChromiumClient implements BrowserClient {
    *
    * @param targetId target to measure
    * @param metric type of metric or observer
-   * @param hookOrder hook order
+   * @param hookOrder whether the metric is measured at the start, the stop or while sampling
    * @returns the metric of the target, undefined if the target has no client
    */
   private async runPredefinedMetricFetch(targetId: string, metric: ChromiumMetricObserver, hookOrder: HookOrder): Promise<TargetMetric | undefined> {
@@ -204,7 +207,7 @@ export class ChromiumClient implements BrowserClient {
   /**
    * Builds options object to use for CDP
    *
-   * @param {string=} targetId id to specify target to run CDP on
+   * @param targetId target to run CDP on, the browser itself without one
    */
   private buildOptions(targetId?: string): CDP.Options {
     const options: CDP.Options = {

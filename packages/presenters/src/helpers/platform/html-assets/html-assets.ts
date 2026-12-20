@@ -53,7 +53,7 @@ function readChartJs(): ChartJsBundle {
 /**
  * Url of the installed Chart.js version on jsDelivr
  *
- * @param version version of Chart.js
+ * @param version Chart.js release pinned in the dependencies
  */
 export function chartJsCdnUrl(version: string): string {
   return `https://cdn.jsdelivr.net/npm/chart.js@${version}/dist/chart.umd.min.js`;

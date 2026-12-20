@@ -67,7 +67,7 @@ const millisecondMetrics = new Set([
 /**
  * Decide on the unit of a metric
  *
- * @param metricName name of the metric
+ * @param metricName as reported by an observer, e.g. `JSHeapUsedSize`
  */
 export function metricUnit(metricName: string): MetricUnit {
   if (metricName === 'cumulativeLayoutShift' || metricName === 'clsLargestShiftValue' || metricName === 'performanceScore') {

@@ -24,6 +24,9 @@ import {
   type BrowserMetricObserver,
 } from '../types/observers.interfaces';
 
+/**
+ * Connects to the browser of a project and measures the configured observers on it through its browser client
+ */
 export class MetricsEngine {
   /**
    * Client reference to the browser

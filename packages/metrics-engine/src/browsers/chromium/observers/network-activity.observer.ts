@@ -36,6 +36,9 @@ const breakdownResourceTypes = new Set(['Document', 'Script', 'Stylesheet', 'Ima
  */
 const harCreator = {name: 'playwright-performance-reporter', version: '1'};
 
+/**
+ * Counts the requests of every target from the CDP Network domain, and writes them as a HAR file if configured
+ */
 export class NetworkActivityObserver implements ChromiumMetricObserver {
   public readonly name = 'networkActivity';
   public readonly plugins = [
@@ -274,7 +277,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
    * Finish a running request
    *
    * @param client client of the target
-   * @param requestId id of the request
+   * @param requestId CDP id of the finished request
    * @param result transferred bytes or error of the request, and its monotonic end time in seconds
    */
   private finishRecord(client: CDP.Client, requestId: string, result: Pick<NetworkRequestRecord, 'encodedDataLength' | 'errorText' | 'endTimestamp'>): void {

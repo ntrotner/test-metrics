@@ -62,7 +62,7 @@ const verdicts: Record<StepComparison['status'], string> = {
 /**
  * Text that is safe in a markdown table cell
  *
- * @param text text of the cell
+ * @param text any text, which may contain pipes and line breaks
  */
 function cell(text: string): string {
   return text.replaceAll('\\', '\\\\').replaceAll('|', String.raw`\|`).replaceAll(/\r?\n/g, ' ');

@@ -13,6 +13,9 @@ import {
   nativeChromiumPlugins,
 } from '../plugins';
 
+/**
+ * Tracks the heap allocations between the start and the stop of a test or step and writes them into a file
+ */
 export class HeapObjectsTrackingObserver implements ChromiumMetricObserver {
   public readonly name = 'heapObjectsTracking';
   public readonly plugins = [

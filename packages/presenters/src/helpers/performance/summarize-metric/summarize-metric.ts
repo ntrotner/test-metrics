@@ -121,7 +121,7 @@ function weightedPercentile(samples: WeightedValue[], fraction: number): number 
  * The boundaries are estimated from the surrounding observations and gauges are weighted by time,
  * so the result doesn't depend on how many samples were taken within the window.
  *
- * @param metricName name of the metric
+ * @param metricName decides whether the metric is a counter or a gauge
  * @param pointsPerTarget observations of the metric for each target
  * @param metricWindow time window of the entity and the percentile of its lower band
  */

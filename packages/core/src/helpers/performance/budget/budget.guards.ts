@@ -21,7 +21,7 @@ export function isNamedAggregate(aggregate: string): aggregate is NamedAggregate
 /**
  * Whether a rule is checked against the baseline of previous runs instead of fixed limits
  *
- * @param rule budget rule
+ * @param rule a rule from the budget options
  */
 export function isRelativeBudgetRule(rule: BudgetRule): rule is RelativeBudgetRule {
   return rule.relative !== undefined;

@@ -11,6 +11,9 @@ import {
   nativeChromiumPlugins,
 } from '../plugins';
 
+/**
+ * JS heap a page has allocated, from the CDP Performance domain
+ */
 export class TotalJsHeapSizeObserver implements ChromiumMetricObserver {
   public readonly name = 'totalJsHeapSize';
   public readonly chromiumCompatibleName = 'JSHeapTotalSize';

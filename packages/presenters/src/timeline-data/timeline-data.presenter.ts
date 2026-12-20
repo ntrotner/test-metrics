@@ -127,7 +127,7 @@ export class TimelineDataPresenter implements PresenterWriter {
    * Extract a TimelineDataPoint from TestPerformance data
    *
    * @param caseId The case identifier
-   * @param testPerformance The test performance data
+   * @param testPerformance measurements of a test or step
    * @returns TimelineDataPoint or undefined if no numeric data found
    */
   protected extractDatapoint(

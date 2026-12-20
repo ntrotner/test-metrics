@@ -138,7 +138,7 @@ export class PerformanceCollector {
   /**
    * Start of a step, nested in the running steps
    *
-   * @param title title of the step
+   * @param title as passed to `test.step()`
    */
   public async stepBegin(title: string): Promise<void> {
     const parent = this.steps.at(-1);
@@ -161,7 +161,7 @@ export class PerformanceCollector {
   }
 
   /**
-   * End of the test
+   * Measure the end of the test and hand out every chunk the reporter wrote for it
    *
    * @returns all measurements of the test
    */

@@ -13,6 +13,9 @@ import {
   defaultResourceTimingBufferSize,
 } from './resource-timing.consts';
 
+/**
+ * Resource Timing entries of every page, read in the page
+ */
 export class ResourceTimingObserver implements ChromiumMetricObserver {
   public readonly name = 'resourceTiming';
   public readonly plugins = [];

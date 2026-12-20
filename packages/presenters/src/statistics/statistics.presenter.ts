@@ -136,8 +136,8 @@ export class StatisticsPresenter implements PresenterWriter {
   /**
    * Statistics of a test and its steps, steps matched by name and occurrence
    *
-   * @param name name of the test
-   * @param executions executions of the test
+   * @param name full title of the test
+   * @param executions every run of the test, e.g. its retries and repeats
    */
   private summarizeTest(name: string, executions: Execution[]): TestStatistics {
     const groups = new Map<string, StepGroup>();

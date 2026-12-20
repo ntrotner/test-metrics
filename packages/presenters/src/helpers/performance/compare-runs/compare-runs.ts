@@ -185,7 +185,7 @@ export function splitRuns(
  * Kind of every metric an entity has in any of the runs
  *
  * @param runs runs to look into
- * @param entityKey key of the entity
+ * @param entityKey stable key of the test or step across runs
  */
 function metricKindsOf(runs: RunSummary[], entityKey: string): Map<string, MetricKind> {
   const metrics = new Map<string, MetricKind>();

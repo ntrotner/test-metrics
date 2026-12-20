@@ -18,6 +18,9 @@ import {
   type CpuProfileSummary,
 } from './cpu-profiler.interfaces';
 
+/**
+ * Profiles the CPU between the start and the stop of a test or step and reports how much of it was busy
+ */
 export class CpuProfilerObserver implements ChromiumMetricObserver {
   public readonly name = 'cpuProfiler';
   public readonly plugins = [

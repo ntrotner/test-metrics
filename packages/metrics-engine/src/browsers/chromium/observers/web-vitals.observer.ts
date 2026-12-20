@@ -9,6 +9,9 @@ import {
   type WebVitalsObserverOptions,
 } from './web-vitals.interfaces';
 
+/**
+ * Core Web Vitals of every page, read in the page, with their attribution if configured
+ */
 export class WebVitalsObserver implements ChromiumMetricObserver {
   public readonly name = 'webVitals';
   public readonly plugins = [];

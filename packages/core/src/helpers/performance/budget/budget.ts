@@ -35,7 +35,7 @@ import {
 /**
  * Convert a glob pattern with `*` and `?` wildcards into an anchored regular expression
  *
- * @param pattern glob pattern
+ * @param pattern with `*` for any text and `?` for a single character
  */
 export function globToRegExp(pattern: string): RegExp {
   const source = pattern

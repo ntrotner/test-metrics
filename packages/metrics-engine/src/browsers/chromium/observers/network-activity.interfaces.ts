@@ -58,7 +58,7 @@ export type NetworkActivity = {
 };
 
 /**
- * Aggregated network metrics
+ * Totals of the requests of a target since the start of `networkActivity`
  */
 export type NetworkAggregatedMetrics = {
   totalNetworkRequests: number;

@@ -11,6 +11,9 @@ import {
   nativeChromiumPlugins,
 } from '../plugins';
 
+/**
+ * Samples the heap allocations between the start and the stop of a test or step and writes the profile into a file
+ */
 export class HeapProfilerSamplingObserver implements ChromiumMetricObserver {
   public readonly name = 'heapProfilerSampling';
   public readonly plugins = [

@@ -11,6 +11,9 @@ import {
   nativeChromiumPlugins,
 } from '../plugins';
 
+/**
+ * Every metric of the CDP Performance domain, e.g. `JSHeapUsedSize`, `TaskDuration` and `LayoutCount`
+ */
 export class AllPerformanceMetricsObserver implements ChromiumMetricObserver {
   public readonly name = 'allPerformanceMetrics';
   public readonly plugins = [

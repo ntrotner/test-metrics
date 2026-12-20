@@ -107,7 +107,7 @@ export class ChromiumSessionClient extends ChromiumClient {
    * Measure a target from now on
    *
    * @param target metadata of the target, e.g. id and url
-   * @param client client of the target
+   * @param client CDP connection to the target
    */
   public addTarget(target: Pick<CDP.Target, 'id' | 'type' | 'url'>, client: CDP.Client): void {
     this.clients[target.id] = client;
@@ -117,7 +117,7 @@ export class ChromiumSessionClient extends ChromiumClient {
   /**
    * Apply the throttling conditions to a page, before it is added and measured for the first time
    *
-   * @param client client of the page
+   * @param client CDP connection to the page
    * @param url current url of the page
    */
   public async throttlePage(client: CDP.Client, url: string): Promise<void> {
@@ -127,7 +127,7 @@ export class ChromiumSessionClient extends ChromiumClient {
   /**
    * Update the metadata of a target, e.g. after a navigation
    *
-   * @param targetId id of the target
+   * @param targetId CDP id of the target to update
    * @param target changed metadata
    */
   public updateTarget(targetId: string, target: Partial<CDP.Target>): void {

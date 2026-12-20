@@ -6,7 +6,7 @@ import {
 /**
  * Whether a value can be used as CDP session, e.g. a Playwright `CDPSession`, whose typings only accept known events
  *
- * @param session CDP session
+ * @param session any value, e.g. the `CDPSession` Playwright opens
  */
 export function isCdpSessionLike(session: unknown): session is CdpSessionLike {
   return typeof session === 'object' && session !== null && 'send' in session && 'on' in session && 'off' in session

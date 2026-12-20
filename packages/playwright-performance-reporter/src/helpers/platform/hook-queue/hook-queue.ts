@@ -12,7 +12,7 @@ import {
  * e.g. the end of an outer step doesn't wait for the end of its inner step while the page closes.
  *
  * @param worker queue of the worker that runs the test
- * @param kind kind of the hook
+ * @param kind hooks of the same kind run concurrently, others wait for them
  * @param hook measurement of the hook
  */
 export async function enqueueHook(worker: Pick<WorkerContext, 'hookQueue' | 'hookBatch'>, kind: HookKind, hook: () => Promise<void>): Promise<void> {

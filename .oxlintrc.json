@@ -26,7 +26,7 @@
   "overrides": [
     {
       // JSDoc in the packages is checked for broken and empty tags; a @param without a description only restates the signature.
-      // The scripts keep their types in JSDoc, so the rules stay off there.
+      // The scripts keep their types in JSDoc, so the rules stay off there. The rules oxlint lacks, e.g. informative-docs, are in xo.config.ts.
       "files": ["packages/*/src/**/*.ts"],
       "rules": {
         "jsdoc/check-access": "error",

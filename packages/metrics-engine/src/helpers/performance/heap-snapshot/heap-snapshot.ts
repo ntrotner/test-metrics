@@ -82,7 +82,7 @@ export function forEachHeapNode(json: string, visit: (node: HeapNode) => void): 
 /**
  * Ids of all nodes of a heap snapshot, which are stable across snapshots of the same session
  *
- * @param json heap snapshot
+ * @param json content of a `.heapsnapshot` file
  */
 export function heapSnapshotIds(json: string): Set<number> {
   const ids = new Set<number>();

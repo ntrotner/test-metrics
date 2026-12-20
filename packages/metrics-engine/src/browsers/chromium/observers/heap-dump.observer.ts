@@ -12,6 +12,9 @@ import {
   nativeChromiumPlugins,
 } from '../plugins';
 
+/**
+ * Writes a heap snapshot of every page into a file
+ */
 export class HeapDumpObserver implements ChromiumMetricObserver {
   public readonly name = 'heapDump';
   public readonly plugins = [

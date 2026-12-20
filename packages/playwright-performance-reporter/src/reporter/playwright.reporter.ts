@@ -72,6 +72,9 @@ import {
   type WorkerContext,
 } from './reporter.interfaces';
 
+/**
+ * Playwright reporter that measures the configured metrics on every test and step and hands the chunks to the presenters
+ */
 export class PerformanceReporter implements Reporter {
   /**
    * Maps unique playwright test ids to the computed name
@@ -355,9 +358,9 @@ export class PerformanceReporter implements Reporter {
   /**
    * Browser and identifiers of a step the port mode measures
    *
-   * @param test test of the step
+   * @param test Playwright test the step belongs to
    * @param result result of the test, which contains the parallel index of the worker
-   * @param step step to measure
+   * @param step Playwright step that begins or ends
    * @returns undefined if the step is not measured: in the fixture mode, without a stable browser, when the step is not selected or the root of the suite
    */
   private measuredStepOf(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
@@ -373,7 +376,7 @@ export class PerformanceReporter implements Reporter {
   /**
    * Write data to all presenters concurrently
    *
-   * @param content the content to write
+   * @param content chunk of measured tests and steps
    */
   private async writeToPresenters(content: ResultAccumulator): Promise<void> {
     this.runCondition ??= Object.values(content)

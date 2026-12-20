@@ -204,8 +204,8 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
    * Drain the trace stream into a file
    *
    * @param client CDP client of the target
-   * @param handle stream handle of the trace
-   * @param filePath target file
+   * @param handle id of the CDP stream that holds the trace
+   * @param filePath where the trace is written, missing folders are created
    * @returns amount of written bytes
    */
   private async writeStream(client: CDP.Client, handle: string, filePath: string): Promise<number> {

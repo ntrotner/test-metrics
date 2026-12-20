@@ -93,8 +93,8 @@ export class RequestCollector {
    * Send and record a request of the API request context
    *
    * @param method HTTP method
-   * @param url url of the request
-   * @param send sends the request
+   * @param url address the request goes to
+   * @param send performs the request with Playwright
    */
   private async recordApiRequest(method: string, url: string, send: () => Promise<APIResponse>): Promise<APIResponse> {
     const startTime = Date.now();

@@ -17,7 +17,7 @@ export type CpuProfilerObserverOptions = ObserverOptions & {
  */
 export type CpuProfileSummary = {
   /**
-   * Duration of the profile
+   * Time from the start to the end of the profile
    */
   cpuProfileDuration: number;
   cpuProfileSampleCount: number;

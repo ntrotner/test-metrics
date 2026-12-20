@@ -1,10 +1,13 @@
+/**
+ * Writes every message of the packages to the console, with one prefix and a timestamp
+ */
 // oxlint-disable-next-line typescript/no-extraneous-class -- static facade, called and spied on as Logger.<level>() everywhere
 export class Logger {
   /**
    * Dispatch log as info
    *
    * @param message main message
-   * @param args meta data
+   * @param arguments_ values logged after the message, joined by commas
    */
   public static info(message: string, ...arguments_: unknown[]): void {
     console.log(this.prefix, this.getDate(), this.logLevels.info, message, arguments_.join(', '));
@@ -14,7 +17,7 @@ export class Logger {
    * Dispatch log as warning
    *
    * @param message main message
-   * @param args meta data
+   * @param arguments_ values logged after the message, joined by commas
    */
   public static warning(message: string, ...arguments_: unknown[]): void {
     console.log(this.prefix, this.getDate(), this.logLevels.warning, message, arguments_.join(', '));
@@ -24,7 +27,7 @@ export class Logger {
    * Dispatch log as error
    *
    * @param message main message
-   * @param args meta data
+   * @param arguments_ values logged after the message, joined by commas
    */
   public static error(message: string, ...arguments_: unknown[]): void {
     console.log(this.prefix, this.getDate(), this.logLevels.error, message, arguments_.join(', '));

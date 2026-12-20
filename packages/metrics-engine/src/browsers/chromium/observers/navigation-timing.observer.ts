@@ -12,6 +12,9 @@ import {
 const sizeMetrics = ['nextHopProtocol', 'navigationTransferSize', 'navigationEncodedBodySize', 'navigationDecodedBodySize'];
 const loadMilestoneMetrics = ['domContentLoadedTime', 'domCompleteTime', 'loadEventTime'];
 
+/**
+ * Navigation Timing of every page, read in the page: protocol, transfer sizes and load milestones
+ */
 export class NavigationTimingObserver implements ChromiumMetricObserver {
   public readonly name = 'navigationTiming';
   public readonly plugins = [];
