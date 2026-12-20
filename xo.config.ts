@@ -1,4 +1,5 @@
 import {createRequire} from 'node:module';
+import checkFile from 'eslint-plugin-check-file';
 import oxlint from 'eslint-plugin-oxlint';
 import {type FlatXoConfig, type XoConfigItem} from 'xo';
 
@@ -6,6 +7,18 @@ import {type FlatXoConfig, type XoConfigItem} from 'xo';
  * eslint-plugin-import-newlines is CommonJS without types, so it's required and typed as the plugin it is
  */
 const importNewlines: NonNullable<XoConfigItem['plugins']>[string] = createRequire(import.meta.url)('eslint-plugin-import-newlines');
+
+/**
+ * The closed list of file roles under packages/*\/src, see "File roles" in AGENTS.md
+ */
+const roleSuffixes = 'observer|plugin|presenter|client|engine|reporter|collector|extension|guards|template|interfaces|consts';
+const sourceFiles = 'packages/*/src/**/*.ts';
+const helperGroups = 'performance|network|platform';
+
+/**
+ * A role suffix, optionally followed by the spec or fixture of that file
+ */
+const withRole = (role: string): string => `*.${role}?(.spec|.fixture).ts`;
 
 export default [
   {
@@ -58,6 +71,43 @@ export default [
     files: ['**/*.spec.ts'],
     rules: {
       '@typescript-eslint/dot-notation': ['error', {allowPrivateClassPropertyAccess: true, allowProtectedClassPropertyAccess: true}],
+    },
+  },
+  {
+    // Every source file has one role: its name ends in a role suffix of the closed list, or it is a helper named after its folder
+    files: [sourceFiles],
+    plugins: {
+      'check-file': checkFile,
+      'check-helper-file': checkFile,
+    },
+    rules: {
+      'check-file/filename-naming-convention': ['error', {
+        [sourceFiles]: `@(index|fixtures|+([a-z0-9-])?(.@(${roleSuffixes}))?(.@(spec|fixture)))`,
+      }],
+      // The files of a helper take the name of its folder (<2>); the plugin is registered twice, as this check compares the name without its extensions
+      'check-helper-file/filename-naming-convention': ['error', {
+        'packages/*/src/helpers/*/*/!(index).ts': '<2>',
+      }, {ignoreMiddleExtensions: true}],
+      // A file without a role suffix is a helper, and each role lives in its own folder
+      'check-file/folder-match-with-fex': ['error', {
+        '!(index|fixtures|*.*).ts': `packages/*/src/helpers/@(${helperGroups})/*/`,
+        [withRole('observer')]: 'packages/*/src/browsers/*/observers/',
+        [withRole('plugin')]: 'packages/*/src/browsers/*/plugins/',
+        [withRole('client')]: 'packages/*/src/browsers/*/',
+        [withRole('engine')]: 'packages/*/src/engines/',
+        [withRole('presenter')]: 'packages/*/src/*/',
+        [withRole('template')]: 'packages/*/src/*/',
+        [withRole('reporter')]: 'packages/*/src/reporter/',
+        [withRole('collector')]: 'packages/*/src/collector/',
+        [withRole('extension')]: 'packages/*/src/worker/',
+      }],
+      'check-file/filename-blocklist': ['error', {
+        // The suggestions are globs, as the rule requires
+        '**/@(utils|types|constants|options|common|misc|shared).ts': '*.@(interfaces|consts).ts',
+        '**/*.@(service|helper|manager)?(.*).ts': `*.@(${roleSuffixes}).ts`,
+        [`packages/*/src/helpers/!(${helperGroups})/**/*`]: `packages/*/src/helpers/@(${helperGroups})/*/*.ts`,
+        'packages/*/src/helpers/*/*/*/**': 'packages/*/src/helpers/*/*/*.ts',
+      }],
     },
   },
   {
