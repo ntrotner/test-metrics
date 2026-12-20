@@ -155,6 +155,20 @@ export default [
       '@typescript-eslint/naming-convention': classNamed(),
     },
   },
+  {
+    // One class per file
+    files: ['**/*.ts'],
+    rules: {
+      'max-classes-per-file': ['error', 1],
+    },
+  },
+  {
+    // The doubles of a fixture and the helpers of a spec stay together. Xo reads `ignores` in a block as global, so the rule is turned off instead
+    files: ['**/*.spec.ts', '**/*.fixture.ts'],
+    rules: {
+      'max-classes-per-file': 'off',
+    },
+  },
   // The class of a role file ends in its role, e.g. `HeapDiffObserver` in `heap-diff.observer.ts`
   ...Object.entries(classSuffixes).map(([role, suffix]) => ({
     files: [`**/*.${role}.ts`],
