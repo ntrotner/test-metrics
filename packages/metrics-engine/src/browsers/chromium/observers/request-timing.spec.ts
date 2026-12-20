@@ -87,6 +87,18 @@ describe('Request timing observer', () => {
     expect(unknown).toEqual({});
   });
 
+  it('should read the requests of the latest source registered for a client', async () => {
+    const observer = new nativeChromiumObservers.requestTiming();
+    const {client} = new ChromiumCDPFixture();
+    registerRequestSource(client, {requests: [request('https://shop.com/old', 10)]});
+    registerRequestSource(client, {requests: [request('https://shop.com/a', 10), request('https://shop.com/b', 30)]});
+    const accumulator: Record<string, string | number> = {};
+
+    await observer.onStop(accumulator, client);
+
+    expect(accumulator).toMatchObject({requestCount: 2, requestDurationMax: 30});
+  });
+
   it('should fail the commands of the recording target without unhandled rejections', async () => {
     const client = createRecordingClient();
     const callback = vi.fn();

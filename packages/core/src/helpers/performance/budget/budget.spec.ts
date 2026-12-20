@@ -22,6 +22,7 @@ import {
   formatBudgetSkip,
   formatBudgetViolation,
   globToRegExp,
+  isRelativeBudgetRule,
   validateBudgetRules,
 } from '.';
 
@@ -262,6 +263,37 @@ describe('Budget helpers', () => {
       })).toEqual('Budget violation: metric "lcp" median of 3 execution(s) = 3000 > 2500 (test: "Open")');
     });
   });
+  describe('isRelativeBudgetRule', () => {
+    it('should recognize a rule with relative limits', () => {
+      expect(isRelativeBudgetRule({metric: 'lcp', relative: {max: 0.2}})).toBe(true);
+      expect(isRelativeBudgetRule({
+        metric: 'lcp', namePattern: 'Open', relative: {min: -0.1}, aggregate: 'p95',
+      })).toBe(true);
+    });
+
+    it('should not recognize a rule with fixed limits', () => {
+      expect(isRelativeBudgetRule({metric: 'lcp', max: 2500})).toBe(false);
+      expect(isRelativeBudgetRule({metric: 'lcp', min: 1, aggregate: 'median'})).toBe(false);
+    });
+  });
+
+  describe('aggregateValues', () => {
+    it.each([
+      ['median', 3],
+      ['mean', 4],
+      ['min', 1],
+      ['max', 9],
+      ['p25', 2],
+    ] as const)('should condense the values by %s', (aggregate, expected) => {
+      expect(aggregateValues([9, 1, 3, 2, 5], aggregate)).toBe(expected);
+    });
+
+    it('should treat an inherited property as no named aggregate', () => {
+      // @ts-expect-error -- an inherited property of the aggregators, which is no aggregate
+      expect(() => aggregateValues([1], 'toString')).toThrow('Invalid aggregate "toString"');
+    });
+  });
+
   describe('relative rules', () => {
     const samples: BudgetSample[] = [
       {name: 'Open', testName: 'Profile', metric: {lcp: 2000}},

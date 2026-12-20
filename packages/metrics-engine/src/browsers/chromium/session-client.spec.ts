@@ -15,6 +15,9 @@ import {
 import {
   ChromiumSessionDevelopmentTools,
   createCdpSessionClient,
+  createRecordingClient,
+  isCdpSessionLike,
+  playwrightTargetType,
 } from './session-client';
 import {
   nativeChromiumObservers,
@@ -106,5 +109,31 @@ describe('CDP session client', () => {
     await new ChromiumSessionDevelopmentTools().throttlePage(createCdpSessionClient(session), 'https://example.com');
 
     expect(session.send.mock.calls).toEqual([['Emulation.setCPUThrottlingRate', {rate: 4}]]);
+  });
+
+  it('should accept a session with send, on and off', () => {
+    expect(isCdpSessionLike(session)).toBe(true);
+    expect(isCdpSessionLike({send() {}, on() {}, off() {}})).toBe(true);
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['a function', () => undefined],
+    ['a session without off', {send() {}, on() {}}],
+    ['a session whose send is no function', {send: 'Runtime.evaluate', on() {}, off() {}}],
+  ])('should reject %s as session', (_, value) => {
+    expect(isCdpSessionLike(value)).toBe(false);
+  });
+
+  it('should measure only the observers of Playwright recordings on the Playwright target', async () => {
+    const developmentTools = new ChromiumSessionDevelopmentTools();
+    developmentTools.addTarget({id: 'recording', type: playwrightTargetType, url: ''}, createRecordingClient());
+
+    const recordings = await developmentTools.getMetric(new nativeChromiumObservers.requestTiming(), 'onStop');
+    const pages = await developmentTools.getMetric(new nativeChromiumObservers.usedJsHeapSize(), 'onStop');
+
+    expect(recordings.map(target => [target.id, target.type])).toEqual([['recording', playwrightTargetType]]);
+    expect(pages).toEqual([]);
   });
 });

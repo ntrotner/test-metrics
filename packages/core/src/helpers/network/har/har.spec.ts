@@ -96,8 +96,16 @@ describe('HAR helpers', () => {
     expect(isHar(buildHar([record()], {id: 'page_1', title: 'Shop'}, {name: 'reporter', version: '1.0.0'}))).toBe(true);
   });
 
+  it('should recognize any log with a list of entries as HAR file', () => {
+    expect(isHar({log: {entries: []}})).toBe(true);
+    expect(isHar({log: {entries: [1]}, other: true})).toBe(true);
+  });
+
   it.each([
     ['null', null],
+    ['undefined', undefined],
+    ['a string', '{"log":{"entries":[]}}'],
+    ['a log that is null', {log: null}],
     ['an object without log', {}],
     ['a log without entries', {log: {}}],
     ['entries that are no list', {log: {entries: {}}}],
