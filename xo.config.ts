@@ -58,6 +58,50 @@ const classSuffixes = {
   fixture: 'Fixture',
 };
 
+/**
+ * The statements each role allows, composed into one `no-restricted-syntax` per role, as a later block replaces the whole list
+ */
+const noLocalTypes = [
+  {selector: 'TSInterfaceDeclaration', message: 'Declare interfaces in a <topic>.interfaces.ts file.'},
+  {selector: 'TSTypeAliasDeclaration', message: 'Declare types in a <topic>.interfaces.ts file.'},
+];
+const noClasses = [
+  {selector: 'ClassDeclaration, ClassExpression', message: 'This role has no class; see "File roles" in AGENTS.md.'},
+];
+const onlyTypeExports = [
+  {
+    selector: 'Program > :not(ImportDeclaration, TSInterfaceDeclaration, TSTypeAliasDeclaration, ExportNamedDeclaration[exportKind="type"], ExportNamedDeclaration[source]:not(:has(ExportSpecifier[exportKind="value"])), ExportAllDeclaration[exportKind="type"])',
+    message: 'A .interfaces.ts file has only imports, types and interfaces.',
+  },
+];
+const onlyConstExports = [
+  {
+    selector: 'Program > :not(ImportDeclaration, VariableDeclaration[kind="const"], ExportNamedDeclaration[declaration.kind="const"], ExportNamedDeclaration[declaration.type="TSEnumDeclaration"])',
+    message: 'A .consts.ts file has only imports, consts and enums.',
+  },
+  {selector: 'FunctionDeclaration, FunctionExpression, ArrowFunctionExpression', message: 'A .consts.ts file has no functions; move them to a helper.'},
+];
+const onlyGuardExports = [
+  {
+    selector: 'Program > :not(ImportDeclaration, FunctionDeclaration[id.name=/^is[A-Z]/][returnType.typeAnnotation.type="TSTypePredicate"], ExportNamedDeclaration[declaration.type="FunctionDeclaration"][declaration.id.name=/^is[A-Z]/][declaration.returnType.typeAnnotation.type="TSTypePredicate"])',
+    message: 'A .guards.ts file has only imports and is* functions with a type predicate.',
+  },
+];
+const onlyReExports = [
+  {
+    selector: 'Program > :not(ExportNamedDeclaration[source], ExportAllDeclaration)',
+    message: 'An index.ts only re-exports (`export ... from`, `export * from`).',
+  },
+];
+const restrictedSyntax = {
+  '**/*.ts': noLocalTypes,
+  '**/*.@(plugin|template|extension).ts': [...noLocalTypes, ...noClasses],
+  '**/*.interfaces.ts': onlyTypeExports,
+  '**/*.consts.ts': [...noLocalTypes, ...onlyConstExports],
+  '**/*.guards.ts': [...noLocalTypes, ...onlyGuardExports],
+  '**/index.ts': [...noLocalTypes, ...onlyReExports],
+};
+
 export default [
   {
     plugins: {
@@ -176,6 +220,20 @@ export default [
       '@typescript-eslint/naming-convention': classNamed(suffix),
     },
   })),
+  // Each role allows only its own statements, e.g. types only in .interfaces.ts and re-exports only in index.ts
+  ...Object.entries(restrictedSyntax).map(([files, selectors]) => ({
+    files: [`packages/*/src/${files}`],
+    rules: {
+      'no-restricted-syntax': ['error', ...selectors],
+    },
+  })),
+  {
+    // Specs and fixtures keep their local types and doubles next to the tests that use them
+    files: ['**/*.spec.ts', '**/*.fixture.ts'],
+    rules: {
+      'no-restricted-syntax': 'off',
+    },
+  },
   {
     ignores: ['xo.config.ts'],
   },
