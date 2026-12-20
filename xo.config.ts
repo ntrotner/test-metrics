@@ -237,6 +237,20 @@ export default [
     },
   },
   {
+    // Output goes through Logger, so it has one prefix and format and specs can spy on it
+    files: [sourceFiles],
+    rules: {
+      'no-console': 'error',
+    },
+  },
+  {
+    // Logger is the one writer to the console
+    files: ['packages/core/src/helpers/platform/logger/logger.ts'],
+    rules: {
+      'no-console': 'off',
+    },
+  },
+  {
     ignores: ['xo.config.ts'],
   },
   // Last: turns off the rules oxlint owns (correctness and suspicious), so xo keeps the style and type-aware rules
