@@ -58,7 +58,7 @@ export class LongAnimationFramesObserver implements ChromiumMetricObserver {
       client.send('Runtime.evaluate', {expression: this.getLongAnimationFramesExpression(reset), returnByValue: true}, (error, cdpResponse) => {
         const response = cdpResponse && 'result' in cdpResponse ? cdpResponse : undefined;
         const value: unknown = response?.result.value;
-        if (error || response?.exceptionDetails !== undefined || typeof value !== 'object' || value === null) {
+        if (Boolean(error) || response?.exceptionDetails !== undefined || typeof value !== 'object' || value === null) {
           resolve(false);
           return;
         }

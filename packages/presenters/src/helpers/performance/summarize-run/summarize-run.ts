@@ -45,7 +45,7 @@ import {
  */
 function addObservations(entity: RawEntity, metrics: TargetMetric[] | undefined, time: number): void {
   for (const targetMetric of metrics ?? []) {
-    if (targetMetric?.metric) {
+    if (targetMetric?.metric !== undefined) {
       entity.observations.push({time, target: targetMetric.id ?? 'default', metric: targetMetric.metric});
     }
   }
@@ -339,7 +339,8 @@ function metadataOf(chunks: ResultAccumulator[]): {metadata?: Record<string, str
 function summarizeAttribution(observations: Observation[]): WebVitalsAttribution | undefined {
   const latest = (key: string) => observations
     .filter(observation => typeof observation.metric[key] === 'string')
-    .toSorted((a, b) => b.time - a.time)[0]?.metric;
+    .toSorted((a, b) => b.time - a.time)
+    .at(0)?.metric;
 
   const attribution: WebVitalsAttribution = {};
   const lcp = latest('lcpElement');
@@ -368,7 +369,8 @@ function summarizeAttribution(observations: Observation[]): WebVitalsAttribution
 function summarizeLongAnimationFrameScripts(observations: Observation[]): LongAnimationFrameScript[] | undefined {
   const latest = observations
     .filter(observation => typeof observation.metric.loafTopScripts === 'string')
-    .toSorted((a, b) => b.time - a.time)[0];
+    .toSorted((a, b) => b.time - a.time)
+    .at(0);
   if (!latest) {
     return undefined;
   }

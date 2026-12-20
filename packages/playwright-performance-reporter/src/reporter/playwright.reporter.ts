@@ -283,7 +283,7 @@ export class PerformanceReporter implements Reporter {
     this.testNames.set(id, name);
     const results = this.createTestPerformance(id, testCaseParent, name);
     const testPerformance = results?.[id]?.[testCaseParent];
-    if (testPerformance) {
+    if (testPerformance !== undefined) {
       testPerformance.execution = {repeatEachIndex: test.repeatEachIndex, retry: result.retry};
       testPerformance.metadata = this.metadata;
       const conditions = this.conditions[browserName];

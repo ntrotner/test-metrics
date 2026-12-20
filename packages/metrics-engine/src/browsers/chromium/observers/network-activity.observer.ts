@@ -166,7 +166,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
     return client.Network.responseReceived(cdpResponse => {
       const {requestId} = cdpResponse;
       const startTime = this.requestStartTimes.get(requestId);
-      if (!startTime) {
+      if (startTime === undefined) {
         return;
       }
 

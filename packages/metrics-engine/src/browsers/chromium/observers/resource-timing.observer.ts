@@ -52,7 +52,7 @@ export class ResourceTimingObserver implements ChromiumMetricObserver {
       client.send('Runtime.evaluate', {expression: this.getResourceTimingExpression(), returnByValue: true}, (error, cdpResponse) => {
         const result = cdpResponse && 'result' in cdpResponse ? cdpResponse.result : undefined;
         const value: unknown = result?.value;
-        if (error || result?.type !== 'object' || typeof value !== 'object' || value === null) {
+        if (Boolean(error) || result?.type !== 'object' || typeof value !== 'object' || value === null) {
           resolve(false);
           return;
         }

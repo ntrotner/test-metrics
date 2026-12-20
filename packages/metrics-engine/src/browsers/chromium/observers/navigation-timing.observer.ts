@@ -55,7 +55,7 @@ export class NavigationTimingObserver implements ChromiumMetricObserver {
         const result = cdpResponse && 'result' in cdpResponse ? cdpResponse.result : undefined;
         const value: unknown = result?.value;
         // A missing navigation entry is returned as null with type 'object'
-        if (error || result?.type !== 'object' || typeof value !== 'object' || value === null) {
+        if (Boolean(error) || result?.type !== 'object' || typeof value !== 'object' || value === null) {
           resolve(false);
           return;
         }

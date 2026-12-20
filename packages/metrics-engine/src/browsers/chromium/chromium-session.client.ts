@@ -131,7 +131,7 @@ export class ChromiumSessionClient extends ChromiumClient {
    * @param target changed metadata
    */
   public updateTarget(targetId: string, target: Partial<CDP.Target>): void {
-    if (this.targets[targetId]) {
+    if (this.targets[targetId] !== undefined) {
       Object.assign(this.targets[targetId], target);
     }
   }

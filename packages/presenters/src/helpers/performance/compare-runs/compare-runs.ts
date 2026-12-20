@@ -40,7 +40,7 @@ function describeEntity(entity: ComparisonEntity): string {
     return entity.testName;
   }
 
-  const occurrence = entity.occurrence ? ` #${entity.occurrence + 1}` : '';
+  const occurrence = entity.occurrence !== undefined && entity.occurrence > 0 ? ` #${entity.occurrence + 1}` : '';
   return `${entity.testName} > ${entity.stepName ?? ''}${occurrence}`;
 }
 
@@ -212,7 +212,7 @@ export function compareRuns(recent: RunSummary[], baseline: RunSummary[], settin
 
   for (const entity of collectEntities([...baseline, ...recent])) {
     // Entity that vanished from the current run is reported once instead of for every metric
-    if (!current.entities[entity.key]) {
+    if (current.entities[entity.key] === undefined) {
       comparisons.push(compareMetric(entity, entityDurationMetric, 'cumulative', context));
       continue;
     }

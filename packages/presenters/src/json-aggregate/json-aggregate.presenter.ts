@@ -146,7 +146,7 @@ export class JsonAggregatePresenter implements PresenterWriter {
 
       for (const [stepId, performance] of Object.entries(steps ?? {})) {
         const target = this.results[caseId][stepId];
-        if (!target) {
+        if (target === undefined) {
           this.results[caseId][stepId] = {
             ...performance,
             startMetrics: performance.startMetrics ?? [],

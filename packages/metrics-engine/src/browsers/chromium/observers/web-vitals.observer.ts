@@ -44,7 +44,7 @@ export class WebVitalsObserver implements ChromiumMetricObserver {
       client.send('Runtime.evaluate', {expression: this.getWebVitalsExpression(this.options.attribution ?? false), returnByValue: true}, (error, cdpResponse) => {
         const result = cdpResponse && 'result' in cdpResponse ? cdpResponse.result : undefined;
         const value: unknown = result?.value;
-        if (error || result?.type !== 'object' || value === undefined) {
+        if (Boolean(error) || result?.type !== 'object' || value === undefined) {
           resolve(false);
           return;
         }

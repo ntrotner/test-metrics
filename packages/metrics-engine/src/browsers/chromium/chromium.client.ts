@@ -56,7 +56,7 @@ export class ChromiumClient implements BrowserClient {
    */
   public async connect(): Promise<void> {
     let unlockCallback = this.connectLock.lock();
-    while (!unlockCallback) {
+    while (unlockCallback === false) {
       unlockCallback = this.connectLock.lock();
     }
 
@@ -122,7 +122,7 @@ export class ChromiumClient implements BrowserClient {
 
     for (const id of listOfClients) {
       const client = this.clients[id];
-      if (!client) {
+      if (client === undefined) {
         continue;
       }
 
@@ -187,7 +187,7 @@ export class ChromiumClient implements BrowserClient {
     };
 
     const client = this.clients[targetId];
-    if (!client) {
+    if (client === undefined) {
       return;
     }
 
@@ -236,7 +236,7 @@ export class ChromiumClient implements BrowserClient {
    * @param target reference to run CDP commands on
    */
   private async connectToTarget(target: CDP.Target) {
-    if (this.clients[target.id]) {
+    if (this.clients[target.id] !== undefined) {
       this.targets[target.id] = target;
       return;
     }
@@ -264,7 +264,7 @@ export class ChromiumClient implements BrowserClient {
    */
   private async runPlugins(targetId: string, metric: ChromiumMetricObserver) {
     const client = this.clients[targetId];
-    if (!client) {
+    if (client === undefined) {
       return;
     }
 

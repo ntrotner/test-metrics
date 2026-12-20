@@ -244,6 +244,9 @@ export default [
       '@typescript-eslint/consistent-type-assertions': ['error', {assertionStyle: 'never'}],
       // Exported functions and public methods state their return type, so a change to it is a visible change of the contract
       '@typescript-eslint/explicit-module-boundary-types': 'error',
+      // A condition is a boolean: zero, NaN, a missing entry and an untyped value are checked for explicitly.
+      // An optional flag or string stays a condition, as `undefined` and `''` both mean "not set" there.
+      '@typescript-eslint/strict-boolean-expressions': ['error', {allowNullableBoolean: true, allowNullableString: true}],
     },
   },
   {
@@ -253,6 +256,7 @@ export default [
       '@typescript-eslint/no-non-null-assertion': 'off',
       '@typescript-eslint/consistent-type-assertions': ['error', {assertionStyle: 'as', objectLiteralTypeAssertions: 'allow-as-parameter'}],
       '@typescript-eslint/explicit-module-boundary-types': 'off',
+      '@typescript-eslint/strict-boolean-expressions': 'off',
     },
   },
   {
