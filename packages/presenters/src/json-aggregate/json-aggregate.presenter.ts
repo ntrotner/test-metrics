@@ -60,7 +60,7 @@ export class JsonAggregatePresenter implements PresenterWriter {
   /**
    * Merge a serializable chunk into the aggregate.
    *
-   * @param content
+   * @param content metrics of the tests and steps measured since the last write
    */
   public async write(content: ResultAccumulator): Promise<boolean> {
     if (this.isClosed) {

@@ -5,11 +5,11 @@ import {
 } from '../../../types';
 
 /**
- * Generic function to enhance plugins
+ * Add a plugin to an observer if a condition holds
  *
- * @param condition
- * @param plugin
- * @param observer
+ * @param condition whether the observer gets the plugin
+ * @param plugin plugin to add
+ * @param observer observer that runs the plugin before it measures
  */
 function enhancePlugin<T>(
   condition: boolean,
@@ -22,11 +22,11 @@ function enhancePlugin<T>(
 }
 
 /**
- * Enhances garbage collection plugin
+ * Add the garbage collection plugin to an observer if its options ask for it
  *
- * @param options
- * @param garbageCollectorPlugin
- * @param observer
+ * @param garbageCollectorPlugin plugin that triggers the garbage collection
+ * @param observer observer that runs the plugin before it measures
+ * @param options options of the observer, `triggerGarbageCollectionOnObserve` adds the plugin
  */
 export function enhanceGarbageCollectionPlugin<T>(
   garbageCollectorPlugin: MeasurePlugin<T>,

@@ -46,7 +46,7 @@ export class JsonChunkPresenter implements PresenterWriter {
   /**
    * Create new entry of an object, that is serializable.
    *
-   * @param content
+   * @param content metrics of the tests and steps measured since the last write
    */
   public async write(content: ResultAccumulator): Promise<boolean> {
     if (this.isClosed) {

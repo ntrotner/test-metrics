@@ -148,7 +148,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
   /**
    * Setup requestWillBeSent event listener
    *
-   * @param client
+   * @param client client of the target whose requests are recorded
    */
   private setupRequestWillBeSent(client: CDP.Client): CdpClientSubscription {
     return client.Network.requestWillBeSent(cdpResponse => {
@@ -161,7 +161,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
   /**
    * Setup responseReceived event listener
    *
-   * @param client
+   * @param client client of the target whose requests are recorded
    */
   private setupResponseReceived(client: CDP.Client): CdpClientSubscription {
     return client.Network.responseReceived(cdpResponse => {
@@ -191,7 +191,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
   /**
    * Setup loadingFinished event listener
    *
-   * @param client
+   * @param client client of the target whose requests are recorded
    */
   private setupLoadingFinished(client: CDP.Client): CdpClientSubscription {
     return client.Network.loadingFinished(cdpResponse => {
@@ -209,7 +209,7 @@ export class NetworkActivityObserver implements ChromiumMetricObserver {
   /**
    * Setup loadingFailed event listener
    *
-   * @param client
+   * @param client client of the target whose requests are recorded
    */
   private setupLoadingFailed(client: CDP.Client): CdpClientSubscription {
     return client.Network.loadingFailed(cdpResponse => {

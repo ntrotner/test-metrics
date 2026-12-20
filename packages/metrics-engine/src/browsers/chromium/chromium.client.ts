@@ -260,7 +260,7 @@ export class ChromiumClient implements BrowserClient {
    * Runs every plugin for a metric.
    *
    * @param targetId target to fill
-   * @param metric
+   * @param metric observer whose plugins run
    */
   private async runPlugins(targetId: string, metric: ChromiumMetricObserver) {
     const client = this.clients[targetId];
