@@ -48,7 +48,7 @@ describe('Timeline data presenter', () => {
   const generate = async (chunks: ResultAccumulator[]): Promise<unknown> => {
     const presenter = new nativePresenters.timelineDataPresenter({outputDir, outputFile: 'timeline.json'});
     for (const chunk of chunks) {
-      // eslint-disable-next-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
       await presenter.write(chunk);
     }
 

@@ -34,7 +34,7 @@ function createPage(supportsLongTasks = true): Page {
     }
   });
   const context = vm.createContext({
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors the browser global
     PerformanceObserver: class {
       public observe = observe;
 

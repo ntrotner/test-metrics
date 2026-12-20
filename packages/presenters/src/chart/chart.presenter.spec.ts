@@ -48,7 +48,7 @@ describe('Chart presenter', () => {
   const generate = async (chunks: ResultAccumulator[], inlineAssets?: boolean) => {
     const presenter = new nativePresenters.chartPresenter({outputDir, outputFile: 'chart.html', inlineAssets});
     for (const written of chunks) {
-      // eslint-disable-next-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
       await presenter.write(written);
     }
 

@@ -79,7 +79,7 @@ describe('Markdown summary presenter', () => {
   const render = async (options: Partial<ConstructorParameters<typeof nativePresenters.markdownSummaryPresenter>[0]> = {}, violations?: BudgetViolation[]) => {
     const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'summary.md', ...options});
     for (const chunk of chunks) {
-      // eslint-disable-next-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
       await presenter.write(chunk);
     }
 
@@ -191,7 +191,7 @@ describe('Markdown summary presenter', () => {
       outputDir, outputFile: 'summary.md', metrics: ['largestContentfulPaint'], comparison: comparison.presenter,
     });
     for (const [caseId, offset] of [['case', 0], ['case-repeat-1', 5000]] as const) {
-      // eslint-disable-next-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
       await presenter.write({
         [caseId]: {
           ...entry('test', 1000 + offset, 2600 + offset, [], {execution: {repeatEachIndex: offset / 5000, retry: 0}}),

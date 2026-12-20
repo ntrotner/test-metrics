@@ -62,7 +62,7 @@ describe('Statistics presenter', () => {
   const generate = async (chunks: ResultAccumulator[], options = {}) => {
     const presenter = new nativePresenters.statisticsPresenter({outputDir, outputFile: 'statistics.json', ...options});
     for (const chunk of chunks) {
-      // eslint-disable-next-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
       await presenter.write(chunk);
     }
 

@@ -69,7 +69,7 @@ describe('Json aggregate presenter', () => {
 
   const writeAll = async (chunks: ResultAccumulator[]) => {
     for (const content of chunks) {
-      // eslint-disable-next-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
       expect(await presenter.write(content)).toBe(true);
     }
 

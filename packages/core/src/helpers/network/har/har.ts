@@ -110,8 +110,7 @@ export function buildHar(records: NetworkRequestRecord[], page: {id: string; tit
         headers: headerList(record.responseHeaders),
         cookies: [],
         content: {size: -1, mimeType: record.mimeType ?? ''},
-        // Field name of the HAR specification
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- field name of the HAR specification
         redirectURL: record.redirectURL ?? '',
         headersSize: -1,
         bodySize: record.encodedDataLength ?? -1,

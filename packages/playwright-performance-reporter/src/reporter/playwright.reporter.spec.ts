@@ -541,7 +541,7 @@ describe('Playwright Performance Reporter', () => {
       mockMetricsEngine.getBrowser.mockReturnValue('chromium');
       const flushMicrotasks = async () => {
         for (let index = 0; index < 20; index++) {
-          // eslint-disable-next-line no-await-in-loop
+          // eslint-disable-next-line no-await-in-loop -- each turn of the loop flushes one microtask
           await Promise.resolve();
         }
       };

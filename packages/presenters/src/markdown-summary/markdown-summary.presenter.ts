@@ -31,7 +31,7 @@ import {
 /**
  * Column labels of well known metrics
  */
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable @typescript-eslint/naming-convention -- the keys are metric names, CDP names its own in PascalCase (JSHeapUsedSize) */
 const metricLabels: Record<string, string> = {
   largestContentfulPaint: 'LCP',
   firstContentfulPaint: 'FCP',
@@ -44,7 +44,7 @@ const metricLabels: Record<string, string> = {
   cpuProfileActiveTime: 'CPU active',
   timeToFirstByte: 'TTFB',
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable @typescript-eslint/naming-convention -- end of the metric names */
 
 /**
  * Icon and label of a verdict of the comparison presenter

@@ -216,13 +216,12 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
     try {
       let eof = false;
       while (!eof) {
-        // Chunks have to be read in order
-        // eslint-disable-next-line no-await-in-loop
+        // eslint-disable-next-line no-await-in-loop -- the chunks of the stream have to be read in order
         const chunk = await client.IO.read({handle});
         const bytes = Buffer.from(chunk.data, chunk.base64Encoded ? 'base64' : 'utf8');
         size += bytes.length;
         if (!fileStream.write(bytes)) {
-          // eslint-disable-next-line no-await-in-loop
+          // eslint-disable-next-line no-await-in-loop -- waits for the file stream to drain before the next chunk
           await new Promise<void>(resolve => {
             fileStream.once('drain', () => {
               resolve();

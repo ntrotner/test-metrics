@@ -158,6 +158,8 @@ export default [
       'local/no-narrating-comment': 'error',
       // A caught error is logged with context, removed, or its catch says why it is harmless
       'no-empty': ['error', {allowEmptyCatch: false}],
+      // A suppression says why the rule does not apply, e.g. `// eslint-disable-next-line max-params -- reason`
+      '@eslint-community/eslint-comments/require-description': 'error',
       // The hooks an observer does not need are empty, as are the no-op mocks of the specs
       '@typescript-eslint/no-empty-function': 'off',
       // Observers expose their name as a readonly field, part of the shape of the public observer classes

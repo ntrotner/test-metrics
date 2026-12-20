@@ -25,7 +25,7 @@ const mockCollector = {
 
 vi.mock('../collector/performance.collector', () => ({
   // Vitest calls the implementation with `new`, which an arrow function refuses
-  // eslint-disable-next-line @typescript-eslint/naming-convention
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors the class name of the mocked module
   PerformanceCollector: vi.fn(class {
     public observeContext = mockCollector.observeContext;
     public testBegin = mockCollector.testBegin;

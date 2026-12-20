@@ -589,7 +589,7 @@ export class PerformanceReporter implements Reporter {
     // Sequentially, as presenters expect the chunks in order of measurement
     for (const chunk of measurements.chunks) {
       this.captureFinalMetrics(chunk);
-      // eslint-disable-next-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop -- keeps the order of the chunks for the presenters
       await this.writeToPresenters(chunk);
     }
   }

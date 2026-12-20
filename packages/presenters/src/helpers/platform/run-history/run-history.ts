@@ -131,8 +131,7 @@ export async function loadHistory(historyDir: string, ignoredPaths: string[]): P
       continue;
     }
 
-    // Sequential read to keep memory usage low for large histories
-    // eslint-disable-next-line no-await-in-loop
+    // eslint-disable-next-line no-await-in-loop -- sequential read keeps memory usage low for large histories
     const loaded = await loadRunRecord(path.join(historyDir, file));
     if ('run' in loaded) {
       runs.push(loaded.run);

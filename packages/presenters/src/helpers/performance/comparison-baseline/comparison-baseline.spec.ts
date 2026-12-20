@@ -109,7 +109,7 @@ describe('Comparison presenter baselines', () => {
 
   const closeRun = async (presenter: ReturnType<typeof createPresenter>, chunks: ResultAccumulator[]) => {
     for (const chunk of chunks) {
-      // eslint-disable-next-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
       await presenter.write(chunk);
     }
 

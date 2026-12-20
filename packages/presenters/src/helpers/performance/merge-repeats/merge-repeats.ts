@@ -93,7 +93,7 @@ export function mergeRepeats(entities: Record<string, EntitySummary>, repeats: M
       ...(Object.keys(finalMetrics).length > 0 ? {finalMetrics} : {}),
     };
     for (const other of others) {
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- drops the merged repeats from the record keyed by test case
       delete merged[other.key];
     }
   }

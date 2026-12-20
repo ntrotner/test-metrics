@@ -16,14 +16,14 @@ import {
 /**
  * Counters of the Performance domain that grow with a leak
  */
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable @typescript-eslint/naming-convention -- the keys are the counter names of the Performance domain, e.g. JSHeapUsedSize */
 const growthMetrics = {
   JSHeapUsedSize: 'heapGrowthBytes',
   Nodes: 'nodeGrowth',
   JSEventListeners: 'listenerGrowth',
   Documents: 'documentGrowth',
 } as const;
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable @typescript-eslint/naming-convention -- end of the counter names */
 
 /**
  * Measures how much memory a test or step keeps alive. Garbage is collected before the start and

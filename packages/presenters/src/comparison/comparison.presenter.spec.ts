@@ -239,7 +239,7 @@ describe('Comparison presenter', () => {
   const runPresenter = async (chunks: ResultAccumulator[]) => {
     const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir});
     for (const chunk of chunks) {
-      // eslint-disable-next-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
       await presenter.write(chunk);
     }
 
@@ -706,7 +706,7 @@ describe('Comparison presenter', () => {
       writeRun('run-0.json', withMetadata(buildRun(baselineInputs[0])));
       const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir});
       for (const chunk of withMetadata(buildRun({...baselineInputs[1], start: 10_000}))) {
-        // eslint-disable-next-line no-await-in-loop
+        // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
         await presenter.write(chunk);
       }
 
@@ -834,7 +834,7 @@ describe('Comparison presenter', () => {
         historyDir, outputDir, inlineAssets: false, visualReportOutputFile: 'cdn.html',
       });
       for (const chunk of buildRun({...baselineInputs[1], start: 10_000})) {
-        // eslint-disable-next-line no-await-in-loop
+        // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
         await presenter.write(chunk);
       }
 

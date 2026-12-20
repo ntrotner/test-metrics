@@ -22,7 +22,7 @@ type Callback = (...arguments_: unknown[]) => void;
 function createPage(bufferedEntries: Entry[]) {
   const observers: Array<{callback: (list: {getEntries: () => Entry[]}) => void; pending: Entry[]}> = [];
   const context = vm.createContext({
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors the browser global
     PerformanceObserver: class {
       private readonly state: {callback: (list: {getEntries: () => Entry[]}) => void; pending: Entry[]};
 

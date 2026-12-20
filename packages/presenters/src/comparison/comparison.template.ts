@@ -19,7 +19,7 @@ import {
   type EmbeddedData,
 } from './comparison-template.interfaces';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable @typescript-eslint/naming-convention -- the keys are metric names, CDP names its own in PascalCase (JSHeapUsedSize) */
 const metricLabels: Record<string, string> = {
   entityDuration: 'Duration',
   cpuProfileActiveTime: 'CPU active',
@@ -39,7 +39,7 @@ const metricLabels: Record<string, string> = {
   interactionToNextPaint: 'INP',
   totalBlockingTime: 'TBT',
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable @typescript-eslint/naming-convention -- end of the metric names */
 
 /**
  * Serialize a value to be safely embedded in a script tag

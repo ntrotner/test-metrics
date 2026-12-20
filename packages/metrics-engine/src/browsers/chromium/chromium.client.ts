@@ -140,9 +140,9 @@ export class ChromiumClient implements BrowserClient {
         // The client is already disconnected and is dropped below anyway
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- drops the closed target from the record keyed by target id
       delete this.clients[id];
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- drops the closed target from the record keyed by target id
       delete this.targets[id];
     }
   }
@@ -278,8 +278,7 @@ export class ChromiumClient implements BrowserClient {
 
     for (const plugin of metric.plugins) {
       try {
-        // Plugins can depend on the execution order
-        // eslint-disable-next-line no-await-in-loop
+        // eslint-disable-next-line no-await-in-loop -- plugins can depend on the execution order
         await plugin(client);
       } catch (error) {
         Logger.warning('Plugin failed for target', targetId, String(error));
