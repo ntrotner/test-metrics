@@ -20,6 +20,44 @@ const helperGroups = 'performance|network|platform';
  */
 const withRole = (role: string): string => `*.${role}?(.spec|.fixture).ts`;
 
+/**
+ * Xo's own entries of `@typescript-eslint/naming-convention`, repeated because an override replaces the whole option list
+ */
+const xoNamingConvention = [
+  {
+    selector: ['variable', 'function', 'classProperty', 'objectLiteralProperty', 'parameterProperty', 'classMethod', 'objectLiteralMethod', 'typeMethod', 'accessor'],
+    format: ['strictCamelCase'],
+    leadingUnderscore: 'allowSingleOrDouble',
+    trailingUnderscore: 'allow',
+    filter: {regex: '[- ]', match: false},
+  },
+  {selector: 'typeLike', format: ['StrictPascalCase']},
+  {selector: 'variable', types: ['boolean'], format: ['StrictPascalCase'], prefix: ['is', 'has', 'can', 'should', 'will', 'did']},
+  {selector: 'interface', filter: '^(?!I)[A-Z]', format: ['StrictPascalCase']},
+  {selector: 'typeParameter', filter: '^T$|^[A-Z][a-zA-Z]+$', format: ['StrictPascalCase']},
+  {selector: ['classProperty', 'objectLiteralProperty'], format: null, modifiers: ['requiresQuotes']},
+];
+
+/**
+ * Xo's naming convention, where a class has no generic name and, in a role file, ends in the suffix of its role
+ */
+const classNamed = (suffix?: string): NonNullable<XoConfigItem['rules']>[string] => ['error', ...xoNamingConvention, {
+  selector: 'class',
+  format: ['StrictPascalCase'],
+  ...(suffix && {suffix: [suffix]}),
+  custom: {regex: '(?:Manager|Helper|Util|Utils|Handler)$', match: false},
+}];
+
+const classSuffixes = {
+  observer: 'Observer',
+  presenter: 'Presenter',
+  client: 'Client',
+  engine: 'Engine',
+  reporter: 'Reporter',
+  collector: 'Collector',
+  fixture: 'Fixture',
+};
+
 export default [
   {
     plugins: {
@@ -110,6 +148,20 @@ export default [
       }],
     },
   },
+  {
+    // A class says what it is: no Manager, Helper, Util(s) or Handler
+    files: ['**/*.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': classNamed(),
+    },
+  },
+  // The class of a role file ends in its role, e.g. `HeapDiffObserver` in `heap-diff.observer.ts`
+  ...Object.entries(classSuffixes).map(([role, suffix]) => ({
+    files: [`**/*.${role}.ts`],
+    rules: {
+      '@typescript-eslint/naming-convention': classNamed(suffix),
+    },
+  })),
   {
     ignores: ['xo.config.ts'],
   },
