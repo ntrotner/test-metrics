@@ -167,11 +167,12 @@ export class FirefoxClient extends EvaluateClient {
       throw new Error('No endpoint is configured in firefoxBidiEndpoint or firefoxBidiLogPath');
     }
 
-    if (!isBidiEndpoint(endpoint)) {
-      throw new Error(`${String(endpoint)} is no ws: or wss: URL`);
+    const url: unknown = endpoint;
+    if (!isBidiEndpoint(url)) {
+      throw new Error(`${endpoint} is no ws: or wss: URL`);
     }
 
-    return toBidiSessionEndpoint(endpoint);
+    return toBidiSessionEndpoint(url);
   }
 
   /**
