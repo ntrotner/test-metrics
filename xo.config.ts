@@ -242,6 +242,8 @@ export default [
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'error',
       '@typescript-eslint/consistent-type-assertions': ['error', {assertionStyle: 'never'}],
+      // Exported functions and public methods state their return type, so a change to it is a visible change of the contract
+      '@typescript-eslint/explicit-module-boundary-types': 'error',
     },
   },
   {
@@ -250,6 +252,7 @@ export default [
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
       '@typescript-eslint/consistent-type-assertions': ['error', {assertionStyle: 'as', objectLiteralTypeAssertions: 'allow-as-parameter'}],
+      '@typescript-eslint/explicit-module-boundary-types': 'off',
     },
   },
   {

@@ -25,9 +25,7 @@ export class WebkitClient implements BrowserClient {
   /**
    * @inheritdoc
    */
-  public destroy() {
-    return null;
-  }
+  public destroy(): void {}
 
   /**
    * @inheritdoc

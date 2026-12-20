@@ -54,7 +54,7 @@ export class ChromiumClient implements BrowserClient {
   /**
    * @inheritdoc
    */
-  public async connect() {
+  public async connect(): Promise<void> {
     let unlockCallback = this.connectLock.lock();
     while (!unlockCallback) {
       unlockCallback = this.connectLock.lock();
@@ -111,7 +111,7 @@ export class ChromiumClient implements BrowserClient {
    *
    * @param {string=} targetId id to indicate which client to destroy
    */
-  public async destroy(targetId?: string) {
+  public async destroy(targetId?: string): Promise<void> {
     const listOfClients: string[] = [];
 
     if (targetId) {
@@ -152,7 +152,7 @@ export class ChromiumClient implements BrowserClient {
    * @param client CDP client of the target
    * @param target target to throttle
    */
-  protected async applyConditions(client: CDP.Client, target: Pick<CDP.Target, 'type' | 'url'>) {
+  protected async applyConditions(client: CDP.Client, target: Pick<CDP.Target, 'type' | 'url'>): Promise<void> {
     if (!this.conditions || !throttledTargetTypes.has(target.type)) {
       return;
     }

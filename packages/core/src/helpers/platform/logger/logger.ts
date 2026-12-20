@@ -6,7 +6,7 @@ export class Logger {
    * @param message main message
    * @param args meta data
    */
-  public static info(message: string, ...arguments_: unknown[]) {
+  public static info(message: string, ...arguments_: unknown[]): void {
     console.log(this.prefix, this.getDate(), this.logLevels.info, message, arguments_.join(', '));
   }
 
@@ -16,7 +16,7 @@ export class Logger {
    * @param message main message
    * @param args meta data
    */
-  public static warning(message: string, ...arguments_: unknown[]) {
+  public static warning(message: string, ...arguments_: unknown[]): void {
     console.log(this.prefix, this.getDate(), this.logLevels.warning, message, arguments_.join(', '));
   }
 
@@ -26,7 +26,7 @@ export class Logger {
    * @param message main message
    * @param args meta data
    */
-  public static error(message: string, ...arguments_: unknown[]) {
+  public static error(message: string, ...arguments_: unknown[]): void {
     console.log(this.prefix, this.getDate(), this.logLevels.error, message, arguments_.join(', '));
   }
 

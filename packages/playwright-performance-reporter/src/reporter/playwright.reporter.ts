@@ -181,7 +181,7 @@ export class PerformanceReporter implements Reporter {
       ];
   }
 
-  public onBegin(_config: FullConfig, _suite: Suite) {}
+  public onBegin(_config: FullConfig, _suite: Suite): void {}
 
   /**
    * Measure with an already connected browser client instead of connecting via the debugging port.
@@ -190,11 +190,11 @@ export class PerformanceReporter implements Reporter {
    * @internal
    * @param client connected browser client
    */
-  public useBrowserClient(client: BrowserClient) {
+  public useBrowserClient(client: BrowserClient): void {
     this.metricsEngine.useBrowser(client);
   }
 
-  public async onEnd(result: FullResult) {
+  public async onEnd(result: FullResult): Promise<{status: FullResult['status']}> {
     // Playwright doesn't await the other hooks, so the last test can still be measured
     await Promise.all([...this.workers.values()].map(async worker => worker.hookQueue));
 
@@ -228,19 +228,19 @@ export class PerformanceReporter implements Reporter {
     return {status: result.status};
   }
 
-  public async onTestBegin(test: ReportedTestCase, result: ReportedTestResult) {
+  public async onTestBegin(test: ReportedTestCase, result: ReportedTestResult): Promise<void> {
     return this.enqueue(this.getWorker(result), 'testBegin', async () => this.handleTestBegin(test, result));
   }
 
-  public async onTestEnd(test: ReportedTestCase, result: ReportedTestResult) {
+  public async onTestEnd(test: ReportedTestCase, result: ReportedTestResult): Promise<void> {
     return this.enqueue(this.getWorker(result), 'testEnd', async () => this.handleTestEnd(test, result));
   }
 
-  public async onStepBegin(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
+  public async onStepBegin(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep): Promise<void> {
     return this.enqueue(this.getWorker(result), 'stepBegin', async () => this.handleStepBegin(test, result, step));
   }
 
-  public async onStepEnd(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep) {
+  public async onStepEnd(test: ReportedTestCase, result: ReportedTestResult, step: ReportedTestStep): Promise<void> {
     return this.enqueue(this.getWorker(result), 'stepEnd', async () => this.handleStepEnd(test, result, step));
   }
 

@@ -42,7 +42,7 @@ export class MetricsEngine {
    * @param options project settings of playwright, e.g. launch options
    * @param conditions throttling to apply to every target
    */
-  public async setupBrowser(browser: string, options: ProjectSettings, conditions?: AppliedConditions) {
+  public async setupBrowser(browser: string, options: ProjectSettings, conditions?: AppliedConditions): Promise<boolean> {
     this.browserOptions = options;
 
     switch (browser) {
@@ -76,14 +76,14 @@ export class MetricsEngine {
    *
    * @param client connected browser client
    */
-  public useBrowser(client: BrowserClient) {
+  public useBrowser(client: BrowserClient): void {
     this.browser = client;
   }
 
   /**
    * Shutdown client
    */
-  public destroy() {
+  public destroy(): void {
     this.browser?.destroy();
     this.browser = undefined;
   }
