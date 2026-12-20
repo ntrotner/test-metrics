@@ -49,6 +49,35 @@
       }
     },
     {
+      // Specs import vitest's functions, sit in one top-level describe per file, name each test uniquely,
+      // assert something specific (a thrown message, not just a throw) and keep hooks at the top in order
+      "files": ["**/*.spec.ts"],
+      "rules": {
+        "vitest/no-identical-title": "error",
+        "vitest/valid-title": "error",
+        "vitest/valid-expect": "error",
+        "vitest/valid-expect-in-promise": "error",
+        "vitest/valid-describe-callback": "error",
+        "vitest/require-top-level-describe": "error",
+        "vitest/max-nested-describe": "error",
+        "vitest/no-test-return-statement": "error",
+        "vitest/no-test-prefixes": "error",
+        "vitest/no-duplicate-hooks": "error",
+        "vitest/prefer-hooks-on-top": "error",
+        "vitest/prefer-hooks-in-order": "error",
+        "vitest/consistent-test-it": "error",
+        "vitest/prefer-importing-vitest-globals": "error",
+        "vitest/no-mocks-import": "error",
+        "vitest/no-large-snapshots": "error",
+        "vitest/require-to-throw-message": "error",
+        "vitest/no-unneeded-async-expect-function": "error",
+        "vitest/prefer-each": "error",
+        "vitest/prefer-to-contain": "error",
+        "vitest/prefer-equality-matcher": "error",
+        "vitest/prefer-comparison-matcher": "error"
+      }
+    },
+    {
       // Like xo, which has the rule off: spec helpers stay next to the tests that use them
       "files": ["**/*.spec.ts"],
       "rules": {
