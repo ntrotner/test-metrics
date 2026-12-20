@@ -82,6 +82,7 @@ export class BidiConnection {
   private closed = false;
   private readonly pending = new Map<number, PendingBidiCommand>();
   private readonly listeners = new Map<string, BidiEventListener[]>();
+  private readonly closeListeners: Array<() => void> = [];
 
   /**
    * @param socket WebSocket to the BiDi endpoint of the browser
@@ -92,7 +93,14 @@ export class BidiConnection {
       this.receive(event.data);
     });
     socket.addEventListener('close', () => {
+      if (this.closed) {
+        return;
+      }
+
       this.rejectAll();
+      for (const listener of this.closeListeners) {
+        listener();
+      }
     });
   }
 
@@ -127,6 +135,15 @@ export class BidiConnection {
    */
   public on(method: string, listener: BidiEventListener): void {
     this.listeners.set(method, [...this.listeners.get(method) ?? [], listener]);
+  }
+
+  /**
+   * Calls the listener once the browser closes the socket, not when `close()` does, so its owner can stop using the connection
+   *
+   * @param listener called without arguments after the pending commands are rejected
+   */
+  public onClose(listener: () => void): void {
+    this.closeListeners.push(listener);
   }
 
   /**

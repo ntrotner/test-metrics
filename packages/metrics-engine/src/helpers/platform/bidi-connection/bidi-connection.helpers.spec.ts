@@ -74,6 +74,22 @@ describe('BidiConnection', () => {
     await expect(command).rejects.toThrow('session.subscribe failed: the BiDi connection closed');
   });
 
+  it('should tell the close listeners when the browser closes the socket, but not when the connection closes it', () => {
+    const dropped = new WebSocketFixture();
+    const closed = new WebSocketFixture();
+    const droppedListener = vi.fn();
+    const closedListener = vi.fn();
+    new BidiConnection(dropped.socket).onClose(droppedListener);
+    const connection = new BidiConnection(closed.socket);
+    connection.onClose(closedListener);
+
+    dropped.drop();
+    dropped.drop();
+    connection.close();
+
+    expect({dropped: droppedListener.mock.calls, closed: closedListener.mock.calls}).toStrictEqual({dropped: [[]], closed: []});
+  });
+
   it('should close the socket once and reject pending and later commands on close', async () => {
     const socket = new WebSocketFixture();
     const connection = new BidiConnection(socket.socket);

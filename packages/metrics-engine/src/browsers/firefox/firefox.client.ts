@@ -54,6 +54,11 @@ export class FirefoxClient extends EvaluateClient {
   private connection: BidiConnection | undefined;
 
   /**
+   * Tabs measured over the BiDi connection, which go with it, unlike the pages added for `page.evaluate`
+   */
+  private readonly bidiContexts = new Set<string>();
+
+  /**
    * Set when no endpoint is configured or found, which no later attempt changes
    */
   private unconfigured = false;
@@ -92,9 +97,13 @@ export class FirefoxClient extends EvaluateClient {
   public override async destroy(targetId?: string): Promise<void> {
     await super.destroy(targetId);
     if (targetId === undefined) {
+      this.bidiContexts.clear();
       this.connection?.close();
       this.connection = undefined;
+      return;
     }
+
+    this.bidiContexts.delete(targetId);
   }
 
   /**
@@ -117,11 +126,24 @@ export class FirefoxClient extends EvaluateClient {
     try {
       const connection = await (this.bidi.connect ?? openBidiConnection)(endpoint);
       this.connection = connection;
+      connection.onClose(() => {
+        this.warnOnce(new Error('The BiDi endpoint closed the connection'));
+        void this.dropConnection();
+      });
       await this.openSession(connection);
     } catch (error: unknown) {
       this.warnOnce(error);
-      await this.destroy();
+      await this.dropConnection();
     }
+  }
+
+  /**
+   * Closes the connection and drops the tabs measured over it, which keeps the pages added for `page.evaluate`
+   */
+  private async dropConnection(): Promise<void> {
+    this.connection?.close();
+    this.connection = undefined;
+    await Promise.all([...this.bidiContexts].map(async contextId => this.destroy(contextId)));
   }
 
   /**
@@ -200,6 +222,7 @@ export class FirefoxClient extends EvaluateClient {
       return;
     }
 
+    this.bidiContexts.add(context.context);
     this.addTarget({id: context.context, type: 'page', url: context.url}, createCdpSessionClient(createBidiSession(connection, context.context)));
   }
 }

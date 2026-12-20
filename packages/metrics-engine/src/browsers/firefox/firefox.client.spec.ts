@@ -268,6 +268,38 @@ describe('Firefox client', () => {
     });
   });
 
+  it('should keep the pages measured via page.evaluate when Firefox refuses the session', async () => {
+    vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const {client} = createConnectedClient({});
+    client.addTarget({id: 'page-1', type: 'page', url: 'https://example.com'}, createEvaluateClient(async () => 1, 'firefox'));
+
+    await client.connect();
+    await client.connect();
+
+    expect(client['targets']).toStrictEqual({'page-1': {id: 'page-1', type: 'page', url: 'https://example.com'}});
+  });
+
+  it('should warn once, drop its BiDi tabs and measure via page.evaluate when Firefox closes the connection', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const {socket, client} = createConnectedClient();
+    await client.connect();
+    client.addTarget({id: 'page-1', type: 'page', url: 'https://example.com'}, createEvaluateClient(async () => 1, 'firefox'));
+
+    socket.drop();
+    await client.getMetric(new nativeChromiumObservers.networkActivity(), 'onStart');
+    const stopped = await client.getMetric(new nativeChromiumObservers.networkActivity(), 'onStop');
+
+    expect({warnings: warning.mock.calls, stopped}).toStrictEqual({
+      warnings: [
+        ['Firefox is measured via page.evaluate, as WebDriver BiDi is not available', 'Error: The BiDi endpoint closed the connection'],
+        ['Observer "networkActivity" needs the Chrome DevTools Protocol and is not supported in firefox'],
+      ],
+      stopped: [{
+        metric: {unsupported: 'networkActivity'}, id: 'page-1', type: 'page', url: 'https://example.com',
+      }],
+    });
+  });
+
   it('should warn once when the endpoint does not open in time', async () => {
     const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
     const client = new FirefoxClient({
