@@ -95,19 +95,18 @@ function assertSeparateHistory(dirs: string[], historyDir: string | undefined): 
 async function readShardRecord(dir: string, historyFolder: string): Promise<RunSummary> {
   const folder = path.join(dir, historyFolder);
   const entries = fs.existsSync(folder) ? await fs.promises.readdir(folder) : [];
-  const files = entries.filter(file => file.endsWith('.json')).toSorted();
+  const filePaths = entries.filter(file => file.endsWith('.json')).toSorted().map(file => path.join(folder, file));
+  const contents = await Promise.all(filePaths.map(async filePath => ({filePath, content: await readJson(filePath)})));
   const records: RunSummary[] = [];
   let hasInvalidShard = false;
-  for (const file of files) {
-    // eslint-disable-next-line no-await-in-loop -- sequential read keeps memory usage low for large histories
-    const content = await readJson(path.join(folder, file));
+  for (const {filePath, content} of contents) {
     if (isRunRecord(content)) {
       const {version, ...record} = content;
       records.push(record);
     } else if (isObject(content) && content['shard'] !== undefined && !isShardPosition(content['shard'])) {
       hasInvalidShard = true;
-    } else {
-      Logger.warning(`Skipping ${path.join(folder, file)}, it is not a run record of this version`);
+    } else if (content !== undefined) {
+      Logger.warning(`Skipping ${filePath}, it is not a run record of this version`);
     }
   }
 

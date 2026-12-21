@@ -185,6 +185,44 @@ describe('mergeShards', () => {
     });
   });
 
+  it('should skip a record of another version and a corrupt file with a warning and merge the valid record', async () => {
+    const dir = writeShard('with-skipped', [
+      {version: 1, ...shardRecord({current: 1, total: 2}), file: 'performance-run-old.json'},
+      {version: 2, ...shardRecord({current: 1, total: 2})},
+    ], shardAggregate(1));
+    fs.writeFileSync(path.join(dir, 'performance-history', 'performance-run-corrupt.json'), '{not json');
+
+    const result = await mergeShards({dirs: [dir, validShard({current: 2, total: 2})], outDir: path.join(root, 'out'), githubStepSummary: false});
+
+    expect({
+      present: result.present,
+      warnings: vi.mocked(Logger.warning).mock.calls.map(([message]) => message.split(', it ')[0]),
+    }).toStrictEqual({
+      present: [1, 2],
+      warnings: [
+        `Skipping ${path.join(dir, 'performance-history', 'performance-run-corrupt.json')}`,
+        `Skipping ${path.join(dir, 'performance-history', 'performance-run-old.json')}`,
+      ],
+    });
+  });
+
+  it('should merge the newest sharded record of a shard directory', async () => {
+    const dir = writeShard('with-older-run', [
+      {version: 2, ...shardRecord({current: 1, total: 2}, {file: 'performance-run-older.json', startedAt: 1, metadata: {ciRunId: '41'}})},
+      {version: 2, ...shardRecord({current: 1, total: 2})},
+    ], shardAggregate(1));
+    const historyDir = path.join(root, 'history');
+
+    const result = await mergeShards({
+      dirs: [dir, validShard({current: 2, total: 2})], outDir: path.join(root, 'out'), historyDir, githubStepSummary: false,
+    });
+
+    expect({present: result.present, history: filesBelow(historyDir)}).toStrictEqual({
+      present: [1, 2],
+      history: ['performance-run-42-a1d0c6e8-shards-2.json'],
+    });
+  });
+
   it('should refuse a merge without shard directories', async () => {
     await expect(failureOf([])).resolves.toStrictEqual({code: 'no-input', written: []});
   });
