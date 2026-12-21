@@ -1,4 +1,7 @@
 import {
+  AppStateObserver,
+} from './app-state/app-state.observer';
+import {
   AllPerformanceMetricsObserver,
 } from './all-performance-metrics/all-performance-metrics.observer';
 import {
@@ -55,6 +58,7 @@ import {
 
 export const nativeChromiumObservers = {
   allPerformanceMetrics: AllPerformanceMetricsObserver,
+  appState: AppStateObserver,
   cpuProfiler: CpuProfilerObserver,
   heapDiff: HeapDiffObserver,
   heapDump: HeapDumpObserver,

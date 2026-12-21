@@ -177,6 +177,15 @@ describe('Summarize run', () => {
       sourceURL: 'https://shop.com/app.js', sourceFunctionName: 'render', invoker: 'click', invokerType: 'event-listener', duration: 120, forcedStyleAndLayoutDuration: 30, count: 2,
     };
 
+    it('should skip the string values of the app state', () => {
+      const {case: summary} = summarizeEntities(attributed(
+        {JSHeapUsedSize: 100, 'appState:flags.beta': 'false'},
+        {JSHeapUsedSize: 300, 'appState:flags.beta': 'true', 'appState:items.0.id': '7'},
+      ), 0.05);
+
+      expect(Object.keys(summary!.metrics)).toStrictEqual(['entityDuration', 'JSHeapUsedSize']);
+    });
+
     it('should take each Web Vitals attribution from its latest observation', () => {
       const {case: summary} = summarizeEntities(attributed(
         {lcpElement: 'img#old', lcpUrl: 'https://shop.com/old.png', clsLargestShiftSource: 'div.banner'},
