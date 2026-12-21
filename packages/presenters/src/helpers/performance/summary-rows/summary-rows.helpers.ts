@@ -110,10 +110,11 @@ export class SummaryRows {
    * @param rows merged tests and steps
    */
   private repeatsOf(rows: SummaryRow[]): Map<string, SummaryRepeat> {
-    const testsByName = new Map<string, SummaryRow[]>();
+    const testsByName = new Map<string, [SummaryRow, ...SummaryRow[]]>();
     for (const row of rows) {
       if (row.isTest && row.repeatEachIndex !== undefined) {
-        testsByName.set(row.name, [...(testsByName.get(row.name) ?? []), row]);
+        const tests = testsByName.get(row.name);
+        testsByName.set(row.name, tests === undefined ? [row] : [...tests, row]);
       }
     }
 
@@ -123,9 +124,11 @@ export class SummaryRows {
         continue;
       }
 
-      const [first] = [...tests].toSorted((a, b) => (a.repeatEachIndex ?? 0) - (b.repeatEachIndex ?? 0));
-      if (first === undefined) {
-        continue;
+      let [first] = tests;
+      for (const test of tests) {
+        if ((test.repeatEachIndex ?? 0) < (first.repeatEachIndex ?? 0)) {
+          first = test;
+        }
       }
 
       for (const test of tests) {
