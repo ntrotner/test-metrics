@@ -37,8 +37,7 @@ const PlaywrightPerformanceReporterOptions: Options = {
           new nativeChromiumObservers.allPerformanceMetrics(),
           new nativeChromiumObservers.webVitals(),
           new nativeChromiumObservers.navigationTiming(),
-          new nativeChromiumObservers.resourceTiming(),
-          new nativeChromiumObservers.storeActions()
+          new nativeChromiumObservers.resourceTiming()
         ],
       },
       onTestStep: {
