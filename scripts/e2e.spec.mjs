@@ -82,8 +82,9 @@ describe('e2e', () => {
   describe('checkExpectedFailure', () => {
     const config = 'playwright.budget-failure.config.ts';
     const expectation = expectedFailures[config];
-    const staticViolation = '[PerformanceLogger] Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")';
-    const relativeViolation = '[PerformanceLogger] Budget violation: metric "JSHeapUsedSize" = 9437184 > 2007432 (bytes) '
+    const logPrefix = '[PerformanceLogger] [2026-12-21T09:00:00.000Z] [error]';
+    const staticViolation = `${logPrefix} Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")`;
+    const relativeViolation = `${logPrefix} Budget violation: metric "JSHeapUsedSize" = 9437184 > 2007432 (bytes) `
       + '(baseline 1338288 + 50% allowed, change +605.2%, median of 3 run(s) under "unthrottled") (test: "Render the page")';
     const staticAnnotation = '::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")';
     const relativeAnnotation = '::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 9437184 > 2007432 (bytes) '
@@ -115,6 +116,13 @@ describe('e2e', () => {
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: logLines, results: {stats: {expected: 1, unexpected: 0}}}), [
         `${config}: the output does not match ${staticAnnotationReason}`,
         `${config}: the output does not match ${relativeAnnotationReason}`,
+      ]);
+    });
+
+    it('fails a run that annotates the violations without logging them', () => {
+      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: `${staticAnnotation}\n${relativeAnnotation}`, results: {stats: {expected: 1, unexpected: 0}}}), [
+        `${config}: the output does not match ${staticReason}`,
+        `${config}: the output does not match ${relativeReason}`,
       ]);
     });
 

@@ -37,6 +37,12 @@ const configs = [
 ];
 
 /**
+ * Start of a line logged by `Logger.error`, so that an annotation, which carries the same message, does not stand in
+ * for the log line
+ */
+const loggedError = String.raw`^\[PerformanceLogger] \[[^\]]+] \[error] `;
+
+/**
  * Configs whose run has to fail although their tests pass, with the output of every reason, the results of
  * Playwright's JSON reporter that tell it from a failing test, and the environment variables of the run.
  * The budget failure config runs with `GITHUB_ACTIONS=true`, so its violations are annotated as well; on GitHub
@@ -46,9 +52,10 @@ export const expectedFailures = {
   'playwright.budget-failure.config.ts': {
     reasons: [
       // The static budget
-      /Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:/,
+      new RegExp(String.raw`${loggedError}Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:`, 'm'),
       // The relative budget, against the committed baseline runs
-      /Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)/,
+      new RegExp(String.raw`${loggedError}Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) `
+        + String.raw`\(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)`, 'm'),
       // The annotation of the static budget
       /^::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:/m,
       // The annotation of the relative budget, with its `%` escaped as `%25`
