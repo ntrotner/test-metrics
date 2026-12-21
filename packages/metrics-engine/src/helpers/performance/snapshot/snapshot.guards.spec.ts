@@ -19,6 +19,15 @@ const nest = (levels: number): unknown => {
   return nested;
 };
 
+const diamond = (levels: number): unknown => {
+  let shared: unknown = 'leaf';
+  for (let level = 0; level < levels; level++) {
+    shared = {left: shared, right: shared};
+  }
+
+  return shared;
+};
+
 describe('isJsonValue', () => {
   it('should accept a nested object of arrays, strings, numbers, booleans and null', () => {
     expect(isJsonValue({cart: {items: [{id: 'a', count: 2, gift: false}], coupon: null}, total: 9.5})).toBe(true);
@@ -55,6 +64,23 @@ describe('isJsonValue', () => {
     }
 
     expect(isJsonValue(state)).toBe(false);
+  });
+
+  it('should reject an object that references itself twice without walking every path to the depth limit', () => {
+    const state: Record<string, unknown> = {};
+    state['x'] = state;
+    state['y'] = state;
+
+    expect(isJsonValue(state)).toBe(false);
+  });
+
+  it('should accept a diamond of 40 levels that shares each level twice, checking every object once', () => {
+    expect(isJsonValue(diamond(40))).toBe(true);
+  });
+
+  it('should reject a shared object reached again deeper than its first check allowed', () => {
+    const shared = nest(maxSnapshotDepth - 1);
+    expect(isJsonValue({shallow: shared, deep: [shared]})).toBe(false);
   });
 
   it.each([
