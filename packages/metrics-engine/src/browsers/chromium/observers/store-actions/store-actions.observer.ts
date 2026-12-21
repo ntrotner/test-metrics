@@ -11,18 +11,14 @@ import {
   evaluatePageObject,
 } from '../../../../helpers/performance/page-evaluation';
 import {
+  storeActionsDroppedMetric,
   summarizeStoreActions,
 } from '../../../../helpers/performance/store-actions-summary';
 import {
-  storeActionsDroppedMetric,
-} from '../../../../helpers/performance/store-actions-summary/store-actions-summary.consts';
-import {
   nativeChromiumPlugins,
-} from '../../plugins';
-import {
   storeActionsShimSource,
   storeActionsStateKey,
-} from '../../plugins/store-actions-script/store-actions-script.consts';
+} from '../../plugins';
 import {
   defaultMaxActions,
   defaultMaxTypes,
