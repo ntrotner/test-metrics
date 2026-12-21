@@ -35,6 +35,8 @@ export const performanceOptions: Options = {
   presenters: [
     new nativePresenters.jsonAggregatePresenter({outputDir: './', outputFile: 'example-budget-failure.json'}),
     comparisonPresenter,
+    // A testcase of the test with a <failure> for every budget violation, which the e2e suite checks
+    new nativePresenters.junitPresenter({outputDir: './', outputFile: 'example-budget-failure-junit.xml'}),
   ],
   budgets: recordBaseline ? undefined : {
     rules: [

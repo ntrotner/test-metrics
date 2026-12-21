@@ -197,7 +197,7 @@ test('open profile', async ({page}) => {
 
 Run `npx playwright test`. You get `performance.json` and `performance.html` in the working directory.
 
-A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures six presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity with HAR files.
+A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures nine presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity with HAR files.
 
 ### How it works
 
@@ -226,7 +226,7 @@ The options are the second element of the reporter tuple: `['playwright-performa
 | `browsers`        | `BrowserOptions`    | yes      | none                                                             | Observers per browser and hook. See below.                                                                                                                                                  |
 | `deleteOnFailure` | `boolean`           | yes      | none                                                             | If the Playwright run status is not `passed`, call `delete()` on every presenter. This removes the generated files.                                                                         |
 | `presenters`      | `PresenterWriter[]` | no       | one `jsonChunkPresenter` writing `./performance-report-<epochMs>.json` | Output writers. Every chunk is sent to every presenter.                                                                                                                                     |
-| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics. A violation fails the run by default. See [Budgets](#budgets).                                                           |
+| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics. A violation fails the run by default, and on GitHub Actions it's also written as an annotation (`annotate`). See [Budgets](#budgets).                                                           |
 | `maxListeners`    | `number`            | no       | Node default (`10`)                                              | Sets `EventEmitter.setMaxListeners()` globally. Raise it if many presenters cause a `MaxListenersExceededWarning`. `0` removes the limit.                                                  |
 | `debuggingPort`   | `{perWorker: boolean; base?: number}` | no | one port from `launchOptions.args` | With `perWorker: true`, each test is measured on port `base + parallelIndex` of its worker. `base` defaults to the port in `launchOptions.args`, or `9222`. See [Multiple workers](#multiple-workers). |
 | `mode`            | `'port' \| 'fixture'` | no | `'port'` | `fixture`: tests are measured inside their worker by `withPerformance` of `playwright-performance-reporter/worker`, and the reporter only writes the attached measurements. See [Fixture mode](#fixture-mode). |
@@ -509,6 +509,7 @@ const PlaywrightPerformanceReporterOptions: Options = {
   ...
   budgets: {
     onViolation: 'fail', // default, use 'warn' to only log violations
+    annotate: 'auto', // default, use false to write no GitHub Actions annotations
     rules: [
       {metric: 'largestContentfulPaint', max: 2500},
       {metric: 'totalNetworkDuration', max: 3000},
@@ -571,6 +572,27 @@ Values are compared in the native unit of the metric:
 | `*Size`, `*Bytes`, e.g. `JSHeapUsedSize`, `usedJsHeapSize`, `totalNetworkTransferSize` | bytes |
 | Other `*Duration` / `*Time` of `allPerformanceMetrics`, e.g. `ScriptDuration`, `TaskDuration` | seconds |
 | Everything else, e.g. `Nodes`, `totalNetworkRequests` | count |
+
+##### Annotations on GitHub Actions
+
+On GitHub Actions, budget violations and skipped rules also show up as annotations of the run, next to Playwright's own failures. With `annotate: 'auto'` (the default), the reporter writes them when the environment variable `GITHUB_ACTIONS` is exactly `'true'`, which GitHub Actions sets on every run. `annotate: false` turns them off. Outside GitHub Actions nothing changes.
+
+At the end of the run, after the `Budget violation` and `Budget rule skipped` log lines, the reporter prints one workflow command per violation and per skipped rule to stdout, without the log prefix. The message is the text of the log line:
+
+| Event | Workflow command |
+|---|---|
+| Violation, `onViolation: 'fail'` (default) | `::error title=Budget violation::<message>` |
+| Violation, `onViolation: 'warn'` | `::warning title=Budget violation::<message>` |
+| Skipped rule | `::notice title=Budget skipped::<message>` |
+
+```text
+::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")
+```
+
+- The message escapes `%` as `%25`, a carriage return as `%0D` and a line feed as `%0A`, in that order, so a test name with a line break can't start a second command. In the log, a relative violation therefore reads `50%25 allowed`, and GitHub shows `50% allowed`. The title additionally escapes `:` as `%3A` and `,` as `%2C`; a `:` in the message stays as it is.
+- Annotations don't change the result of the run, the log lines or the Markdown summary. Without budgets, without violations and skips, or when the evaluation fails, no annotation is written.
+- GitHub shows at most 10 annotations of each level per step and 50 per job, and drops the rest without a notice (limits as documented in the [problem matchers of actions/toolkit](https://github.com/actions/toolkit/blob/main/docs/problem-matchers.md#limitations), not in GitHub's own docs). The log lines and [`markdownSummaryPresenter`](#markdownsummarypresenter) remain the full record.
+- Budgets are evaluated once after all tests, so the annotations belong to the run, not to a file or line of a spec.
 
 ### Chromium observers
 
@@ -672,9 +694,12 @@ The presenters are available as `nativePresenters.<name>`. The sources are in [`
 | `comparisonPresenter`   | Stores each run in a history folder and compares the latest runs against a baseline. Writes HTML and JSON ([format](#comparison-report-format)) | `ComparisonPresenterOptions`, see below |
 | `statisticsPresenter`   | JSON with count, min, max, mean, MAD and percentiles of every metric of every test and step across its executions, e.g. of `repeatEach` | `{outputDir: string; outputFile: string; percentiles?: number[] /* [0.5, 0.75, 0.95] */; includeRetries?: boolean /* false */; pretty?: boolean}` |
 | `markdownSummaryPresenter` | Markdown table of every test and step with duration, selected metrics, the verdict of a `comparisonPresenter` and the budget violations. Also appended to the GitHub Actions job summary | `MarkdownSummaryPresenterOptions`, see below |
+| `junitPresenter`        | JUnit XML with a testcase per test and step, their metrics as properties and in `system-out`, and every budget violation as a `<failure>`, for the test reports of GitLab and other CI tools | `JunitPresenterOptions`, see [below](#junitpresenter) |
+| `csvPresenter`          | CSV with a row per test or step and metric (`test,step,metric,value,unit`), raw values in their native unit, for spreadsheets and BI tools | `{outputDir: string; outputFile: string; metrics?: string[]}`, see [below](#csvpresenter) |
 | `waterfallPresenter`    | Self-contained HTML with a network waterfall and the transfer per domain of every HAR file of `networkActivity({har})`, linked to the HAR file | `{outputDir: string; outputFile: string; maxRequests?: number /* 200 */}` |
+| `otlpPresenter`         | The final metric values of every test and step as OTLP gauges, sent to an OTLP/HTTP collector, written to a JSON file, or both | `OtlpPresenterOptions`, see below |
 
-`jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file in the constructor. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `comparisonPresenter` creates its folders itself.
+`jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file in the constructor. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `otlpPresenter` builds its request on `close()` as well and writes `file` without creating its folder. `comparisonPresenter`, `junitPresenter` and `csvPresenter` create their folders themselves.
 
 #### `comparisonPresenter`
 
@@ -691,6 +716,7 @@ new nativePresenters.comparisonPresenter({
 | `outputDir`              | `string`                       | none (required)                                                                                                     | Folder for the reports.                                                                                                     |
 | `runFilePrefix`          | `string`                       | `'performance-run'`                                                                                                 | File name prefix of the current run in `historyDir`.                                                                        |
 | `maxHistoryRuns`         | `number` (positive integer)    | `200`                                                                                                               | Compact records with `runFilePrefix` kept in `historyDir`, including the current run. Older ones are deleted after the current run was written. |
+| `historyStore`           | `HistoryStore`                 | none                                                                                                                | Remote copy of `historyDir` that fills it before the history is read and receives the record and the deletions of every run, e.g. `gitBranchHistoryStore`. See [History store](#history-store). |
 | `visualReportOutputFile` | `string`                       | `'performance-comparison.html'`                                                                                     | HTML report file name.                                                                                                      |
 | `inlineAssets`           | `boolean`                      | `true`                                                                                                              | Embed Chart.js into the HTML report, so it works offline. `false` loads the installed version from `cdn.jsdelivr.net`.        |
 | `jsonReportOutputFile`   | `string`                       | `'performance-comparison.json'`                                                                                     | JSON report file name.                                                                                                      |
@@ -708,7 +734,7 @@ new nativePresenters.comparisonPresenter({
 The workflow has four steps:
 
 1. Run the suite once. The report status is `no-baseline`, and this run becomes the baseline.
-2. Keep the `historyDir` between runs, for example as a cached CI artifact.
+2. Keep the `historyDir` between runs. On CI runners that start empty, set a [`historyStore`](#history-store).
 3. Runs 2 to 3 report `low-confidence`.
 4. From `minBaselineRuns + 1` runs on, noise is separated from real changes.
 
@@ -718,11 +744,81 @@ Tests are matched across runs by the Playwright test id. Steps are matched by te
 
 ##### History
 
-`historyDir` holds one compact record per run, a `RunSummary` with `version: 1` (see [Compact run record format](#compact-run-record-format)), of 40 to 80 kB for the example suite. While the tests run, the chunks of the current run are staged in a temporary folder outside of `historyDir`. When the presenter closes, it condenses them, writes the record, and then deletes the oldest records with its `runFilePrefix` beyond `maxHistoryRuns`. Deleting is best-effort: a failure is ignored without a warning and the next run cleans up again.
+`historyDir` holds one compact record per run, a `RunSummary` with `version: 1` (see [Compact run record format](#compact-run-record-format)), of 40 to 80 kB for the example suite. While the tests run, the chunks of the current run are staged in a temporary folder outside of `historyDir`. When the presenter closes, it condenses them, writes the record, and then deletes the oldest records with its `runFilePrefix` beyond `maxHistoryRuns`. Deleting is best-effort: a failure is logged as a warning, the run goes on, and the next run cleans up again.
 
 The history of earlier versions, one file of raw JSON chunks per run, is not read: these files are listed in `excludedRuns` of the report, never converted and never deleted, so remove them yourself once they're no longer needed. The comparison and [relative budgets](#relative-budgets) start with an empty history. Records of other versions and files of other prefixes are not deleted either.
 
 The compact history is also what a coding agent reads to find the commit and the cause of a regression, see [Agent skill](#agent-skill).
+
+##### History store
+
+A CI runner usually starts without the `historyDir` of the previous job, so every run would find an empty history. `historyStore` keeps a remote copy of it, while `historyDir` stays the working copy:
+
+1. Before the history is read, once per presenter, `pull(historyDir)` fills `historyDir` from the store. Budgets, pruning and the comparison all see the pulled records.
+2. When the presenter closes, it writes the record of the current run and prunes the history, then calls `push({directory, written, deleted})` with the name of the record and the names of the pruned records, before it compares the runs.
+3. A run discarded by `deleteOnFailure` calls `push` with its record in `deleted`, so it never becomes part of the remote history either.
+
+A store that rejects never fails the run: a failed `pull` is logged as a warning and the run continues on the local files, a failed `push` is logged as a warning and the local history and the reports stay intact.
+
+The built-in `gitBranchHistoryStore` keeps the records on a branch of a git repository, without cache keys:
+
+```ts
+import {gitBranchHistoryStore, nativePresenters} from 'playwright-performance-reporter';
+
+new nativePresenters.comparisonPresenter({
+  historyDir: './performance-history',
+  outputDir: './',
+  historyStore: gitBranchHistoryStore({
+    branch: 'performance-history', // required, created as an orphan branch on the first push
+    remote: 'origin',              // a remote of the current repository or a URL, default 'origin'
+    path: 'performance-history',   // folder of the records on the branch, default 'performance-history'
+  }),
+});
+```
+
+| Behaviour     | Details |
+|---------------|---------|
+| Working copy  | Every `pull` and `push` works in its own shallow clone of the branch in the temporary folder, removed afterwards. The checkout of the project is never touched, not even when `GIT_DIR` or `GIT_WORK_TREE` point at it, so `actions/checkout` needs no `fetch-depth: 0`. |
+| Pull          | Copies every file of `path` on the branch into `historyDir` and keeps local files the branch lacks. A missing branch is an empty history, and a `path` that is a symbolic link on the branch is skipped with a warning. |
+| Push          | Copies the `written` records into `path`, removes the `deleted` ones, and commits and pushes only if something changed. If another job pushed first, it rebases onto that push and tries again, three attempts in all; any other rejection fails at once. It never force-pushes, and it refuses a branch whose `path` is a symbolic link. |
+| Credentials   | A remote name is resolved with `git remote get-url` in the current directory, and the `http.<url>.extraheader` entries of its git config, where `actions/checkout` keeps the token, are copied into the clone when `<url>` is a prefix of the remote URL; an unscoped `http.extraheader` only for a remote name, never for a URL given as `remote`. git never prompts for credentials, and credentials in URLs and `extraheader` values are removed from errors. |
+| Read-only     | Without write access, e.g. on pull requests from forks, `pull` works and `push` only logs a warning. |
+| Validation    | `branch`, `remote` and `path` are checked when the store is created, which throws on a branch git rejects, a remote that starts with `-`, or a `path` that is absolute or leaves the repository. |
+
+Concurrent jobs that push to the same branch are not locked against each other: each one rebases its record onto the others, and after three rejected attempts its push is a warning.
+
+For any other location, e.g. a bucket or an artifact, implement `HistoryStore` yourself. Names in `written` and `deleted` are file names relative to `directory`, never paths, and a store ignores names it doesn't hold:
+
+```ts
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type {HistoryStore} from 'playwright-performance-reporter';
+
+function folderHistoryStore(remoteDirectory: string): HistoryStore {
+  return {
+    async pull(directory) {
+      await fs.mkdir(directory, {recursive: true});
+      await fs.mkdir(remoteDirectory, {recursive: true});
+      for (const entry of await fs.readdir(remoteDirectory, {withFileTypes: true})) {
+        if (entry.isFile()) {
+          await fs.copyFile(path.join(remoteDirectory, entry.name), path.join(directory, entry.name));
+        }
+      }
+    },
+    async push({directory, written, deleted}) {
+      await fs.mkdir(remoteDirectory, {recursive: true});
+      for (const name of written) {
+        await fs.copyFile(path.join(directory, name), path.join(remoteDirectory, name));
+      }
+      for (const name of deleted) {
+        await fs.rm(path.join(remoteDirectory, name), {force: true});
+      }
+    },
+  };
+}
+```
+
+A runnable store of this kind is in [`example/history-store.ts`](example/history-store.ts) with [`example/playwright.history-store.config.ts`](example/playwright.history-store.config.ts) (`cd example && pnpm run test:history-store`).
 
 #### `markdownSummaryPresenter`
 
@@ -759,11 +855,87 @@ Example output:
 
 Budget violations are listed below the table if `budgets` are configured, followed by *Skipped budget rules*, the [relative budgets](#relative-budgets) or their tests and steps without a baseline. Skips are counted separately and don't change the result of the run. Presenters receive them through the optional `onBudgetViolations(violations)` and `onBudgetSkipped(skipped)` of `PresenterWriter`, which are called before `close`.
 
+#### `junitPresenter`
+
+Writes one JUnit XML file on `close()`, which GitLab (`artifacts:reports:junit`) and other CI tools that read Playwright's own `junit` reporter show as test reports.
+
+```ts
+presenters: [
+  new nativePresenters.junitPresenter({outputDir: './', outputFile: 'performance-junit.xml'}),
+],
+```
+
+| Option         | Type                          | Default                                                                                  | Description                                                                                       |
+|----------------|-------------------------------|------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| `outputDir`    | `string`                      | none (required)                                                                          | Folder of the file, created if missing.                                                           |
+| `outputFile`   | `string`                      | none (required)                                                                          | File name of the report, e.g. `performance-junit.xml`.                                             |
+| `metrics`      | `string[]`                    | `['largestContentfulPaint', 'totalBlockingTime', 'JSHeapUsedSize', 'totalNetworkTransferSize']` | Metrics of every testcase besides the duration, from the latest `stopMetrics`, pages preferred. A metric a test or step doesn't have is left out. |
+| `title`        | `string`                      | `'Performance report'`                                                                   | `name` of `<testsuites>` and `<testsuite>`.                                                        |
+| `violationsAs` | `'failure' \| 'system-out'`   | `'failure'`                                                                              | Where budget violations go: a `<failure type="BudgetViolation">` of the testcase they name, or lines of its `<system-out>`. |
+
+The file holds one `<testsuites>` with one `<testsuite>` (`tests`, `failures`, `errors="0"`, `skipped="0"`, `time` in seconds, the sum of the tests without their steps):
+
+- **Testcases**: every test is a testcase with `classname` and `name` set to its title path, e.g. `chromium > example.spec.ts > Navigate GitHub profile tabs`; every step is a testcase with the test as `classname` and the step title as `name`. The duration is the first `<property>` (raw milliseconds) and the first line of `<system-out>`, followed by the selected metrics, raw in `<properties>` and formatted in `<system-out>`.
+- **Names**: a name is unique per `classname`, as GitLab requires. A repeat of `repeatEach` is `<title> (repeat n)`, and its steps use that name as `classname`; a step title used twice in one test becomes `<step> (2)`, any other clash `<name> (2)`, `<name> (3)`, ... The first keeps the plain name. A step whose test wasn't measured has the `classname` `(unknown test)`. Dashboards track tests by these names, so they stay stable across runs.
+- **Budget violations**: with `violationsAs: 'failure'` every violation becomes a `<failure message="..." type="BudgetViolation">` of each testcase whose title is the name of the violation, with the line of the log as message and text. A violation that matches no testcase goes to a testcase named `Budget`. `failures` counts the testcases with at least one failure, so a run without budgets has `failures="0"`. *Skipped budget rules* (`onBudgetSkipped`) are not written.
+
+> **Note:** With `violationsAs: 'failure'` a test that Playwright passed shows up as failed in the test report of the CI if it breaks a budget. Use `violationsAs: 'system-out'` to keep the test green there and still read the violations in its output. The pass or fail of the Playwright test itself is not part of the file. The format follows what GitLab documents and what Playwright's `junit` reporter writes; Jenkins and Azure DevOps were not verified.
+
+#### `csvPresenter`
+
+Writes one CSV file on `close()` for spreadsheets and BI tools, with a row per test or step and metric.
+
+```ts
+presenters: [
+  new nativePresenters.csvPresenter({outputDir: './', outputFile: 'performance.csv'}),
+],
+```
+
+| Option       | Type       | Default                                                                                  | Description                                                                                       |
+|--------------|------------|------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| `outputDir`  | `string`   | none (required)                                                                          | Folder of the file, created if missing.                                                           |
+| `outputFile` | `string`   | none (required)                                                                          | File name of the report, e.g. `performance.csv`.                                                   |
+| `metrics`    | `string[]` | `['largestContentfulPaint', 'totalBlockingTime', 'JSHeapUsedSize', 'totalNetworkTransferSize']` | Metrics of every test and step besides the duration, from the latest `stopMetrics`, pages preferred. A metric a test or step doesn't have gets no row. |
+
+```csv
+test,step,metric,value,unit
+chromium > example.spec.ts > Navigate GitHub profile tabs,,duration,21070,ms
+chromium > example.spec.ts > Navigate GitHub profile tabs,Open profile,duration,1930,ms
+chromium > example.spec.ts > Navigate GitHub profile tabs,Open profile,largestContentfulPaint,1620,ms
+chromium > example.spec.ts > Navigate GitHub profile tabs,Open profile,JSHeapUsedSize,11219763,bytes
+```
+
+- **Columns**: `test` is the test, `step` the step (empty in the rows of the test itself), `metric` the metric name, the duration first as `duration`, then the selected metrics in their order. `unit` is `ms`, `s`, `bytes`, `count` or `score`.
+- **Values**: raw numbers in the native unit of the metric (milliseconds, bytes, ...), written with `String(value)`, so the decimal separator is always a `.` whatever the locale, e.g. `1234.5`; a value that is not a finite number leaves the cell empty. Format or convert them in the spreadsheet.
+- **Names**: the same as the `classname` and `name` of the [`junitPresenter`](#junitpresenter), so both files name a test alike: `<title> (repeat n)` for repeats, `<step> (2)` for a step title used twice in one test, `(unknown test)` for a step without a measured test.
+- **Quoting**: [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), lines end with CRLF, and a cell is quoted only if it holds a comma, a double quote or a line break, a quote doubled inside it (`"Open ""Settings"", then save"`).
+
+The file has no title and holds no budget violations; read them from the log, the [`markdownSummaryPresenter`](#markdownsummarypresenter) or the [`junitPresenter`](#junitpresenter).
+
 #### GitHub Actions
 
-The workflow below keeps the history of `comparisonPresenter` in the Actions cache, writes the summary to the job summary, comments it on pull requests, and uploads the HTML reports:
+The workflow below keeps the history of `comparisonPresenter` on the branch `performance-history` of the repository with [`gitBranchHistoryStore`](#history-store), writes the summary to the job summary, comments it on pull requests, and uploads the HTML reports. Runs on `main` push their records, while pull requests only read them, so a change under review never becomes the baseline:
+
+```ts
+import {gitBranchHistoryStore, nativePresenters} from 'playwright-performance-reporter';
+
+const store = gitBranchHistoryStore({branch: 'performance-history'});
+
+new nativePresenters.comparisonPresenter({
+  historyDir: './performance-history',
+  outputDir: './',
+  historyStore: process.env.GITHUB_REF === 'refs/heads/main' ? store : {pull: store.pull, async push() {}},
+});
+```
+
+The job needs `contents: write` to push the branch. `actions/checkout` keeps the token in the git config of the checkout, which the store uses, so it needs no further secret:
+
 
 ```yaml
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   performance:
     runs-on: ubuntu-latest
@@ -773,14 +945,6 @@ jobs:
         with:
           node-version: 20
       - run: npm ci && npx playwright install --with-deps chromium
-      - uses: actions/cache@v4
-        with:
-          path: performance-history
-          # A new key per run, restoring the latest history of the branch or of main
-          key: performance-history-${{ github.ref_name }}-${{ github.run_id }}
-          restore-keys: |
-            performance-history-${{ github.ref_name }}-
-            performance-history-main-
       - run: npx playwright test
       - uses: marocchino/sticky-pull-request-comment@v2
         if: always() && github.event_name == 'pull_request'
@@ -796,7 +960,49 @@ jobs:
             performance-*.json
 ```
 
-Run the same runner type for every run, as the comparison is only meaningful on similar machines. The `metadata` of every run records the machine.
+Run the same runner type for every run, as the comparison is only meaningful on similar machines. The `metadata` of every run records the machine. Jobs that push at the same time rebase their records onto each other, see [History store](#history-store); with `concurrency` on the workflow they run one after another instead.
+
+Budget violations and skipped budget rules of this job also appear as annotations of the run, see [Annotations on GitHub Actions](#annotations-on-github-actions); `budgets: {annotate: false}` turns them off.
+
+#### `otlpPresenter`
+
+```ts
+new nativePresenters.otlpPresenter({
+  endpoint: 'http://localhost:4318',                      // OTLP/HTTP collector, the request goes to /v1/metrics
+  headers: {Authorization: `Bearer ${process.env.OTLP_TOKEN}`},
+  file: './performance-otlp.json',                        // and/or a copy of the request as a file
+});
+```
+
+On `close()` the presenter builds one OTLP/HTTP JSON `ExportMetricsServiceRequest` of the final values of every test and step and sends it to `endpoint`, writes it to `file`, or both.
+
+| Option               | Type                     | Default                  | Description                                                                                                  |
+|----------------------|--------------------------|--------------------------|--------------------------------------------------------------------------------------------------------------|
+| `endpoint`           | `string`                 | none                     | URL of the collector. A trailing `/` is stripped and `/v1/metrics` appended unless the path already ends with it. `http:` is allowed for local collectors. |
+| `file`               | `string`                 | none                     | Path of the JSON file, the same body as the request. Its folder must exist.                                  |
+| `headers`            | `Record<string, string>` | none                     | Headers of the request, e.g. `Authorization`. `Content-Type` is always `application/json`, a `content-type` of your own is dropped. |
+| `timeoutMs`          | `number`                 | `10000`                  | Milliseconds to wait for the collector before the export fails.                                             |
+| `metrics`            | `string[]`               | every numeric metric     | Metrics to export; names that no test or step has are ignored.                                               |
+| `resourceAttributes` | `Record<string, string>` | none                     | Attributes of the resource, replacing the defaults below.                                                    |
+
+The request contains:
+
+- **Resource**: `service.name` `'playwright-performance-reporter'`, then the [`metadata`](#options) of the run (`commit`, `branch`, `platform`, ...), then `resourceAttributes`; later keys replace earlier ones. The scope is named `'playwright-performance-reporter'`.
+- **Metrics**: one gauge per metric, named by the metric key without a prefix (`JSHeapUsedSize`, `largestContentfulPaint`, ...), with the UCUM unit of the metric: bytes `'By'`, milliseconds `'ms'`, seconds `'s'`, counts and scores `'1'`. Bytes and counts are `asInt` when they are safe integers, everything else `asDouble`.
+- **Data points**: one per test and step that has the metric, its latest `stopMetrics` value with pages preferred over other targets, timestamped with the end of the test or step. Values that aren't finite numbers are left out, as are tests and steps without an end time.
+- **Attributes of a data point**: `test.name` and `test.case.id` (the Playwright test id); a step adds `test.step.id` and `test.step.name`. With `repeatEach`, every repeat is its own data point with the integer attribute `repeatEachIndex`.
+
+The export never fails the run:
+
+- A failure is logged and `close()` returns `false`. Only the origin and path of the endpoint and the HTTP status or the name and code of the error are logged; header values, the query and credentials in the URL are never logged.
+- There is one attempt and no retries. Only a 2xx response counts as success, and redirects are not followed, so `Authorization` is never sent to another host.
+- With both `endpoint` and `file`, each is exported on its own: a failed request still writes the file and vice versa.
+- Without data points nothing is sent, but the file is still written.
+- With neither `endpoint` nor `file`, the constructor logs an error and `close()` exports nothing and returns `false`.
+- Credentials in the URL (`https://user:pass@host`) are rejected by Node's `fetch`; pass them in the `Authorization` header.
+- With `deleteOnFailure`, `delete()` removes the file it wrote. Metrics already sent to the collector cannot be recalled.
+
+The request is JSON without compression. Protobuf, gzip, the `OTEL_*` environment variables and metric types other than gauges are not supported.
 
 ### Output format
 
@@ -1120,13 +1326,16 @@ Set `maxListeners` in `Options`, for example to `20`, or to `0` for no limit.
 The run lacks one of the `requiredMetrics`. Add `allPerformanceMetrics`, `networkActivity` and `cpuProfiler`, or set `requiredMetrics` to metrics you collect.
 
 **Comparison report says `no-baseline` or `low-confidence`.**
-Expected for the first runs. Keep `historyDir` between runs, and run at least `minBaselineRuns + 1` times. Four runs with the defaults.
+Expected for the first runs. Keep `historyDir` between runs, on CI with a [`historyStore`](#history-store), and run at least `minBaselineRuns + 1` times. Four runs with the defaults.
 
 **My files disappear after a failed run.**
 `deleteOnFailure: true` deletes all presenter output when the run status is not `passed`. For `comparisonPresenter`, this includes the compact record of the current run.
 
 **A relative budget is skipped with `has 0 of 3 required baseline run(s)`.**
-Expected for the first runs, as the compact history starts empty. Keep `historyDir` between runs, and check that `comparisonPresenter` is one of the `presenters` and the runs use the same [conditions](#conditions).
+Expected for the first runs, as the compact history starts empty. Keep `historyDir` between runs, on CI with a [`historyStore`](#history-store), and check that `comparisonPresenter` is one of the `presenters` and the runs use the same [conditions](#conditions).
+
+**Warning `Failed to pull the comparison history` or `Failed to push the comparison history`.**
+The `historyStore` failed, and the run went on without it: after a failed pull on the local files of `historyDir`, after a failed push without updating the remote copy. With `gitBranchHistoryStore`, the warning names the git command and its error. A rejected push usually means the job can't write to the repository: grant `contents: write`, or skip the push where it is expected, e.g. on pull requests from forks.
 
 **Heap values jump a lot.**
 Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers. Consider the V8 flags used in the example: `--js-flags="--predictable-gc-schedule --gc-interval=250"`.
@@ -1201,7 +1410,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (`tsconfig.json`) |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
-| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |
+| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes, `playwright.history-store.config.ts` only if its second run, without the local history, finds the first as its baseline |
 | `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
 | `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint, then Fallow on the staged files |
 | `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |

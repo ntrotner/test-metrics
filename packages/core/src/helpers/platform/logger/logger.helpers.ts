@@ -34,6 +34,15 @@ export class Logger {
   }
 
   /**
+   * Write a line exactly as given, without prefix or timestamp, as a CI system only reads a command (e.g. a GitHub Actions workflow command) at the start of a line
+   *
+   * @param line complete line, without a trailing newline
+   */
+  public static raw(line: string): void {
+    console.log(line);
+  }
+
+  /**
    * General prefix for every log
    */
   private static readonly prefix = '[PerformanceLogger]';

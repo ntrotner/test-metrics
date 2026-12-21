@@ -31,25 +31,3 @@ export type MarkdownSummaryPresenterOptions = {
   title?: string;
 };
 
-/**
- * Merged measurements of a test or step
- */
-export type SummaryRow = {
-  caseId: string;
-  stepId: string;
-  name: string;
-  isTest: boolean;
-  start: number;
-  end: number;
-
-  /**
-   * Latest stop value per metric, preferring pages over other targets
-   */
-  values: Record<string, number>;
-  metadata?: Record<string, string> | undefined;
-
-  /**
-   * Index of the repeat with `repeatEach`, recorded on the test
-   */
-  repeatEachIndex?: number | undefined;
-};

@@ -7,7 +7,7 @@ import * as publicApi from '.';
 
 describe('Public API', () => {
   it('should export the same values as before the workspace split', () => {
-    // Exports before the workspace split, which must not change
+    // Exports before the workspace split, which must not change, and the ones added since
     expect(Object.keys(publicApi).toSorted()).toStrictEqual([
       'HookOrderToMeasurementOffsetOrder',
       'HookOrderToMeasurementOrder',
@@ -15,6 +15,7 @@ describe('Public API', () => {
       'default',
       'defaultDebuggingPort',
       'defaultOptions',
+      'gitBranchHistoryStore',
       'hookOrder',
       'hooks',
       'nativeChromiumObservers',
