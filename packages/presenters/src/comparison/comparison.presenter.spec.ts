@@ -289,7 +289,7 @@ describe('Comparison presenter', () => {
     });
     const statusOf = (...comparisons: MetricComparison[]) => buildStepComparisons([{
       key: 'case', kind: 'test', testId: 'case', testName: 'test', order: 0,
-    }], comparisons)[0]!.status;
+    }], comparisons, {recent: [], baseline: []})[0]!.status;
 
     it('should treat a higher performance score as improvement', () => {
       expect(statusOf(comparison('performanceScore', 'increased'))).toBe('improved');

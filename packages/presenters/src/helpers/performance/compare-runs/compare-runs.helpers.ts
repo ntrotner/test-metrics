@@ -288,7 +288,7 @@ function stepStatusOf(comparisons: MetricComparison[]): StepStatus {
 
 /**
  * Group the comparisons by test and step in order of execution, with the event sequence of the current run against the
- * baseline if the runs are given
+ * baseline
  *
  * @param entities tests and steps in order of execution
  * @param comparisons all comparisons
@@ -297,9 +297,9 @@ function stepStatusOf(comparisons: MetricComparison[]): StepStatus {
 export function buildStepComparisons(
   entities: ComparisonEntity[],
   comparisons: MetricComparison[],
-  runs?: Pick<ComparisonContext, 'recent' | 'baseline'>,
+  runs: Pick<ComparisonContext, 'recent' | 'baseline'>,
 ): StepComparison[] {
-  const current = runs?.recent.at(-1);
+  const current = runs.recent.at(-1);
   const byEntity = new Map<string, MetricComparison[]>();
   for (const comparison of comparisons) {
     const entityComparisons = byEntity.get(comparison.entityKey) ?? [];
@@ -310,7 +310,7 @@ export function buildStepComparisons(
   return entities.map(entity => {
     const entityComparisons = byEntity.get(entity.key) ?? [];
     const duration = entityComparisons.find(comparison => comparison.metric === entityDurationMetric);
-    const sequence = current && runs ? compareEventLogs(entity.key, current, runs.baseline) : undefined;
+    const sequence = current ? compareEventLogs(entity.key, current, runs.baseline) : undefined;
 
     return {
       ...entity,
