@@ -39,6 +39,8 @@ test('Coverage of a page with unused code', async ({ page }) => {
   });
 
   await test.step('Load page with unused code', async () => {
+    // The port mode starts the step from the reporter process, whose CSS domain has to be enabled before the stylesheet loads
+    await new Promise(resolve => setTimeout(resolve, 2000));
     await page.goto(`${coverageOrigin}/`);
     await expect(page.locator('.used')).toHaveText('Coverage loaded');
   });
