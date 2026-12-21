@@ -1,13 +1,6 @@
-import type CDP from 'chrome-remote-interface';
 import {
   type ChromiumMeasurePlugin,
 } from '../../../../types/observers.interfaces';
-
-const sendCommand = async (developmentTools: CDP.Client, command: 'DOM.enable' | 'CSS.enable'): Promise<boolean> => new Promise(resolve => {
-  developmentTools.send(command, error => {
-    resolve(Boolean(error));
-  });
-});
 
 /**
  * Activates the `CSS.*` domain in CDP, after the `DOM.*` domain it depends on;
@@ -16,9 +9,15 @@ const sendCommand = async (developmentTools: CDP.Client, command: 'DOM.enable' |
  * @param developmentTools client for CDP
  */
 export const cssDomainPlugin: ChromiumMeasurePlugin = async developmentTools => {
-  if (await sendCommand(developmentTools, 'DOM.enable')) {
+  const enable = async (command: 'DOM.enable' | 'CSS.enable'): Promise<boolean> => new Promise(resolve => {
+    developmentTools.send(command, error => {
+      resolve(Boolean(error));
+    });
+  });
+
+  if (await enable('DOM.enable')) {
     return true;
   }
 
-  return sendCommand(developmentTools, 'CSS.enable');
+  return enable('CSS.enable');
 };
