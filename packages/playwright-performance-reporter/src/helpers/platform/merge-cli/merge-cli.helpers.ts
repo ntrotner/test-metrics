@@ -73,6 +73,25 @@ export function parseMergeArguments(argv: readonly string[]): MergeCommand {
 }
 
 /**
+ * Writes to stdout or stderr and resolves once the text is written, rejecting if it cannot be, e.g. EPIPE on a closed pipe
+ *
+ * @param stream process.stdout or process.stderr
+ * @param text what to print
+ */
+async function print(stream: NodeJS.WriteStream, text: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    stream.write(text, 'utf8', error => {
+      if (error) {
+        reject(error);
+        return;
+      }
+
+      resolve();
+    });
+  });
+}
+
+/**
  * Exit code of a failed merge: 1 if the shards cannot be merged, 2 for an unexpected error such as a file that cannot be written
  *
  * @param error what the merge threw
@@ -111,44 +130,74 @@ function errorJson(error: unknown): string {
  * @param command parsed merge
  */
 async function runMerge(command: Extract<MergeCommand, {kind: 'merge'}>): Promise<number> {
-  Logger.writeToStandardError();
+  let result: MergeShardsResult;
   try {
-    const result = await mergeShards(command.options);
-    process.stdout.write(command.json ? `${JSON.stringify(result, null, 2)}\n` : describeMerge(result));
-    return exitCodes.merged;
+    result = await mergeShards(command.options);
   } catch (error) {
-    if (command.json) {
-      process.stdout.write(errorJson(error));
-    } else {
-      process.stderr.write(error instanceof MergeShardsError ? `${error.code}: ${error.message}\n` : `Merge failed: ${String(error)}\n`);
-    }
+    await (command.json
+      ? print(process.stdout, errorJson(error))
+      : print(process.stderr, error instanceof MergeShardsError ? `${error.code}: ${error.message}\n` : `Merge failed: ${String(error)}\n`));
 
     return exitCodeOf(error);
   }
+
+  await print(process.stdout, command.json ? `${JSON.stringify(result, null, 2)}\n` : describeMerge(result));
+  return exitCodes.merged;
 }
 
 /**
- * The command line `playwright-performance-reporter merge <dir...>`: parses the arguments, merges and prints the outcome.
- * It returns the exit code instead of exiting, 0 merged, 1 the shards cannot be merged, 2 wrong usage or an unexpected error.
- * Logs go to stderr, so stdout holds only the result.
+ * Prints a usage error with the usage on stderr, or as JSON on stdout with `--json`, so a script reading stdout always gets JSON
  *
- * @param argv arguments after the script
+ * @param message what is wrong with the arguments
+ * @param json whether the arguments ask for JSON
  */
-export async function runMergeCli(argv: readonly string[]): Promise<number> {
-  const command = parseMergeArguments(argv);
+async function printUsageError(message: string, json: boolean): Promise<void> {
+  if (json) {
+    await print(process.stdout, `${JSON.stringify({error: {name: 'UsageError', message}}, null, 2)}\n`);
+    return;
+  }
+
+  await print(process.stderr, `${message}\n\n${mergeUsage}`);
+}
+
+/**
+ * Runs what the arguments ask for and returns its exit code
+ *
+ * @param command parsed arguments
+ * @param argv arguments after the script, read for `--json` when they could not be parsed
+ */
+async function runCommand(command: MergeCommand, argv: readonly string[]): Promise<number> {
   switch (command.kind) {
     case 'help': {
-      process.stdout.write(mergeUsage);
+      await print(process.stdout, mergeUsage);
       return exitCodes.merged;
     }
 
     case 'usage-error': {
-      process.stderr.write(`${command.message}\n\n${mergeUsage}`);
+      await printUsageError(command.message, argv.includes('--json'));
       return exitCodes.failure;
     }
 
     case 'merge': {
       return runMerge(command);
     }
+  }
+}
+
+/**
+ * The command line `playwright-performance-reporter merge <dir...>`: parses the arguments, merges and prints the outcome.
+ * It returns the exit code instead of exiting, 0 merged, 1 the shards cannot be merged, 2 wrong usage or an unexpected error,
+ * and never rejects: an error while printing, e.g. a closed stdout, is logged and exits with 2 instead of an unhandled rejection's 1.
+ * Logs go to stderr, so stdout holds only the result.
+ *
+ * @param argv arguments after the script
+ */
+export async function runMergeCli(argv: readonly string[]): Promise<number> {
+  Logger.writeToStandardError();
+  try {
+    return await runCommand(parseMergeArguments(argv), argv);
+  } catch (error) {
+    Logger.error('Merge failed unexpectedly', String(error));
+    return exitCodes.failure;
   }
 }

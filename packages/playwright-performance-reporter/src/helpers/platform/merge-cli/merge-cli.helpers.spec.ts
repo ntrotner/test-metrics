@@ -12,6 +12,9 @@ import {
   vi,
 } from 'vitest';
 import {
+  Logger,
+} from '@test-metrics/core';
+import {
   MergeShardsError,
 } from '../merge-shards-error';
 import {
@@ -25,6 +28,22 @@ let stdout: MockInstance;
 let stderr: MockInstance;
 
 /**
+ * A write that succeeds at once, calling the callback `print` waits for
+ */
+function acceptWrite(_text: unknown, _encoding: unknown, callback?: (error?: Error) => void): boolean {
+  callback?.();
+  return true;
+}
+
+/**
+ * A write that fails like stdout on a closed pipe
+ */
+function failWrite(_text: unknown, _encoding: unknown, callback?: (error?: Error) => void): boolean {
+  callback?.(new Error('write EPIPE'));
+  return false;
+}
+
+/**
  * Everything the command line wrote to a stream, joined
  */
 function written(stream: MockInstance): string {
@@ -34,8 +53,8 @@ function written(stream: MockInstance): string {
 describe('merge command line', () => {
   beforeEach(async () => {
     root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'merge-cli-'));
-    stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-    stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    stdout = vi.spyOn(process.stdout, 'write').mockImplementation(acceptWrite);
+    stderr = vi.spyOn(process.stderr, 'write').mockImplementation(acceptWrite);
   });
 
   afterEach(async () => {
@@ -142,6 +161,32 @@ describe('merge command line', () => {
 
     expect(code).toBe(1);
     expect(output).toMatchObject({error: {name: 'MergeShardsError', code: 'no-input'}});
+  });
+
+  it('should print a usage error as json on stdout with --json and still exit with 2', async () => {
+    const code = await runMergeCli(['merge', '--json']);
+    const output: unknown = JSON.parse(written(stdout));
+
+    expect({code, stderr: written(stderr)}).toStrictEqual({code: 2, stderr: ''});
+    expect(output).toStrictEqual({error: {name: 'UsageError', message: 'merge needs the output directory of at least one shard'}});
+  });
+
+  it('should print an unparsable flag as a json usage error with --json', async () => {
+    const code = await runMergeCli(['merge', 'a', '--json', '--partial']);
+    const output: unknown = JSON.parse(written(stdout));
+
+    expect(code).toBe(2);
+    expect(output).toMatchObject({error: {name: 'UsageError'}});
+    expect(JSON.stringify(output)).toMatch(/--partial/);
+  });
+
+  it('should log and exit with 2 instead of rejecting if stdout cannot be written', async () => {
+    const error = vi.spyOn(Logger, 'error').mockImplementation(() => undefined);
+    stdout.mockImplementation(failWrite);
+
+    const code = await runMergeCli(['merge', root, '--json']);
+
+    expect({code, calls: error.mock.calls}).toStrictEqual({code: 2, calls: [['Merge failed unexpectedly', 'Error: write EPIPE']]});
   });
 
   it('should exit with 1 only for an error of the merge and with 2 for anything else', () => {
