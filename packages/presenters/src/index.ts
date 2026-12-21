@@ -7,6 +7,7 @@ export type * from './statistics/statistics.interfaces';
 export type * from './markdown-summary/markdown-summary.interfaces';
 export type * from './waterfall/waterfall.interfaces';
 export type * from './junit/junit.interfaces';
+export type * from './csv/csv.interfaces';
 export type * from './json-aggregate/json-aggregate.interfaces';
 export {
   ignoredMetrics,
