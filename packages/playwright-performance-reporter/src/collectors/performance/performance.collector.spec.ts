@@ -139,6 +139,21 @@ describe('Performance collector', () => {
     expect({entries: markIds.length, distinctIds: new Set(markIds).size}).toStrictEqual({entries: 4, distinctIds: 2});
   });
 
+  it('should end a mark whose start failed, so later steps do not nest in it', async () => {
+    const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector(options, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+    vi.spyOn(collector['reporter'], 'onStepBegin').mockRejectedValueOnce(new Error('Target closed'));
+
+    await expect(collector.mark('x')).rejects.toThrow('Target closed');
+    await collector.stepBegin('after');
+    await collector.stepEnd();
+    const chunks = await collector.testEnd();
+
+    const names = chunks.flatMap(chunk => Object.values(chunk['test-1']!).map(performance => performance.name));
+    expect(names).toStrictEqual(['x', 'after', 'after', ' > chromium > example.spec.ts > suite > test']);
+  });
+
   it('should measure marks with only pw:api selected, but not test.step()', async () => {
     const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
     const collector = new PerformanceCollector({...options, steps: {categories: ['pw:api']}}, new TestInfoFixture().testInfo);
