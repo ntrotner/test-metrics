@@ -1,0 +1,79 @@
+import {
+  Logger,
+  type Snapshot,
+} from '@test-metrics/core';
+import {
+  reservedSnapshotKeys,
+} from './snapshot.consts';
+import {
+  isJsonValue,
+} from './snapshot.guards';
+import {
+  type CollectingSnapshotRecorder,
+  type SnapshotCandidate,
+  type SnapshotRecorderSettings,
+} from './snapshot.interfaces';
+
+/**
+ * Size of a snapshot as it is written: the UTF-8 bytes of its JSON, so a multi-byte character counts more than once
+ *
+ * @param value snapshot that already passed `isJsonValue`
+ */
+export function snapshotByteSize(value: Snapshot): number {
+  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+}
+
+/**
+ * Checks a recorded snapshot and returns a copy of it, or `undefined` with one warning when it is no JSON or larger
+ * than `maxBytes`, or its name is empty or reserved, so a faulty observer never throws into the measurement
+ *
+ * @param candidate the recorded name and value, the size limit and the target named in the warning
+ */
+export function acceptSnapshot(candidate: SnapshotCandidate): Snapshot | undefined {
+  const {name, value, maxBytes, target} = candidate;
+  if (name === '' || reservedSnapshotKeys.has(name)) {
+    Logger.warning(`Snapshot "${name}" of target ${target} dropped: the name is empty or reserved`);
+    return undefined;
+  }
+
+  if (!isJsonValue(value)) {
+    Logger.warning(`Snapshot "${name}" of target ${target} dropped: not a JSON value`);
+    return undefined;
+  }
+
+  const byteSize = snapshotByteSize(value);
+  if (byteSize > maxBytes) {
+    Logger.warning(`Snapshot "${name}" of target ${target} dropped: ${byteSize} bytes exceed the limit of ${maxBytes}`);
+    return undefined;
+  }
+
+  return structuredClone(value);
+}
+
+/**
+ * Recorder of one hook call on one target: it keeps the last accepted value per name and checks nothing while
+ * snapshots are disabled, so observers can always call it
+ *
+ * @param settings the snapshot options and the target named in warnings
+ */
+export function createSnapshotRecorder(settings: SnapshotRecorderSettings): CollectingSnapshotRecorder {
+  const {options, target} = settings;
+  const accepted = new Map<string, Snapshot>();
+  return {
+    recordSnapshot(name, value) {
+      if (!options.enabled) {
+        return;
+      }
+
+      const snapshot = acceptSnapshot({
+        name, value, maxBytes: options.maxBytes, target,
+      });
+      if (snapshot !== undefined) {
+        accepted.set(name, snapshot);
+      }
+    },
+    collected() {
+      return accepted.size === 0 ? undefined : Object.fromEntries(accepted);
+    },
+  };
+}
