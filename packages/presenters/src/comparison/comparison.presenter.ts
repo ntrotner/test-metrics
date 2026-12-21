@@ -126,6 +126,7 @@ export class ComparisonPresenter implements PresenterWriter {
     bandPercentile: 0.05,
     historyDir: '',
     outputDir: '',
+    historyStore: undefined,
     recentRuns: 3,
     baselineWindow: 20,
     relativeThreshold: 0.1,
@@ -222,8 +223,28 @@ export class ComparisonPresenter implements PresenterWriter {
    * Read the compact records of previous runs once, while the tests are running
    */
   private async loadHistory(): Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> {
-    this.history ??= loadHistory(this.options.historyDir, [this.getRunPath(), this.getVisualReportPath(), this.getJsonReportPath()]);
+    this.history ??= this.readHistory();
     return this.history;
+  }
+
+  /**
+   * Fill the history directory from the store, then read it
+   */
+  private async readHistory(): Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> {
+    await this.pullHistory();
+    return loadHistory(this.options.historyDir, [this.getRunPath(), this.getVisualReportPath(), this.getJsonReportPath()]);
+  }
+
+  /**
+   * Download the history from the store, if one is set.
+   * A failure only costs the remote records, so the run continues on the local files.
+   */
+  private async pullHistory(): Promise<void> {
+    try {
+      await this.options.historyStore?.pull(this.options.historyDir);
+    } catch (error) {
+      Logger.warning(`Failed to pull the comparison history: ${String(error)}`);
+    }
   }
 
   /**

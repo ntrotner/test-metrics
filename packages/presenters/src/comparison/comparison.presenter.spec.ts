@@ -8,8 +8,10 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import {
+  Logger,
   median,
   percentile,
   metricUnit,
@@ -43,6 +45,9 @@ import {
 import {
   classifyMetric,
 } from '../helpers/performance/classify-metric';
+import {
+  HistoryStoreFixture,
+} from '../helpers/platform/history-store/history-store.fixture';
 import {
   type MetricComparison,
   type RunSummary,
@@ -866,6 +871,46 @@ describe('Comparison presenter', () => {
 
       expect(openPage.status).toBe('noisy');
       expect(openPage.changes).toStrictEqual([]);
+    });
+
+    it('should pull the history from the store before it is read', async () => {
+      const store = new HistoryStoreFixture();
+      store.pull.mockImplementation(async () => {
+        writeRun('run-0.json', buildRun(baselineInputs[0]));
+      });
+      const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir, historyStore: store.store});
+      for (const chunk of buildRun({...baselineInputs[1], start: 10_000})) {
+        // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
+        await presenter.write(chunk);
+      }
+
+      const report = await presenter.getReport();
+
+      expect({status: report?.status, baselineRuns: report?.baselineRuns.map(run => run.file)}).toStrictEqual({
+        status: 'low-confidence', baselineRuns: ['run-0.json'],
+      });
+      expect(store.pull.mock.calls).toStrictEqual([[historyDir]]);
+    });
+
+    it('should warn about a failing pull and compare against the local history', async () => {
+      const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+      const store = new HistoryStoreFixture();
+      store.pull.mockRejectedValue(new Error('remote unreachable'));
+      writeRun('run-0.json', buildRun(baselineInputs[0]));
+      const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir, historyStore: store.store});
+      for (const chunk of buildRun({...baselineInputs[1], start: 10_000})) {
+        // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
+        await presenter.write(chunk);
+      }
+
+      const closed = await presenter.close();
+      const report = await presenter.getReport();
+
+      expect({closed, status: report?.status, reports: fs.readdirSync(outputDir)}).toStrictEqual({
+        closed: true, status: 'low-confidence', reports: ['performance-comparison.html', 'performance-comparison.json'],
+      });
+      expect(warning.mock.calls).toStrictEqual([['Failed to pull the comparison history: Error: remote unreachable']]);
+      warning.mockRestore();
     });
   });
 });
