@@ -197,7 +197,7 @@ test('open profile', async ({page}) => {
 
 Run `npx playwright test`. You get `performance.json` and `performance.html` in the working directory.
 
-A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures six presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity with HAR files.
+A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures seven presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity with HAR files.
 
 ### How it works
 
@@ -658,9 +658,10 @@ The presenters are available as `nativePresenters.<name>`. The sources are in [`
 | `comparisonPresenter`   | Stores each run in a history folder and compares the latest runs against a baseline. Writes HTML and JSON ([format](#comparison-report-format)) | `ComparisonPresenterOptions`, see below |
 | `statisticsPresenter`   | JSON with count, min, max, mean, MAD and percentiles of every metric of every test and step across its executions, e.g. of `repeatEach` | `{outputDir: string; outputFile: string; percentiles?: number[] /* [0.5, 0.75, 0.95] */; includeRetries?: boolean /* false */; pretty?: boolean}` |
 | `markdownSummaryPresenter` | Markdown table of every test and step with duration, selected metrics, the verdict of a `comparisonPresenter` and the budget violations. Also appended to the GitHub Actions job summary | `MarkdownSummaryPresenterOptions`, see below |
+| `junitPresenter`        | JUnit XML with a testcase per test and step, their metrics as properties and in `system-out`, and every budget violation as a `<failure>`, for the test reports of GitLab and other CI tools | `JunitPresenterOptions`, see [below](#junitpresenter) |
 | `waterfallPresenter`    | Self-contained HTML with a network waterfall and the transfer per domain of every HAR file of `networkActivity({har})`, linked to the HAR file | `{outputDir: string; outputFile: string; maxRequests?: number /* 200 */}` |
 
-`jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file in the constructor. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `comparisonPresenter` creates its folders itself.
+`jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file in the constructor. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `comparisonPresenter` and `junitPresenter` create their folders themselves.
 
 #### `comparisonPresenter`
 
@@ -744,6 +745,32 @@ Example output:
 ```
 
 Budget violations are listed below the table if `budgets` are configured, followed by *Skipped budget rules*, the [relative budgets](#relative-budgets) or their tests and steps without a baseline. Skips are counted separately and don't change the result of the run. Presenters receive them through the optional `onBudgetViolations(violations)` and `onBudgetSkipped(skipped)` of `PresenterWriter`, which are called before `close`.
+
+#### `junitPresenter`
+
+Writes one JUnit XML file on `close()`, which GitLab (`artifacts:reports:junit`) and other CI tools that read Playwright's own `junit` reporter show as test reports.
+
+```ts
+presenters: [
+  new nativePresenters.junitPresenter({outputDir: './', outputFile: 'performance-junit.xml'}),
+],
+```
+
+| Option         | Type                          | Default                                                                                  | Description                                                                                       |
+|----------------|-------------------------------|------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| `outputDir`    | `string`                      | none (required)                                                                          | Folder of the file, created if missing.                                                           |
+| `outputFile`   | `string`                      | none (required)                                                                          | File name of the report, e.g. `performance-junit.xml`.                                             |
+| `metrics`      | `string[]`                    | `['largestContentfulPaint', 'totalBlockingTime', 'JSHeapUsedSize', 'totalNetworkTransferSize']` | Metrics of every testcase besides the duration, from the latest `stopMetrics`, pages preferred. A metric a test or step doesn't have is left out. |
+| `title`        | `string`                      | `'Performance report'`                                                                   | `name` of `<testsuites>` and `<testsuite>`.                                                        |
+| `violationsAs` | `'failure' \| 'system-out'`   | `'failure'`                                                                              | Where budget violations go: a `<failure type="BudgetViolation">` of the testcase they name, or lines of its `<system-out>`. |
+
+The file holds one `<testsuites>` with one `<testsuite>` (`tests`, `failures`, `errors="0"`, `skipped="0"`, `time` in seconds, the sum of the tests without their steps):
+
+- **Testcases**: every test is a testcase with `classname` and `name` set to its title path, e.g. `chromium > example.spec.ts > Navigate GitHub profile tabs`; every step is a testcase with the test as `classname` and the step title as `name`. The duration is the first `<property>` (raw milliseconds) and the first line of `<system-out>`, followed by the selected metrics, raw in `<properties>` and formatted in `<system-out>`.
+- **Names**: a name is unique per `classname`, as GitLab requires. A repeat of `repeatEach` is `<title> (repeat n)`, and its steps use that name as `classname`; a step title used twice in one test becomes `<step> (2)`, any other clash `<name> (2)`, `<name> (3)`, ... The first keeps the plain name. A step whose test wasn't measured has the `classname` `(unknown test)`. Dashboards track tests by these names, so they stay stable across runs.
+- **Budget violations**: with `violationsAs: 'failure'` every violation becomes a `<failure message="..." type="BudgetViolation">` of each testcase whose title is the name of the violation, with the line of the log as message and text. A violation that matches no testcase goes to a testcase named `Budget`. `failures` counts the testcases with at least one failure, so a run without budgets has `failures="0"`. *Skipped budget rules* (`onBudgetSkipped`) are not written.
+
+> **Note:** With `violationsAs: 'failure'` a test that Playwright passed shows up as failed in the test report of the CI if it breaks a budget. Use `violationsAs: 'system-out'` to keep the test green there and still read the violations in its output. The pass or fail of the Playwright test itself is not part of the file. The format follows what GitLab documents and what Playwright's `junit` reporter writes; Jenkins and Azure DevOps were not verified.
 
 #### GitHub Actions
 

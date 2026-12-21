@@ -55,6 +55,7 @@ describe('e2e', () => {
         'example-comparison.json',
         'example-json-aggregate.json',
         'example-json-writer.json',
+        'example-junit.xml',
         'example-summary.md',
         'example-waterfall.html',
       ]);
@@ -72,6 +73,7 @@ describe('e2e', () => {
       assert.deepEqual(expectedReports(path.join(exampleDir, 'playwright.budget-failure.config.ts')), [
         'example-budget-failure-comparison.html',
         'example-budget-failure-comparison.json',
+        'example-budget-failure-junit.xml',
         'example-budget-failure-results.json',
         'example-budget-failure.json',
       ]);
@@ -86,19 +88,29 @@ describe('e2e', () => {
       + '(baseline 1338288 + 50% allowed, change +605.2%, median of 3 run(s) under "unthrottled") (test: "Render the page")';
     const violation = `${staticViolation}\n${relativeViolation}`;
     const [staticReason, relativeReason] = expectation.reasons;
+    const [[junitReport, junitPattern]] = Object.entries(expectation.reportContents);
+    const junit = '<testcase classname="Render the page" name="Render the page" time="0.500">\n'
+      + '  <failure message="Budget violation: metric &quot;JSHeapUsedSize&quot;" type="BudgetViolation">x</failure>\n</testcase>';
+    const reports = {[junitReport]: junit};
 
     it('passes a run that the budget fails while every test passes', () => {
-      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: {stats: {expected: 1, unexpected: 0}}}), []);
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 1, output: violation, results: {stats: {expected: 1, unexpected: 0}}, reports,
+      }), []);
     });
 
     it('fails a run that passes', () => {
-      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 0, output: violation, results: {stats: {expected: 1, unexpected: 0}}}), [
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 0, output: violation, results: {stats: {expected: 1, unexpected: 0}}, reports,
+      }), [
         `${config}: Playwright exited with 0, but the run has to fail`,
       ]);
     });
 
     it('fails a run that fails without a budget violation', () => {
-      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: 'Error: no tests found', results: {stats: {expected: 1, unexpected: 0}}}), [
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 1, output: 'Error: no tests found', results: {stats: {expected: 1, unexpected: 0}}, reports,
+      }), [
         `${config}: the output does not match ${staticReason}`,
         `${config}: the output does not match ${relativeReason}`,
       ]);
@@ -106,17 +118,40 @@ describe('e2e', () => {
 
     it('fails a run whose relative budget is skipped for lack of baseline runs', () => {
       const skipped = '[PerformanceLogger] Budget rule skipped: metric "JSHeapUsedSize" relative to the baseline has 0 of 3 required baseline run(s) under "unthrottled"';
-      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: `${staticViolation}\n${skipped}`, results: {stats: {expected: 1, unexpected: 0}}}), [
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 1, output: `${staticViolation}\n${skipped}`, results: {stats: {expected: 1, unexpected: 0}}, reports,
+      }), [
         `${config}: the output does not match ${relativeReason}`,
       ]);
     });
 
     it('fails a run with a failing test or without results', () => {
-      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: {stats: {expected: 0, unexpected: 1}}}), [
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 1, output: violation, results: {stats: {expected: 0, unexpected: 1}}, reports,
+      }), [
         `${config}: 1 of 1 test(s) failed, but every test has to pass`,
       ]);
-      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: undefined}), [
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 1, output: violation, results: undefined, reports,
+      }), [
         `${config}: the JSON results of Playwright are missing`,
+      ]);
+    });
+
+    it('fails a run whose JUnit report has no budget violation failure', () => {
+      const passed = '<testcase classname="Render the page" name="Render the page" time="0.500"/>';
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 1, output: violation, results: {stats: {expected: 1, unexpected: 0}}, reports: {[junitReport]: passed},
+      }), [
+        `${config}: report ${junitReport} does not match ${junitPattern}`,
+      ]);
+    });
+
+    it('fails a run without its JUnit report', () => {
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 1, output: violation, results: {stats: {expected: 1, unexpected: 0}}, reports: {},
+      }), [
+        `${config}: report ${junitReport} does not match ${junitPattern}`,
       ]);
     });
   });

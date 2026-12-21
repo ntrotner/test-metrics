@@ -19,7 +19,8 @@ const PlaywrightPerformanceReporterOptions: Options = {
     new nativePresenters.chartPresenter({outputDir: './', outputFile: 'example-chart-presenter.html'}),
     comparisonPresenter,
     new nativePresenters.markdownSummaryPresenter({outputDir: './', outputFile: 'example-summary.md', comparison: comparisonPresenter}),
-    new nativePresenters.waterfallPresenter({outputDir: './', outputFile: 'example-waterfall.html'})
+    new nativePresenters.waterfallPresenter({outputDir: './', outputFile: 'example-waterfall.html'}),
+    new nativePresenters.junitPresenter({outputDir: './', outputFile: 'example-junit.xml'})
   ],
   budgets: {
     // Fails the run if any test or step exceeds the threshold, which is set high to keep the example green

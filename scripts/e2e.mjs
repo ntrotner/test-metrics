@@ -37,8 +37,8 @@ const configs = [
 ];
 
 /**
- * Configs whose run has to fail although their tests pass, with the output of every reason and the results of
- * Playwright's JSON reporter that tell it from a failing test
+ * Configs whose run has to fail although their tests pass, with the output of every reason, the results of
+ * Playwright's JSON reporter that tell it from a failing test, and the content each named report file has to match
  */
 export const expectedFailures = {
   'playwright.budget-failure.config.ts': {
@@ -49,6 +49,9 @@ export const expectedFailures = {
       /Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)/,
     ],
     results: 'example-budget-failure-results.json',
+    reportContents: {
+      'example-budget-failure-junit.xml': /<failure [^>]*type="BudgetViolation"/,
+    },
   },
 };
 
@@ -125,14 +128,15 @@ export function expectedReports(configPath) {
 
 /**
  * Failures of a config that has to fail: it passes only if Playwright exits non-zero, the output names every expected
- * reason and every test passed, so a failing test, a crash or a skipped rule doesn't count as the expected failure
+ * reason, every test passed and each report of `reportContents` matches its pattern, so a failing test, a crash or a
+ * skipped rule doesn't count as the expected failure
  *
  * @param {string} config file name of the config
- * @param {{reasons: RegExp[]}} expectation entry of `expectedFailures`
- * @param {{status: number, output: string, results: PlaywrightResults | undefined}} run exit code, output and parsed JSON results of Playwright
+ * @param {{reasons: RegExp[], reportContents: Record<string, RegExp>}} expectation entry of `expectedFailures`
+ * @param {{status: number, output: string, results: PlaywrightResults | undefined, reports: Record<string, string | undefined>}} run exit code, output and parsed JSON results of Playwright, and the content of the written reports
  * @returns {string[]} failures
  */
-export function checkExpectedFailure(config, {reasons}, {status, output, results}) {
+export function checkExpectedFailure(config, {reasons, reportContents}, {status, output, results, reports}) {
   const failures = [];
   if (status === 0) {
     failures.push(`${config}: Playwright exited with 0, but the run has to fail`);
@@ -148,6 +152,12 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
     const {expected = 0, unexpected = 0} = results.stats;
     if (expected === 0 || unexpected > 0) {
       failures.push(`${config}: ${unexpected} of ${expected + unexpected} test(s) failed, but every test has to pass`);
+    }
+  }
+
+  for (const [report, pattern] of Object.entries(reportContents)) {
+    if (!pattern.test(reports[report] ?? '')) {
+      failures.push(`${config}: report ${report} does not match ${pattern}`);
     }
   }
 
@@ -193,6 +203,16 @@ function readResults(file) {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Content of a file, or undefined if it is missing
+ *
+ * @param {string} file path of the file
+ * @returns {string | undefined} content
+ */
+function readReport(file) {
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
 }
 
 /**
@@ -280,7 +300,10 @@ function runConfigs(scratchDir) {
     if (expectation) {
       const {status, output} = runAndCapture('npx', args, scratchDir);
       const results = readResults(path.join(scratchDir, expectation.results));
-      failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
+      const written = Object.fromEntries(Object.keys(expectation.reportContents).map(report => [report, readReport(path.join(scratchDir, report))]));
+      failures.push(...checkExpectedFailure(config, expectation, {
+        status, output, results, reports: written,
+      }));
     } else {
       const status = run('npx', args, scratchDir);
       if (status !== 0) {

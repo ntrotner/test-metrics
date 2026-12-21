@@ -11,9 +11,18 @@ Presenters are classes of `nativePresenters`, passed in `Options.presenters`. Ev
 | `chartPresenter` | Self-contained HTML: summary cards and a timeline per test and metric, links to files of observers (`*File` keys) | `{outputDir, outputFile, inlineAssets?: true}` |
 | `comparisonPresenter` | `historyDir/<runFilePrefix>-<ISO time>.json` (compact record of the run), `performance-comparison.json` and `.html` in `outputDir` | `{historyDir, outputDir, runFilePrefix?, maxHistoryRuns?: 200, requiredMetrics?, comparedMetrics?, recentRuns?: 3, baselineWindow?: 20, relativeThreshold?: 0.1, zScoreThreshold?: 2, minBaselineRuns?: 3, bandPercentile?, visualReportOutputFile?, jsonReportOutputFile?, runSortValue?, runLabel?}` |
 | `markdownSummaryPresenter` | Markdown table: duration, metrics and verdict per test and step, then *Budget violations* and *Skipped budget rules*; appended to `$GITHUB_STEP_SUMMARY` | `{outputDir, outputFile, metrics?, comparison?: <the comparisonPresenter instance>, githubStepSummary?: true, title?}` |
+| `junitPresenter` | JUnit XML, written on close: a `<testcase>` per test (`classname` = `name` = title) and per step (`classname` = test name, `name` = step), duration and metrics as `<property>` (raw) and `<system-out>` (formatted), budget violations as `<failure type="BudgetViolation">` or in `<system-out>`; unmatched violations on a `Budget` testcase | `{outputDir, outputFile, metrics?, title?: 'Performance report', violationsAs?: 'failure' \| 'system-out'}` |
 | `waterfallPresenter` | Self-contained HTML with a waterfall and transfer per domain of every HAR of `networkActivity({har})` | `{outputDir, outputFile, maxRequests?: 200}` |
 
 A custom presenter implements `PresenterWriter`: `write(chunk)`, `close()`, `delete()`, and optionally `onBudgetViolations`, `onBudgetSkipped` and `resolveBudgetRules` (how `comparisonPresenter` provides relative baselines).
+
+## JUnit report
+
+One `<testsuites><testsuite>` with `tests`, `failures` (testcases with at least one `<failure>`), `errors="0"`, `skipped="0"` and `time` in seconds (tests only, steps not added). Names are unique per `classname`: repeats are `<title> (repeat n)` (n = `repeatEachIndex` + 1) and their steps use that as `classname`, a duplicate step title is `<step> (2)`, other clashes `(2)`, `(3)`, ...; a step without a measured test has the `classname` `(unknown test)`. A violation goes to every testcase whose bare title equals its `name`, else to a `Budget` testcase; its message is the `Budget violation: ...` line of the log. With `violationsAs: 'failure'` (default) a test that Playwright passed shows as failed in the CI; `'system-out'` writes the lines there instead and `failures="0"`. Skipped budget rules are not written. The failing testcases of a run:
+
+```bash
+grep -B1 '<failure' performance-junit.xml
+```
 
 ## Raw measurements: chunks and aggregate
 
