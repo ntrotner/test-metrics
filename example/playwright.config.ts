@@ -20,6 +20,8 @@ const PlaywrightPerformanceReporterOptions: Options = {
     comparisonPresenter,
     new nativePresenters.markdownSummaryPresenter({outputDir: './', outputFile: 'example-summary.md', comparison: comparisonPresenter}),
     new nativePresenters.waterfallPresenter({outputDir: './', outputFile: 'example-waterfall.html'}),
+    new nativePresenters.junitPresenter({outputDir: './', outputFile: 'example-junit.xml'}),
+    new nativePresenters.csvPresenter({outputDir: './', outputFile: 'example-csv.csv'}),
     new nativePresenters.otlpPresenter({file: 'example-otlp.json'})
   ],
   budgets: {

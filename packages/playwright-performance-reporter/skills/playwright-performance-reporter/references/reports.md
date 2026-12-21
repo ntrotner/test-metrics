@@ -11,12 +11,30 @@ Presenters are classes of `nativePresenters`, passed in `Options.presenters`. Ev
 | `chartPresenter` | Self-contained HTML: summary cards and a timeline per test and metric, links to files of observers (`*File` keys) | `{outputDir, outputFile, inlineAssets?: true}` |
 | `comparisonPresenter` | `historyDir/<runFilePrefix>-<ISO time>.json` (compact record of the run), `performance-comparison.json` and `.html` in `outputDir` | `{historyDir, outputDir, historyStore?, runFilePrefix?, maxHistoryRuns?: 200, requiredMetrics?, comparedMetrics?, recentRuns?: 3, baselineWindow?: 20, relativeThreshold?: 0.1, zScoreThreshold?: 2, minBaselineRuns?: 3, bandPercentile?, visualReportOutputFile?, jsonReportOutputFile?, runSortValue?, runLabel?}` |
 | `markdownSummaryPresenter` | Markdown table: duration, metrics and verdict per test and step, then *Budget violations* and *Skipped budget rules*; appended to `$GITHUB_STEP_SUMMARY` | `{outputDir, outputFile, metrics?, comparison?: <the comparisonPresenter instance>, githubStepSummary?: true, title?}` |
+| `junitPresenter` | JUnit XML, written on close: a `<testcase>` per test (`classname` = `name` = title) and per step (`classname` = test name, `name` = step), duration and metrics as `<property>` (raw) and `<system-out>` (formatted), budget violations as `<failure type="BudgetViolation">` or in `<system-out>`; unmatched violations on a `Budget` testcase | `{outputDir, outputFile, metrics?, title?: 'Performance report', violationsAs?: 'failure' \| 'system-out'}` |
+| `csvPresenter` | CSV, written on close: header `test,step,metric,value,unit`, then a row per test or step and metric (the duration first as `duration`), the step cell empty for tests | `{outputDir, outputFile, metrics?}` |
 | `waterfallPresenter` | Self-contained HTML with a waterfall and transfer per domain of every HAR of `networkActivity({har})` | `{outputDir, outputFile, maxRequests?: 200}` |
 | `otlpPresenter` | OTLP/HTTP JSON `ExportMetricsServiceRequest` on close: one gauge per metric (raw key, UCUM unit), one data point per test and step with its latest stop value, POSTed to `<endpoint>/v1/metrics`, written to `file`, or both | `{endpoint?, file?, headers?, timeoutMs?: 10000, metrics?, resourceAttributes?}` |
 
 `otlpPresenter` exports once on `close()` and never fails the run: a failed request or file is logged (without header values or URL credentials) and `close()` returns `false`, with one attempt and no retries. Data point attributes are `test.name`, `test.case.id`, plus `test.step.id` and `test.step.name` on steps and `repeatEachIndex` with `repeatEach`; the resource has `service.name`, the run `metadata` and `resourceAttributes`. With neither `endpoint` nor `file` it logs an error and exports nothing. `delete()` removes the file, but metrics already sent stay in the collector.
 
 A custom presenter implements `PresenterWriter`: `write(chunk)`, `close()`, `delete()`, and optionally `onBudgetViolations`, `onBudgetSkipped` and `resolveBudgetRules` (how `comparisonPresenter` provides relative baselines).
+
+## JUnit report
+
+One `<testsuites><testsuite>` with `tests`, `failures` (testcases with at least one `<failure>`), `errors="0"`, `skipped="0"` and `time` in seconds (tests only, steps not added). Names are unique per `classname`: repeats are `<title> (repeat n)` (n = `repeatEachIndex` + 1) and their steps use that as `classname`, a duplicate step title is `<step> (2)`, other clashes `(2)`, `(3)`, ...; a step without a measured test has the `classname` `(unknown test)`. A violation goes to every testcase whose bare title equals its `name`, else to a `Budget` testcase; its message is the `Budget violation: ...` line of the log. With `violationsAs: 'failure'` (default) a test that Playwright passed shows as failed in the CI; `'system-out'` writes the lines there instead and `failures="0"`. Skipped budget rules are not written. The failing testcases of a run:
+
+```bash
+grep -B1 '<failure' performance-junit.xml
+```
+
+## CSV report
+
+Values are raw numbers in the native unit of the metric (`unit` column: `ms`, `s`, `bytes`, `count`, `score`), written with `String(value)` independent of the locale; a `NaN` or infinite value leaves the cell empty, and a metric a row lacks gets no row. Tests and steps are named as in the JUnit report (`(repeat n)`, `(2)`, `(unknown test)`). Quoting follows RFC 4180: CRLF line ends, a cell quoted only if it holds `,`, `"`, CR or LF, quotes doubled. There is no title and there are no budget violations. The LCP of every step:
+
+```bash
+grep ',largestContentfulPaint,' performance.csv
+```
 
 ## Raw measurements: chunks and aggregate
 

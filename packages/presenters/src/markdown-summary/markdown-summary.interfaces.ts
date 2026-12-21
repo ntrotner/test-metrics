@@ -1,9 +1,6 @@
 import {
   type ComparisonPresenter,
 } from '../comparison';
-import {
-  type ResultRow,
-} from '../helpers/performance/result-rows';
 
 /**
  * Options for the markdown summary presenter
@@ -34,7 +31,3 @@ export type MarkdownSummaryPresenterOptions = {
   title?: string;
 };
 
-/**
- * Merged measurements of a test or step
- */
-export type SummaryRow = ResultRow;
