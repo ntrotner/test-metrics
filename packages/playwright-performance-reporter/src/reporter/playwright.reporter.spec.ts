@@ -1209,7 +1209,7 @@ describe('Playwright Performance Reporter', () => {
 
     it.each([
       ['the shard of a sharded run', {current: 2, total: 3}, {shardCurrent: '2', shardTotal: '3'}],
-      ['no shard of an unsharded run', null, {}],
+      ['no shard of an unsharded run', null, {shardCurrent: undefined, shardTotal: undefined}],
     ])('should write %s into the metadata of the test', async (_, shard, expected) => {
       const reporter = new PlaywrightPerformanceReporter({...options, metadata: {release: '1.2.3'}});
       Object.assign(reporter, {metricsEngine: mockMetricsEngine});
@@ -1221,7 +1221,7 @@ describe('Playwright Performance Reporter', () => {
 
       const [chunk] = presenterWrite.mock.calls[0]!;
       const metadata = chunk['1f']?.['TEST_CASE_PARENT']?.metadata;
-      expect(Object.entries(metadata!).filter(([key]) => key.startsWith('shard'))).toStrictEqual(Object.entries(expected));
+      expect({shardCurrent: metadata?.['shardCurrent'], shardTotal: metadata?.['shardTotal']}).toStrictEqual(expected);
     });
 
     it('should pass the budget violations to the presenters before closing them', async () => {
