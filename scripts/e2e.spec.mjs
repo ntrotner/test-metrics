@@ -10,6 +10,7 @@ import {
 import {
   checkExpectedFailure,
   checkHistoryStoreRun,
+  checkPublicDeclarations,
   expectedFailures,
   expectedReports,
   latestVersion,
@@ -152,6 +153,34 @@ describe('e2e', () => {
     it('fails a missing or invalid comparison report without throwing', () => {
       assert.deepEqual(checkHistoryStoreRun(config, undefined), [`${config}: the comparison report of the second run is missing`]);
       assert.deepEqual(checkHistoryStoreRun(config, '{not json'), [`${config}: the comparison report of the second run is not valid JSON`]);
+    });
+  });
+
+  describe('checkPublicDeclarations', () => {
+    const file = 'lib/index.d.ts';
+
+    it('passes declarations that export every public name, declared or listed', () => {
+      const declarations = [
+        'type HistoryStore = {pull(directory: string): Promise<void>};',
+        'export declare function gitBranchHistoryStore(options: GitBranchHistoryStoreOptions): HistoryStore;',
+        'export { type HistoryStore, PerformanceReporter as default };',
+      ].join('\n');
+      assert.deepEqual(checkPublicDeclarations(file, declarations, ['gitBranchHistoryStore', 'HistoryStore', 'default']), []);
+    });
+
+    it('fails a name that is declared but not exported', () => {
+      const declarations = [
+        'type HistoryStore = {pull(directory: string): Promise<void>};',
+        'export declare function gitBranchHistoryStore(options: GitBranchHistoryStoreOptions): HistoryStore;',
+        'export { type HistoryStoreChange };',
+      ].join('\n');
+      assert.deepEqual(checkPublicDeclarations(file, declarations, ['gitBranchHistoryStore', 'HistoryStore']), [
+        `${file}: does not export HistoryStore`,
+      ]);
+    });
+
+    it('fails missing declarations without throwing', () => {
+      assert.deepEqual(checkPublicDeclarations(file, undefined, ['HistoryStore']), [`${file}: the declarations are missing`]);
     });
   });
 });

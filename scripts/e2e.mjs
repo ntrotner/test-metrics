@@ -7,6 +7,7 @@
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
  * A config of `historyStoreRuns` runs twice with its local history removed in between, and its second comparison has
  * to find the first run as its baseline, restored by the history store.
+ * The type declarations of the installed tarball have to export the names of `publicDeclarations`.
  *
  * Usage: node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]
  * Without the version flag, the version of `@playwright/test` installed for the reporter is used.
@@ -66,6 +67,26 @@ const historyStoreRuns = {
     report: 'example-history-store-comparison.json',
   },
 };
+
+/**
+ * Names that the type declarations of the packed reporter have to export, as the bundler drops a type it can't follow
+ */
+const publicDeclarations = [
+  'gitBranchHistoryStore',
+  'HistoryStore',
+  'HistoryStoreChange',
+  'GitBranchHistoryStoreOptions',
+];
+
+/**
+ * A declaration that exports its own name, e.g. `export declare function gitBranchHistoryStore(`
+ */
+const exportedDeclarationPattern = /^export\s+(?:declare\s+)?(?:function|const|let|class|enum|type|interface)\s+(\w+)/gm;
+
+/**
+ * A list of exported names, e.g. `export { type HistoryStore, PerformanceReporter as default }`
+ */
+const exportListPattern = /^export\s*{([^}]*)}/gm;
 
 /**
  * Options of the presenters that name a written report file
@@ -196,6 +217,31 @@ export function checkHistoryStoreRun(config, report) {
   }
 
   return [`${config}: the second run reports status ${status} with ${baselineRuns} baseline run(s), but the store has to restore the first run`];
+}
+
+/**
+ * Failures of the type declarations of the packed reporter: every name has to be exported, either by its own
+ * declaration or in an export list, as a name that is only declared can't be imported by a user
+ *
+ * @param {string} file path of the declarations, for the messages
+ * @param {string | undefined} declarations contents of the declarations, undefined if they are missing
+ * @param {string[]} names names that have to be exported
+ * @returns {string[]} failures
+ */
+export function checkPublicDeclarations(file, declarations, names) {
+  if (declarations === undefined) {
+    return [`${file}: the declarations are missing`];
+  }
+
+  const exported = new Set([...declarations.matchAll(exportedDeclarationPattern)].map(([, name]) => name));
+  for (const [, list] of declarations.matchAll(exportListPattern)) {
+    for (const entry of list.split(',')) {
+      const name = entry.trim().replace(/^type\s+/, '').split(/\s+as\s+/).at(-1);
+      exported.add(name);
+    }
+  }
+
+  return names.filter(name => !exported.has(name)).map(name => `${file}: does not export ${name}`);
 }
 
 /**
@@ -381,7 +427,11 @@ function main(args) {
   const version = resolvePlaywrightVersion(playwrightVersion);
   console.log(`E2e suite against @playwright/test@${version}`);
   const scratchDir = prepareScratch(version, withDeps);
-  const failures = runConfigs(scratchDir);
+  const declarationsFile = path.join(scratchDir, 'node_modules', 'playwright-performance-reporter', 'lib', 'index.d.ts');
+  const failures = [
+    ...checkPublicDeclarations(path.relative(rootDir, declarationsFile), readOptional(declarationsFile), publicDeclarations),
+    ...runConfigs(scratchDir),
+  ];
   if (failures.length > 0) {
     console.error(`\nE2e suite failed against @playwright/test@${version}:\n${failures.map(failure => `- ${failure}`).join('\n')}`);
     return 1;
