@@ -117,13 +117,14 @@ Run them from the repository root with pnpm; the full table is in the README und
   - A static rule fails on `JSHeapUsedSize` above 1 byte.
   - A relative rule fails on `JSHeapUsedSize` more than 50% above the median of the three past runs committed in `tests-budget-failure/performance-baseline/`, recorded without the seeded regression of the test (it retains about 4 MB of JS heap). The `globalSetup` (`tests-budget-failure/global-setup.ts`) resets the gitignored `performance-history-budget-failure/` to these runs before every run, so a failing run never becomes the baseline.
   - `RECORD_BASELINE=1` (`pnpm run record:budget-failure`, run it three times) records new baseline runs into the committed folder without the regression and the budgets, keeping the latest three. Record them again when the format of the compact records changes, or the relative rule is skipped and the e2e suite fails; delete records of the old version yourself.
+- **`example/playwright.app-state.config.ts`**: `appState` in `onTest` and `onTestStep` and `stateComparisonPresenter`, in the fixture mode (`tests-app-state/`, options in `performance-options.app-state.ts`, `pnpm run test:app-state`). The test sets `window.__appState` with a flag that changes between two steps, a volatile `session.*` (`ignorePaths`) and a `token` (the default secret mask). The committed baseline `tests-app-state/state-baseline.json` holds one seeded difference, so every run reports `features.newCheckout: false → true` in `example-state-comparison.json` and `.md`; `expectedChanges` in `scripts/e2e.mjs` checks it. Record it again with `UPDATE_STATE_BASELINE=1` only when the format of the baseline changes, then set `features.newCheckout` of the step `Enable the new checkout` back to `"false"`, or the seeded difference is gone and the e2e suite fails.
 - **`example/tests/example.spec.ts`**: The test suite of the main config, with metrics per `test.step()`.
 
 Run it after `pnpm install` at the repository root:
 
 ```bash
 cd example
-pnpm run test         # or test:multi-worker, test:fixture-mode, test:budget-failure (always exits with 1)
+pnpm run test         # or test:multi-worker, test:fixture-mode, test:budget-failure (always exits with 1), test:app-state
 ```
 
 The example is a member of the workspace and depends on the reporter via `workspace:*`. The script builds the reporter (`packages/playwright-performance-reporter/lib/`) and runs `playwright test`. The main config writes into `example/`:
@@ -136,7 +137,7 @@ The example is a member of the workspace and depends on the reporter via `worksp
 - `example-waterfall.html`: The network waterfalls of the HAR files in `har/`, one per step (`networkActivity({har})` in `onTestStep`).
 - `traces/`: The Chrome traces of `traceCapture`.
 
-The same projects are the e2e suite: `node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]` packs the reporter, installs the tarball and that Playwright version into `example/.e2e/playwright-<version>/`, runs the four configs and fails on a failing test or a report file a config declares but does not write. The budget failure config is inverted (`expectedFailures` in `scripts/e2e.mjs`): it passes only if Playwright exits non-zero, the output logs the static and the relative `Budget violation` (the latter against `median of 3 run(s)`) and the results of Playwright's JSON reporter (`example-budget-failure-results.json`) show every test passed. `pnpm run test:e2e` runs it once against the reporter's installed Playwright, `pnpm run test:matrix` against 1.50.0, 1.58.2 and the latest 1.x, like the `e2e` workflow.
+The same projects are the e2e suite: `node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]` packs the reporter, installs the tarball and that Playwright version into `example/.e2e/playwright-<version>/`, runs the five configs and fails on a failing test or a report file a config declares but does not write. The budget failure config is inverted (`expectedFailures` in `scripts/e2e.mjs`): it passes only if Playwright exits non-zero, the output logs the static and the relative `Budget violation` (the latter against `median of 3 run(s)`) and the results of Playwright's JSON reporter (`example-budget-failure-results.json`) show every test passed. `pnpm run test:e2e` runs it once against the reporter's installed Playwright, `pnpm run test:matrix` against 1.50.0, 1.58.2 and the latest 1.x, like the `e2e` workflow.
 
 ## Keeping the documentation in sync
 

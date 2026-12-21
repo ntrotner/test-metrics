@@ -584,6 +584,7 @@ The observers are available as `nativeChromiumObservers.<name>`. Each one is a c
 | `longTasks`             | Main-thread [long tasks](https://developer.mozilla.org/en-US/docs/Web/API/PerformanceLongTaskTiming) (> 50 ms) from an in-page `PerformanceObserver`, since the latest `onStart` | `longTaskCount`, `totalLongTasksDuration`, `totalBlockingTime` (sum of `max(0, duration - 50)`), `maxLongTaskDuration` | count, ms | start (always `0`), sampling, stop | none |
 | `longAnimationFrames`   | [Long animation frames](https://developer.chrome.com/docs/web-platform/long-animation-frames) (frames > 50 ms) and the scripts that ran in them, from an in-page `PerformanceObserver`, since the latest `onStart` | `loafSupported`, `loafCount`, `totalLoafDuration`, `totalLoafBlockingDuration`, `maxLoafDuration`, `totalForcedStyleAndLayoutDuration`, `loafTopScripts` (JSON string of `[{sourceURL, sourceFunctionName, invoker, invokerType, duration, forcedStyleAndLayoutDuration, count}]`, ranked by duration), `loafFrames` (JSON string, with `includeFrames`) | count, ms, `loafSupported` is `1` or `0` | start (always `0`), sampling, stop | `{topScripts?: number /* 5 */, includeFrames?: boolean /* false */}` |
 | `userTiming`            | Marks and measures of the [User Timing API](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measure) and [element timings](https://developer.mozilla.org/en-US/docs/Web/API/PerformanceElementTiming) (`elementtiming` attribute) of the page since the latest `onStart` | `userTiming:measure:<name>` (duration), `userTiming:mark:<name>` (start time), `userTiming:element:<identifier>` (render time), `userTimingMarkCount`, `userTimingMeasureCount`, `userTimingElementCount`, `userTimingDroppedNames` | ms, counts | start, sampling, stop | `{namePattern?: string /* '*' */, entryTypes?: Array<'mark' \| 'measure' \| 'element'> /* all */, prefix?: string /* 'userTiming' */, maxNames?: number /* 50 */}` |
+| `appState`              | Application state (a store, feature flags) returned by a JavaScript `expression` evaluated in the page via `Runtime.evaluate`, flattened to leaf paths. Compared against a committed baseline by [`stateComparisonPresenter`](#statecomparisonpresenter) | `appState:<path>`, e.g. `appState:features.newCheckout`, `appState:items.0.id` | strings | stop | `{expression?: string /* none, nothing is captured */, prefix?: string /* 'appState' */, maxPaths?: number /* 200 */, maxDepth?: number /* 8 */}` |
 | `navigationTiming`      | [Navigation Timing](https://developer.mozilla.org/en-US/docs/Web/API/PerformanceNavigationTiming) of the current document via `Runtime.evaluate` | `timeToFirstByte`, `redirectTime`, `dnsLookupTime`, `tcpConnectTime`, `tlsTime`, `requestTime` (server response time), `responseTime` (download), `domContentLoadedTime`, `domCompleteTime`, `loadEventTime`, `nextHopProtocol`, `navigationTransferSize`, `navigationEncodedBodySize`, `navigationDecodedBodySize` | ms (`timeToFirstByte` and load milestones since the navigation start), sizes in bytes, `nextHopProtocol` is a string | start, sampling, stop | `{includeSizes?: boolean /* true */, includeLoadMilestones?: boolean /* true */}`: `false` drops the size/protocol keys or the load milestone keys |
 | `networkActivity`       | Requests seen via the CDP `Network` domain, counted from the first time this instance observed a target                                          | `totalNetworkRequests`, `totalNetworkTransferSize`, `totalNetworkDuration`, `networkActivities` (array of `{requestId, url, method, status?, transferSize?, duration?, timestamp}`), `totalNetworkThirdPartyRequests`, `totalNetworkThirdPartyTransferSize`, per resource type `totalNetwork<Type>Requests` and `totalNetwork<Type>TransferSize` (`Document`, `Script`, `Stylesheet`, `Image`, `Font`, `XHR`, `Fetch`, `Media`, `Other`, once seen), `harFile` (with `har`, stop only) | count, bytes (encoded), ms (sum of request durations)                                                                                         | start, sampling, stop                 | `{includeDetailsInSampling?: boolean /* false */, har?: {outputDir: string; filePrefix?: string /* 'network' */; urlFilter?: string \| RegExp}, firstPartyHosts?: string[], triggerGarbageCollectionOnObserve?: boolean /* ignored */}`: if `includeDetailsInSampling` is `false`, `networkActivities` is `[]` while sampling |
 | `requestTiming`         | Requests of the pages and of the `request` fixture (API request context) since the latest `onStart`, as recorded by Playwright. Fixture mode only, also tests without a page | `requestCount`, `requestFailedCount`, `requestDurationP50`, `requestDurationP95`, `requestDurationMax`, `requestTtfbP95` (if known), `apiRequestCount`, `apiRequestDurationP95`, `requestDuration:<endpoint>` (p95), `slowestRequests` (JSON string of `[{url, method, status, resourceType, duration}]`) | ms, counts | start (zeros), sampling, stop | `{endpoints?: Array<{name: string; pattern: string}>, topSlowest?: number /* 5 */}` |
@@ -610,6 +611,7 @@ new nativeChromiumObservers.longTasks();
 new nativeChromiumObservers.traceCapture({outputDir: './traces', screenshots: true});
 new nativeChromiumObservers.longAnimationFrames({topScripts: 10});
 new nativeChromiumObservers.userTiming({namePattern: 'app:*', entryTypes: ['measure', 'element']});
+new nativeChromiumObservers.appState({expression: 'window.__store.getState()', maxPaths: 100});
 new nativeChromiumObservers.heapGrowth();
 new nativeChromiumObservers.heapDiff({topClasses: 10});
 ```
@@ -627,6 +629,7 @@ Notes:
 - `traceCapture` writes the trace into a file and only its path into the output, so presenters stay small. A trace is usually a few hundred kB to a few MB per step. Tracing slows the page down, so use it to diagnose a regression rather than in every CI run. Register it in only one hook. Chrome traces one session per target at a time; if the next step starts while the previous trace still stops, `onStart` waits up to `startTimeoutInMilliseconds`. `traceSizeBytes` and `traceDataLoss` are not compared by `comparisonPresenter`.
 - `longAnimationFrames` tells which scripts blocked the main thread, while `longTasks` only tells that it was blocked. Its buffer works like the one of `longTasks`: every `onStart` resets it, and a new document is read with `buffered: true`. `totalLoafBlockingDuration` is close to the Total Blocking Time, but counts frames, which can contain several tasks. Scripts are aggregated by url, function and invoker. Inline scripts have an empty `sourceURL`. The API needs Chromium 123 or later, otherwise `loafSupported` is `0` and all values are `0`. `comparisonPresenter` lists the top scripts of the current run below the chart of a step.
 - `userTiming` measures the milestones of your application with the same budgets and comparison as the built-in metrics, e.g. `performance.measure('app:editor-ready', 'app:editor-start')` becomes `userTiming:measure:app:editor-ready`. Its buffer works like the one of `longTasks`: every `onStart` resets it. The latest entry of a name wins. Names are sanitized to letters, digits, `_`, `.`, `:` and `-`. Libraries and sites emit marks as well, often with dynamic names, so filter with `namePattern`. Names above `maxNames` per type are counted in `userTimingDroppedNames`. `comparisonPresenter` compares the `userTiming:` keys in milliseconds; with a custom `prefix` they are compared without unit.
+- `appState` captures nothing without `expression`, which is only your option and never built from page data. It runs once per stop of `onTestStep` and `onTest`; its `onStart` and `onSampling` do nothing. The result has to be an object or an array: a throw, a non-serializable value or any other result writes no keys. Paths join segments with `.` and arrays by index (`items.0.id`). Values are strings: numbers and bigints via `String`, booleans `'true'`/`'false'`, `null` `'null'`, an empty object `'{}'`, an empty array `'[]'`; `undefined`, functions and symbols are skipped. Leaves beyond `maxPaths` and containers deeper than `maxDepth` are dropped in insertion order, so the same state always keeps the same paths. The values are captured raw: masking happens in `stateComparisonPresenter`, so other presenters such as `jsonChunkPresenter` write them unmasked. `statisticsPresenter`, `comparisonPresenter`, `markdownSummaryPresenter` and the compact run record skip these string keys.
 - Finding memory leaks: repeat the suspicious step, e.g. opening and closing a dialog, with `repeatEach` and a budget like `{metric: 'heapGrowthBytes', max: 1024 * 1024, aggregate: 'median'}` on `heapGrowth`. When it grows, add `heapDiff` to see which classes survive, e.g. `Detached <div>` elements still referenced by a listener, and `writeSnapshots: true` to inspect their retainers in the Memory panel of DevTools. Compare growth across repeats rather than absolute values, as caches and lazily loaded code also grow once.
 - `heapGrowth` and `heapDiff` measure a range, register them in `onTestStep` or `onTest`. Both force a garbage collection. Snapshots of `heapDiff` stall the page for up to seconds on large apps, and run one after another per target.
 - In port mode, Playwright doesn't wait for the measurements. The reporter measures the hooks in order, so the snapshots don't overlap, but the next step already runs while the stop snapshot of the previous step is taken. Its allocations can then be counted for the previous step, and the last step of a test can be missing. The [fixture mode](#fixture-mode) awaits every measurement.
@@ -659,6 +662,7 @@ The presenters are available as `nativePresenters.<name>`. The sources are in [`
 | `statisticsPresenter`   | JSON with count, min, max, mean, MAD and percentiles of every metric of every test and step across its executions, e.g. of `repeatEach` | `{outputDir: string; outputFile: string; percentiles?: number[] /* [0.5, 0.75, 0.95] */; includeRetries?: boolean /* false */; pretty?: boolean}` |
 | `markdownSummaryPresenter` | Markdown table of every test and step with duration, selected metrics, the verdict of a `comparisonPresenter` and the budget violations. Also appended to the GitHub Actions job summary | `MarkdownSummaryPresenterOptions`, see below |
 | `waterfallPresenter`    | Self-contained HTML with a network waterfall and the transfer per domain of every HAR file of `networkActivity({har})`, linked to the HAR file | `{outputDir: string; outputFile: string; maxRequests?: number /* 200 */}` |
+| `stateComparisonPresenter` | Compares the `appState:*` keys of every test and step with a committed JSON baseline, path by path, and writes a JSON and a Markdown report of the added, removed and changed paths ([format](#state-comparison-report-format)) | `StateComparisonPresenterOptions`, see [below](#statecomparisonpresenter) |
 
 `jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file in the constructor. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `comparisonPresenter` creates its folders itself.
 
@@ -744,6 +748,56 @@ Example output:
 ```
 
 Budget violations are listed below the table if `budgets` are configured, followed by *Skipped budget rules*, the [relative budgets](#relative-budgets) or their tests and steps without a baseline. Skips are counted separately and don't change the result of the run. Presenters receive them through the optional `onBudgetViolations(violations)` and `onBudgetSkipped(skipped)` of `PresenterWriter`, which are called before `close`.
+
+#### `stateComparisonPresenter`
+
+Captures what a test leaves behind in the application, e.g. a flipped feature flag or a new store key, without a hand-written assertion: `appState` records the state at the stop of every step and test, and this presenter compares it with a baseline committed to the repository, like a Playwright or Jest snapshot.
+
+```ts
+browsers: {
+  chromium: {
+    onTest: {metrics: [new nativeChromiumObservers.appState({expression: 'window.__store.getState()'})]},
+    onTestStep: {metrics: [new nativeChromiumObservers.appState({expression: 'window.__store.getState()'})]},
+  },
+},
+presenters: [
+  new nativePresenters.stateComparisonPresenter({
+    baselineFile: './tests/state-baseline.json', // committed, created by the first run
+    outputDir: './',
+    outputFile: 'state-comparison.json',         // the Markdown report is state-comparison.md
+    ignorePaths: ['session.*'],
+    maskPaths: {'user.lastLogin': '<date>'},
+  }),
+],
+```
+
+| Option          | Type                     | Default         | Description |
+|-----------------|--------------------------|-----------------|-------------|
+| `baselineFile`  | `string`                 | none (required) | The committed baseline, relative to the working directory of Playwright. Its folder is created when missing. |
+| `outputDir`     | `string`                 | none (required) | Folder of the reports, created when missing. |
+| `outputFile`    | `string`                 | none (required) | File name of the JSON report. The Markdown report has the same stem and `.md`. |
+| `ignorePaths`   | `string[]`               | `[]`            | Globs of paths left out of the run and the baseline, before anything else. `*` matches any text, dots included, so `session.*` covers the whole subtree; `?` matches one character. |
+| `maskPaths`     | `Record<string, string>` | `{}`            | Glob of a path to the placeholder that replaces its value, e.g. a timestamp or an id. The first matching glob wins. |
+| `secretPattern` | `RegExp \| false`        | `/token\|password\|passwd\|secret\|authorization\|cookie\|api[-_]?key/i` | Path segments whose values become `[masked]`. Matched on the segments of the path, never on values. A `RegExp` replaces the default, `false` turns it off. `maskPaths` outrank it. |
+| `update`        | `boolean`                | `false`         | Rewrite the baseline with the current state instead of comparing. The environment variable `UPDATE_STATE_BASELINE=1` does the same. |
+| `failOnDiff`    | `boolean`                | `false`         | Log an error and set `failed: true` in the report when a state differs from the baseline. |
+
+How it behaves:
+
+- Entries are keyed `<test name> :: <step name>`, and a test's own entry by its test name alone. The test name begins with the project, e.g. ` > chromium > app-state.spec.ts > Check out :: Enable the new checkout`. The last measurement of an entry wins, so two steps of one test with the same name share an entry, and a repeated test keeps its last execution.
+- Order: `ignorePaths` drop paths from both sides, then `maskPaths` and the secret pattern replace values, then the paths are compared. Masking applies to the baseline file as it is written, and to the baseline as it is read, so a rotating token is no difference.
+- A missing baseline is created, and the run passes, in CI as well. Commit the file it writes.
+- With `update` or `UPDATE_STATE_BASELINE=1` the baseline is rewritten and nothing is compared, e.g. `UPDATE_STATE_BASELINE=1 npx playwright test`.
+- Otherwise every entry is compared path by path. Entries without a difference are left out of the reports. An entry only in the run is entirely added, one only in the baseline entirely removed, e.g. a test that was skipped.
+- `failOnDiff` doesn't change the exit code of Playwright yet. Read `failed` from the JSON report to fail a CI job.
+- An invalid or unreadable baseline (no JSON, another `version`, another shape) is logged with its path and the structural reason, never with its values, and the report has `failed: true` and `baselineInvalid`. The file is not overwritten, except by `update`.
+- When no `appState:*` key was collected at all, e.g. `appState` is missing from the observers, the baseline is not touched, not even with `update`: a warning is logged and an empty report is written.
+- `delete()` (`deleteOnFailure`) removes the reports, never the baseline.
+
+> [!WARNING]
+> **Security:** the baseline is committed, and the application state may hold secrets or personal data. Capture only what you need, e.g. `window.__store.getState().features` instead of the whole store, and cover what remains with `ignorePaths` and `maskPaths`. The default secret pattern only catches paths whose names look like secrets. Masking happens in this presenter: other presenters, e.g. `jsonChunkPresenter`, still write the raw `appState:*` values, so don't upload their output publicly.
+
+A runnable setup is in [`example/playwright.app-state.config.ts`](example/playwright.app-state.config.ts) with the options in [`example/performance-options.app-state.ts`](example/performance-options.app-state.ts) (`cd example && pnpm run test:app-state`). Its committed baseline `example/tests-app-state/state-baseline.json` holds one seeded difference, so every run reports `features.newCheckout: false → true`; its `token` is `[masked]` and its volatile `session.*` ignored. The reports are described in [State comparison report format](#state-comparison-report-format).
 
 #### GitHub Actions
 
@@ -935,6 +989,45 @@ The output is compact JSON unless `pretty: true` is set.
 | `changes[].unit`     | `bytes`, `ms`, `s`, `count`, `score`                                                                                           |
 
 The full type is `ComparisonReport` in [`packages/presenters/src/comparison/comparison.interfaces.ts`](packages/presenters/src/comparison/comparison.interfaces.ts).
+
+#### State comparison report format
+
+`stateComparisonPresenter` writes a `StateComparisonReport` (`version: 1`) to `outputFile`. From the example run, whose baseline holds a seeded difference:
+
+```json
+{
+  "version": 1,
+  "failed": false,
+  "baselineCreated": false,
+  "baselineUpdated": false,
+  "entries": {
+    " > chromium > app-state.spec.ts > Check out :: Enable the new checkout": {
+      "added": {},
+      "removed": {},
+      "changed": {
+        "features.newCheckout": {
+          "before": "false",
+          "after": "true"
+        }
+      }
+    }
+  }
+}
+```
+
+`added` and `removed` map a path to its value, `changed` to its value in the baseline (`before`) and in the run (`after`), each sorted by path. `baselineInvalid` is set with the reason when the baseline could not be used. The Markdown report next to it shows one line per path, with `(none)` for the missing side of an added or removed path:
+
+```markdown
+## App state comparison
+
+1 test(s) or step(s) differ from the baseline.
+
+###  \> chromium \> app-state.spec.ts \> Check out :: Enable the new checkout
+
+- features.newCheckout: false → true
+```
+
+The baseline is `{"version": 1, "entries": {"<entry key>": {"<path>": "<value>"}}}`, with sorted keys, indented by two spaces and a trailing newline, so its diffs stay readable in a pull request. The types are in [`packages/presenters/src/state-comparison/state-comparison.interfaces.ts`](packages/presenters/src/state-comparison/state-comparison.interfaces.ts).
 
 #### Compact run record format
 
@@ -1187,12 +1280,13 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (`tsconfig.json`) |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
-| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |
+| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes, `playwright.app-state.config.ts` only if its report shows the seeded change of `features.newCheckout` |
 | `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
 | `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint, then Fallow on the staged files |
 | `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |
 | `cd example && pnpm run test`  | Build the reporter and run the example suite. Writes `example/example-*.json` / `.html` and `example/performance-history/` |
 | `cd example && pnpm run test:budget-failure` | Build the reporter and run a passing test whose budgets always fail the run, so it exits with 1. Compares against the baseline runs committed in `example/tests-budget-failure/performance-baseline/` |
+| `cd example && pnpm run test:app-state` | Build the reporter and compare the app state of a test with the baseline committed in `example/tests-app-state/state-baseline.json`, which holds one seeded difference |
 | `cd example && pnpm run record:budget-failure` | Record a new baseline run of the budget failure example into `example/tests-budget-failure/performance-baseline/`, keeping the latest three. Run it three times |
 
 ### CI and dependencies
