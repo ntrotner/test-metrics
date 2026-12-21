@@ -34,3 +34,55 @@ export type HistoryStore = {
    */
   push(change: HistoryStoreChange): Promise<void>;
 };
+
+/**
+ * Where `gitBranchHistoryStore` keeps the history
+ */
+export type GitBranchHistoryStoreOptions = {
+  /**
+   * Branch that holds the history, created as an orphan branch on the first push
+   */
+  branch: string;
+
+  /**
+   * Name of a remote of the current repository, or a URL. Defaults to `origin`.
+   */
+  remote?: string | undefined;
+
+  /**
+   * Folder of the history on the branch, relative to its root. Defaults to `performance-history`.
+   */
+  path?: string | undefined;
+};
+
+/**
+ * How `runGit` runs a git command
+ */
+export type GitCommandOptions = {
+  /**
+   * Working directory of the command
+   */
+  cwd: string;
+
+  /**
+   * Exit codes besides 0 that are an answer, not a failure
+   */
+  allowedExitCodes?: number[] | undefined;
+};
+
+/**
+ * Outcome of a git command that did not fail
+ */
+export type GitCommandResult = {
+  exitCode: number;
+  stdout: string;
+};
+
+/**
+ * Validated options of `gitBranchHistoryStore`, with the defaults applied
+ */
+export type GitHistoryLocation = {
+  remote: string;
+  branch: string;
+  historyPath: string;
+};
