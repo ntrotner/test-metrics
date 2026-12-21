@@ -13,7 +13,7 @@ export type CoverageObserverOptions = ObserverOptions & {
   js: boolean;
 
   /**
-   * Report the used and unused characters of the CSS rules
+   * Report the used and unused characters of the page's stylesheets
    */
   css: boolean;
 
@@ -22,3 +22,4 @@ export type CoverageObserverOptions = ObserverOptions & {
    */
   detailed: boolean;
 };
+

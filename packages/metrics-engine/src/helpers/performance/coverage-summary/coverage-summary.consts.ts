@@ -12,3 +12,8 @@ export const percentFactor = 100;
  * Decimals a percent of unused code keeps
  */
 export const percentDecimals = 2;
+
+/**
+ * Origin of the stylesheets the page shipped, unlike injected, user agent and inspector stylesheets
+ */
+export const pageStyleSheetOrigin = 'regular';

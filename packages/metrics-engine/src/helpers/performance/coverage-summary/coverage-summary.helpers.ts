@@ -8,7 +8,6 @@ import {
   type CoverageSummary,
   type CoverageSummaryInput,
   type OffsetRange,
-  type RuleUsage,
   type ScriptCoverage,
   type SweepFrame,
 } from './coverage-summary.interfaces';
@@ -155,14 +154,19 @@ function summarizeScripts(input: CoverageSummaryInput): Pick<CoverageSummary, 'j
 }
 
 /**
- * Total and used characters of the tracked rules; nested rules overlap their parent and count once, and the size of a
- * stylesheet outside its rules does not count
+ * Total and used characters of the page's stylesheets; everything outside a used rule counts as unused, also the
+ * stylesheets without a used rule, as Chromium reports only the rules a style recalculation matched
  *
- * @param rules ranges of the rules and whether they matched
+ * @param input tracked rules and the lengths of the stylesheets
  */
-function summarizeRules(rules: readonly RuleUsage[]): Pick<CoverageSummary, 'cssTotalBytes' | 'cssUsedBytes' | 'cssUnusedBytes' | 'cssUnusedPercent'> {
-  const total = unionLength(rules);
-  const used = unionLength(rules.filter(rule => rule.used));
+function summarizeRules(input: CoverageSummaryInput): Pick<CoverageSummary, 'cssTotalBytes' | 'cssUsedBytes' | 'cssUnusedBytes' | 'cssUnusedPercent'> {
+  let total = 0;
+  let used = 0;
+  for (const [styleSheetId, length] of input.styleSheetLengths) {
+    total += length;
+    used += unionLength(input.rules.filter(rule => rule.used && rule.styleSheetId === styleSheetId), length);
+  }
+
   return {
     cssTotalBytes: total,
     cssUsedBytes: used,
@@ -172,14 +176,14 @@ function summarizeRules(rules: readonly RuleUsage[]): Pick<CoverageSummary, 'css
 }
 
 /**
- * Sums used and unused characters of the covered scripts and the tracked CSS rules into flat metrics; a disabled side
+ * Sums used and unused characters of the covered scripts and the page's stylesheets into flat metrics; a disabled side
  * has no keys
  *
- * @param input covered scripts with their lengths, rule usage and the sides to report
+ * @param input covered scripts and stylesheets with their lengths, rule usage and the sides to report
  */
 export function summarizeCoverage(input: CoverageSummaryInput): CoverageSummary {
   return {
     ...(input.js ? summarizeScripts(input) : {}),
-    ...(input.css ? summarizeRules(input.rules) : {}),
+    ...(input.css ? summarizeRules(input) : {}),
   };
 }

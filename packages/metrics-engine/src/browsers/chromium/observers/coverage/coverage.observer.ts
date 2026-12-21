@@ -19,6 +19,10 @@ import {
   isPreciseCoverageResult,
   isRuleUsageResult,
   isScriptSourceResult,
+  isStyleSheetAddedEvent,
+  isStyleSheetRemovedEvent,
+  isStyleSheetTextResult,
+  pageStyleSheetOrigin,
   skippedScriptUrlPrefixes,
   summarizeCoverage,
 } from '../../../../helpers/performance/coverage-summary';
@@ -39,6 +43,8 @@ export class CoverageObserver implements ChromiumMetricObserver {
   private readonly options: CoverageObserverOptions = {...defaultCoverageObserverOptions};
 
   private readonly startLock = new Lock();
+
+  private readonly styleSheets = new WeakMap<CDP.Client, Set<string>>();
 
   constructor(options?: Partial<CoverageObserverOptions>) {
     assignConfig(this.options, options);
@@ -65,6 +71,7 @@ export class CoverageObserver implements ChromiumMetricObserver {
       }
 
       if (this.options.css) {
+        this.trackStyleSheets(developmentTools);
         await developmentTools.CSS.startRuleUsageTracking();
       }
     } catch (error: unknown) {
@@ -85,10 +92,12 @@ export class CoverageObserver implements ChromiumMetricObserver {
   public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     try {
       const scripts = this.options.js ? await this.takeScriptCoverage(developmentTools) : [];
-      const scriptLengths = await this.readScriptLengths(scripts, developmentTools);
+      const scriptLengths = await this.readLengths(scripts.map(script => script.scriptId), async scriptId => this.readScriptLength(scriptId, developmentTools));
+      const styleSheetIds = this.options.css ? [...this.styleSheets.get(developmentTools) ?? []] : [];
       const rules = this.options.css ? await this.takeRuleUsage(developmentTools) : [];
+      const styleSheetLengths = await this.readLengths(styleSheetIds, async styleSheetId => this.readStyleSheetLength(styleSheetId, developmentTools));
       Object.assign(accumulator, summarizeCoverage({
-        js: this.options.js, css: this.options.css, scripts, scriptLengths, rules,
+        js: this.options.js, css: this.options.css, scripts, scriptLengths, rules, styleSheetLengths,
       }));
     } catch (error: unknown) {
       throw new Error(`CoverageObserver.onStop command failed: ${String(error)}`, {cause: error});
@@ -116,24 +125,22 @@ export class CoverageObserver implements ChromiumMetricObserver {
   }
 
   /**
-   * Reads the length of each script; a script whose source cannot be read is left out, so it counts on neither side
+   * Reads the length of each script or stylesheet; one whose length cannot be read is left out, so it counts on
+   * neither side
    *
-   * @param scripts covered scripts
-   * @param developmentTools CDP client of the page
+   * @param ids ids of the scripts or stylesheets
+   * @param readLength reads the length of one of them, undefined if it cannot
    */
-  private async readScriptLengths(scripts: ScriptCoverage[], developmentTools: CDP.Client): Promise<Map<string, number>> {
-    const lengths = await Promise.all(scripts.map(async script => ({
-      scriptId: script.scriptId,
-      length: await this.readScriptLength(script.scriptId, developmentTools),
-    })));
-    const scriptLengths = new Map<string, number>();
-    for (const {scriptId, length} of lengths) {
+  private async readLengths(ids: string[], readLength: (id: string) => Promise<number | undefined>): Promise<Map<string, number>> {
+    const lengths = await Promise.all(ids.map(async id => ({id, length: await readLength(id)})));
+    const lengthsById = new Map<string, number>();
+    for (const {id, length} of lengths) {
       if (length !== undefined) {
-        scriptLengths.set(scriptId, length);
+        lengthsById.set(id, length);
       }
     }
 
-    return scriptLengths;
+    return lengthsById;
   }
 
   /**
@@ -156,6 +163,54 @@ export class CoverageObserver implements ChromiumMetricObserver {
     }
 
     return response.scriptSource.length;
+  }
+
+  /**
+   * Keeps the stylesheets of a page from its first start on: Chromium announces a stylesheet once, when the page adds it
+   * after the CSS domain is enabled, and removes it again on a navigation, so a stylesheet without a used rule still
+   * counts as unused in a later step
+   *
+   * @param developmentTools CDP client of the page
+   */
+  private trackStyleSheets(developmentTools: CDP.Client): void {
+    if (this.styleSheets.has(developmentTools)) {
+      return;
+    }
+
+    const styleSheetIds = new Set<string>();
+    this.styleSheets.set(developmentTools, styleSheetIds);
+    developmentTools.CSS.styleSheetAdded((event: unknown) => {
+      if (isStyleSheetAddedEvent(event) && event.header.origin === pageStyleSheetOrigin) {
+        styleSheetIds.add(event.header.styleSheetId);
+      }
+    });
+    developmentTools.CSS.styleSheetRemoved((event: unknown) => {
+      if (isStyleSheetRemovedEvent(event)) {
+        styleSheetIds.delete(event.styleSheetId);
+      }
+    });
+  }
+
+  /**
+   * Reads the length of one stylesheet in characters, the unit of the rule offsets
+   *
+   * @param styleSheetId id of the stylesheet
+   * @param developmentTools CDP client of the page
+   */
+  private async readStyleSheetLength(styleSheetId: string, developmentTools: CDP.Client): Promise<number | undefined> {
+    let response: unknown;
+    try {
+      response = await developmentTools.CSS.getStyleSheetText({styleSheetId});
+    } catch (error: unknown) {
+      Logger.warning(`CoverageObserver skips stylesheet ${styleSheetId}, its text could not be read`, String(error));
+      return undefined;
+    }
+
+    if (!isStyleSheetTextResult(response)) {
+      throw new Error(`CSS.getStyleSheetText returned an unexpected payload for stylesheet ${styleSheetId}`);
+    }
+
+    return response.text.length;
   }
 
   /**

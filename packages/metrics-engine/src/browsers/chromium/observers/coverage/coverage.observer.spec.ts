@@ -25,8 +25,44 @@ const appScript = {
   ],
 };
 
+const pageStyleSheet = {header: {styleSheetId: 's', origin: 'regular'}};
+
+/**
+ * Lets a spec announce and remove stylesheets on the fixture, as Chromium does while the page loads and navigates
+ */
+const styleSheetEvents = (cdp: ChromiumCDPFixture) => {
+  const added: Array<(event: unknown) => void> = [];
+  const removed: Array<(event: unknown) => void> = [];
+  cdp.CSS.styleSheetAdded.mockImplementation((listener: (event: unknown) => void) => {
+    added.push(listener);
+    return () => {};
+  });
+  cdp.CSS.styleSheetRemoved.mockImplementation((listener: (event: unknown) => void) => {
+    removed.push(listener);
+    return () => {};
+  });
+  return {
+    add(event: unknown) {
+      for (const listener of added) {
+        listener(event);
+      }
+    },
+    remove(event: unknown) {
+      for (const listener of removed) {
+        listener(event);
+      }
+    },
+  };
+};
+
 const coveredPage = () => {
   const cdp = new ChromiumCDPFixture();
+  const events = styleSheetEvents(cdp);
+  cdp.CSS.startRuleUsageTracking.mockImplementation(async () => {
+    events.add(pageStyleSheet);
+    return {};
+  });
+  cdp.CSS.getStyleSheetText.mockResolvedValue({text: 'x'.repeat(40)});
   cdp.Profiler.takePreciseCoverage.mockResolvedValue({result: [appScript]});
   cdp.Debugger.getScriptSource.mockResolvedValue({scriptSource: 'x'.repeat(100)});
   cdp.CSS.stopRuleUsageTracking.mockResolvedValue({
@@ -92,10 +128,13 @@ describe('CoverageObserver', () => {
     const order = [
       cdp.Debugger.enable,
       cdp.Profiler.startPreciseCoverage,
+      cdp.CSS.styleSheetAdded,
+      cdp.CSS.styleSheetRemoved,
       cdp.CSS.startRuleUsageTracking,
       cdp.Profiler.takePreciseCoverage,
       cdp.Profiler.stopPreciseCoverage,
       cdp.CSS.stopRuleUsageTracking,
+      cdp.CSS.getStyleSheetText,
     ].flatMap(command => command.mock.invocationCallOrder);
 
     expect({
@@ -104,7 +143,7 @@ describe('CoverageObserver', () => {
       coverageStart: cdp.Profiler.startPreciseCoverage.mock.calls,
       disable: cdp.Profiler.disable.mock.calls.length,
     }).toStrictEqual({
-      calls: 6,
+      calls: 9,
       sorted: order,
       coverageStart: [[{callCount: false, detailed: false}]],
       disable: 0,
@@ -151,6 +190,63 @@ describe('CoverageObserver', () => {
       profilerCalls: 0,
       accumulator: {
         cssTotalBytes: 40, cssUsedBytes: 10, cssUnusedBytes: 30, cssUnusedPercent: 75,
+      },
+    });
+  });
+
+  it('should keep the stylesheets of the page across steps, without injected and removed ones', async () => {
+    const cdp = new ChromiumCDPFixture();
+    const events = styleSheetEvents(cdp);
+    cdp.CSS.getStyleSheetText.mockResolvedValue({text: 'x'.repeat(79)});
+    const observer = new nativeChromiumObservers.coverage({js: false});
+    const firstStep = {};
+    const secondStep = {};
+
+    await observer.onStart({}, cdp.client);
+    events.add(pageStyleSheet);
+    events.add({header: {styleSheetId: 'r', origin: 'regular'}});
+    events.add({header: {styleSheetId: 'i', origin: 'injected'}});
+    events.add({header: null});
+    await observer.onStop(firstStep, cdp.client);
+    events.remove({styleSheetId: 'r'});
+    events.remove({});
+    await observer.onStart({}, cdp.client);
+    await observer.onStop(secondStep, cdp.client);
+
+    expect({
+      subscriptions: cdp.CSS.styleSheetAdded.mock.calls.length + cdp.CSS.styleSheetRemoved.mock.calls.length,
+      texts: cdp.CSS.getStyleSheetText.mock.calls,
+      firstStep,
+      secondStep,
+    }).toStrictEqual({
+      subscriptions: 2,
+      texts: [[{styleSheetId: 's'}], [{styleSheetId: 'r'}], [{styleSheetId: 's'}]],
+      firstStep: {
+        cssTotalBytes: 158, cssUsedBytes: 0, cssUnusedBytes: 158, cssUnusedPercent: 100,
+      },
+      secondStep: {
+        cssTotalBytes: 79, cssUsedBytes: 0, cssUnusedBytes: 79, cssUnusedPercent: 100,
+      },
+    });
+  });
+
+  it('should leave out a stylesheet whose text cannot be read and count no CSS without a start', async () => {
+    const cdp = coveredPage();
+    cdp.CSS.getStyleSheetText.mockRejectedValueOnce(new Error('No style sheet with given id found'));
+    const observer = new nativeChromiumObservers.coverage({js: false});
+    const afterFailedRead = {};
+    const withoutStart = {};
+
+    await observer.onStart({}, cdp.client);
+    await observer.onStop(afterFailedRead, cdp.client);
+    await observer.onStop(withoutStart, new ChromiumCDPFixture().client);
+
+    expect({afterFailedRead, withoutStart}).toStrictEqual({
+      afterFailedRead: {
+        cssTotalBytes: 0, cssUsedBytes: 0, cssUnusedBytes: 0, cssUnusedPercent: 0,
+      },
+      withoutStart: {
+        cssTotalBytes: 0, cssUsedBytes: 0, cssUnusedBytes: 0, cssUnusedPercent: 0,
       },
     });
   });

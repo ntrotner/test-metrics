@@ -7,6 +7,9 @@ import {
   isPreciseCoverageResult,
   isRuleUsageResult,
   isScriptSourceResult,
+  isStyleSheetAddedEvent,
+  isStyleSheetRemovedEvent,
+  isStyleSheetTextResult,
 } from './coverage-summary.guards';
 
 const script = {
@@ -81,7 +84,8 @@ describe('coverage summary guards', () => {
       {ruleUsage: [{...rule, startOffset: -2}]},
       {ruleUsage: [{...rule, endOffset: Number.NaN}]},
       {ruleUsage: [{...rule, startOffset: 30, endOffset: 10}]},
-    ].map(response => isRuleUsageResult(response))).toStrictEqual([false, false, false, false, false, false, false]);
+      {ruleUsage: [{...rule, styleSheetId: 3}]},
+    ].map(response => isRuleUsageResult(response))).toStrictEqual([false, false, false, false, false, false, false, false]);
   });
 
   it('accepts a script source result, also an empty source or one with bytecode', () => {
@@ -100,5 +104,39 @@ describe('coverage summary guards', () => {
       {scriptSource: null},
       ['function run() {}'],
     ].map(response => isScriptSourceResult(response))).toStrictEqual([false, false, false, false, false]);
+  });
+
+  it('accepts a stylesheet text result, also an empty one, and rejects one without text', () => {
+    expect([
+      {text: '.used { color: red; }'},
+      {text: ''},
+      null,
+      {},
+      {text: 79},
+    ].map(response => isStyleSheetTextResult(response))).toStrictEqual([true, true, false, false, false]);
+  });
+
+  it('accepts a stylesheet added event with extra header fields and rejects one without id or origin', () => {
+    const header = {
+      styleSheetId: '3', origin: 'regular', title: 'app.css', length: 79,
+    };
+
+    expect([
+      {header},
+      null,
+      {},
+      {header: null},
+      {header: {...header, styleSheetId: 3}},
+      {header: {styleSheetId: '3'}},
+    ].map(event => isStyleSheetAddedEvent(event))).toStrictEqual([true, false, false, false, false, false]);
+  });
+
+  it('accepts a stylesheet removed event and rejects one without id', () => {
+    expect([
+      {styleSheetId: '3'},
+      null,
+      {},
+      {styleSheetId: 3},
+    ].map(event => isStyleSheetRemovedEvent(event))).toStrictEqual([true, false, false, false]);
   });
 });

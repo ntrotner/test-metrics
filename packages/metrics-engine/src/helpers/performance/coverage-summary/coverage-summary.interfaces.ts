@@ -41,9 +41,10 @@ export type PreciseCoverageResult = {
 };
 
 /**
- * Range of a CSS rule of `CSS.stopRuleUsageTracking`
+ * Range of a CSS rule of `CSS.stopRuleUsageTracking`, its offsets within the stylesheet it belongs to
  */
 export type RuleUsage = OffsetRange & {
+  styleSheetId: string;
   used: boolean;
 };
 
@@ -62,6 +63,30 @@ export type ScriptSourceResult = {
 };
 
 /**
+ * Result of `CSS.getStyleSheetText`, whose length is the size of the stylesheet
+ */
+export type StyleSheetTextResult = {
+  text: string;
+};
+
+/**
+ * Event `CSS.styleSheetAdded`, reduced to the fields that tell which stylesheets the page shipped
+ */
+export type StyleSheetAddedEvent = {
+  header: {
+    styleSheetId: string;
+    origin: string;
+  };
+};
+
+/**
+ * Event `CSS.styleSheetRemoved`
+ */
+export type StyleSheetRemovedEvent = {
+  styleSheetId: string;
+};
+
+/**
  * What a coverage summary counts: the covered scripts and their lengths, the rules, and which sides to report
  */
 export type CoverageSummaryInput = {
@@ -74,6 +99,11 @@ export type CoverageSummaryInput = {
    */
   scriptLengths: ReadonlyMap<string, number>;
   rules: RuleUsage[];
+
+  /**
+   * Length of each stylesheet of the page by its id; the rules of any other stylesheet count on neither side
+   */
+  styleSheetLengths: ReadonlyMap<string, number>;
 };
 
 /**
@@ -93,7 +123,7 @@ export type CoverageSummary = {
   cssUnusedBytes?: number;
 
   /**
-   * Share of unused CSS rule ranges, 0 to 100 with two decimals, 0 without any rule
+   * Share of unused CSS, 0 to 100 with two decimals, 0 without any stylesheet
    */
   cssUnusedPercent?: number;
 };

@@ -31,17 +31,26 @@ const jsInput = (scripts: ScriptCoverage[], scriptLengths: Array<[string, number
   scripts,
   scriptLengths: new Map(scriptLengths),
   rules: [],
+  styleSheetLengths: new Map(),
 });
 
 /**
- * Input of CSS only, with the rules
+ * Input of CSS only, with the rules and the lengths of the stylesheets
  */
-const cssInput = (rules: RuleUsage[]): CoverageSummaryInput => ({
+const cssInput = (rules: RuleUsage[], styleSheetLengths: Array<[string, number]>): CoverageSummaryInput => ({
   js: false,
   css: true,
   scripts: [],
   scriptLengths: new Map(),
   rules,
+  styleSheetLengths: new Map(styleSheetLengths),
+});
+
+/**
+ * Rule of the stylesheet `a`
+ */
+const rule = (startOffset: number, endOffset: number, used: boolean): RuleUsage => ({
+  styleSheetId: 'a', startOffset, endOffset, used,
 });
 
 describe('summarizeCoverage', () => {
@@ -205,39 +214,67 @@ describe('summarizeCoverage', () => {
     expect(summary).toStrictEqual({});
   });
 
-  it('counts the ranges of used rules as used and those of unused rules as unused', () => {
-    const summary = summarizeCoverage(cssInput([
-      {startOffset: 0, endOffset: 30, used: true},
-      {startOffset: 40, endOffset: 50, used: false},
-    ]));
+  it('counts the ranges of used rules as used and the rest of the stylesheet as unused', () => {
+    const summary = summarizeCoverage(cssInput([rule(0, 30, true), rule(40, 50, false)], [['a', 50]]));
 
     expect(summary).toStrictEqual({
-      cssTotalBytes: 40,
+      cssTotalBytes: 50,
       cssUsedBytes: 30,
-      cssUnusedBytes: 10,
-      cssUnusedPercent: 25,
+      cssUnusedBytes: 20,
+      cssUnusedPercent: 40,
     });
   });
 
   it('counts a rule nested in a used rule once, overlapping ranges merged', () => {
     const summary = summarizeCoverage(cssInput([
-      {startOffset: 0, endOffset: 100, used: true},
-      {startOffset: 20, endOffset: 40, used: true},
-      {startOffset: 50, endOffset: 80, used: false},
-      {startOffset: 120, endOffset: 160, used: false},
-      {startOffset: 130, endOffset: 150, used: false},
-    ]));
+      rule(0, 100, true),
+      rule(20, 40, true),
+      rule(50, 80, false),
+      rule(120, 160, false),
+    ], [['a', 160]]));
 
     expect(summary).toStrictEqual({
-      cssTotalBytes: 140,
+      cssTotalBytes: 160,
       cssUsedBytes: 100,
-      cssUnusedBytes: 40,
-      cssUnusedPercent: 28.57,
+      cssUnusedBytes: 60,
+      cssUnusedPercent: 37.5,
     });
   });
 
-  it('reports 0 percent instead of NaN without any rule', () => {
-    const summary = summarizeCoverage(cssInput([]));
+  it('counts a stylesheet without any reported rule as unused and leaves out the rules of unknown stylesheets', () => {
+    const summary = summarizeCoverage(cssInput([
+      rule(0, 10, true),
+      {
+        styleSheetId: 'c', startOffset: 0, endOffset: 50, used: true,
+      },
+    ], [['a', 20], ['b', 30]]));
+
+    expect(summary).toStrictEqual({
+      cssTotalBytes: 50,
+      cssUsedBytes: 10,
+      cssUnusedBytes: 40,
+      cssUnusedPercent: 80,
+    });
+  });
+
+  it('keeps the offsets of each stylesheet apart and clamps a rule to its stylesheet', () => {
+    const summary = summarizeCoverage(cssInput([
+      rule(0, 10, true),
+      {
+        styleSheetId: 'b', startOffset: 0, endOffset: 40, used: true,
+      },
+    ], [['a', 10], ['b', 20]]));
+
+    expect(summary).toStrictEqual({
+      cssTotalBytes: 30,
+      cssUsedBytes: 30,
+      cssUnusedBytes: 0,
+      cssUnusedPercent: 0,
+    });
+  });
+
+  it('reports 0 percent instead of NaN without any stylesheet', () => {
+    const summary = summarizeCoverage(cssInput([rule(0, 10, true)], []));
 
     expect(summary).toStrictEqual({
       cssTotalBytes: 0,
@@ -250,7 +287,8 @@ describe('summarizeCoverage', () => {
   it('writes no CSS keys when CSS is disabled', () => {
     const summary = summarizeCoverage({
       ...jsInput([script('1', [[{startOffset: 0, endOffset: 10, count: 1}]])], [['1', 10]]),
-      rules: [{startOffset: 0, endOffset: 10, used: false}],
+      rules: [rule(0, 10, false)],
+      styleSheetLengths: new Map([['a', 10]]),
     });
 
     expect(summary).toStrictEqual({
@@ -265,7 +303,8 @@ describe('summarizeCoverage', () => {
     const summary = summarizeCoverage({
       ...jsInput([script('1', [[{startOffset: 0, endOffset: 10, count: 1}]])], [['1', 10]]),
       css: true,
-      rules: [{startOffset: 0, endOffset: 10, used: false}],
+      rules: [rule(0, 10, false)],
+      styleSheetLengths: new Map([['a', 10]]),
     });
 
     expect(summary).toStrictEqual({
@@ -284,7 +323,8 @@ describe('summarizeCoverage', () => {
     const summary = summarizeCoverage({
       ...jsInput([script('1', [[{startOffset: 0, endOffset: 10, count: 1}]])], [['1', 10]]),
       js: false,
-      rules: [{startOffset: 0, endOffset: 10, used: true}],
+      rules: [rule(0, 10, true)],
+      styleSheetLengths: new Map([['a', 10]]),
     });
 
     expect(summary).toStrictEqual({});

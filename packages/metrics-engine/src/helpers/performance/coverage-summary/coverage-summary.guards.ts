@@ -7,6 +7,9 @@ import {
   type RuleUsageResult,
   type ScriptCoverage,
   type ScriptSourceResult,
+  type StyleSheetAddedEvent,
+  type StyleSheetRemovedEvent,
+  type StyleSheetTextResult,
 } from './coverage-summary.interfaces';
 
 /**
@@ -95,7 +98,10 @@ export function isPreciseCoverageResult(response: unknown): response is PreciseC
  * @param rule protocol value
  */
 function isRuleUsage(rule: unknown): rule is RuleUsage {
-  return isRecord(rule) && isOffsetRange(rule) && typeof rule['used'] === 'boolean';
+  return isRecord(rule)
+    && typeof rule['styleSheetId'] === 'string'
+    && isOffsetRange(rule)
+    && typeof rule['used'] === 'boolean';
 }
 
 /**
@@ -114,4 +120,34 @@ export function isRuleUsageResult(response: unknown): response is RuleUsageResul
  */
 export function isScriptSourceResult(response: unknown): response is ScriptSourceResult {
   return isRecord(response) && typeof response['scriptSource'] === 'string';
+}
+
+/**
+ * Whether a response of `CSS.getStyleSheetText` carries the text, whose length sizes the stylesheet
+ *
+ * @param response response of the protocol call
+ */
+export function isStyleSheetTextResult(response: unknown): response is StyleSheetTextResult {
+  return isRecord(response) && typeof response['text'] === 'string';
+}
+
+/**
+ * Whether a protocol event announces a stylesheet with its id and origin
+ *
+ * @param event parameters of `CSS.styleSheetAdded`
+ */
+export function isStyleSheetAddedEvent(event: unknown): event is StyleSheetAddedEvent {
+  return isRecord(event)
+    && isRecord(event['header'])
+    && typeof event['header']['styleSheetId'] === 'string'
+    && typeof event['header']['origin'] === 'string';
+}
+
+/**
+ * Whether a protocol event names the stylesheet it removes
+ *
+ * @param event parameters of `CSS.styleSheetRemoved`
+ */
+export function isStyleSheetRemovedEvent(event: unknown): event is StyleSheetRemovedEvent {
+  return isRecord(event) && typeof event['styleSheetId'] === 'string';
 }

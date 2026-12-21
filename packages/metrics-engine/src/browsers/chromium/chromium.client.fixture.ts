@@ -33,6 +33,9 @@ export class ChromiumCDPFixture {
   };
 
   public CSS = {
+    styleSheetAdded: vi.fn().mockReturnValue(() => {}),
+    styleSheetRemoved: vi.fn().mockReturnValue(() => {}),
+    getStyleSheetText: vi.fn().mockReturnValue(Promise.resolve({text: ''})),
     startRuleUsageTracking: vi.fn().mockReturnValue(Promise.resolve({})),
     stopRuleUsageTracking: vi.fn().mockReturnValue(Promise.resolve({ruleUsage: []})),
   };
