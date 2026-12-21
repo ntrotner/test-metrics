@@ -156,11 +156,11 @@ describe('Run history', () => {
         members: [...members],
       }).toStrictEqual({
         runs: [
-          ['performance-run-42-shards-2', 'performance-run-42-shards-2.json', 1000, ['shard-1', 'shard-2'], undefined],
+          ['performance-run-42-a1d0c6e8-shards-2', 'performance-run-42-a1d0c6e8-shards-2.json', 1000, ['shard-1', 'shard-2'], undefined],
           ['plain', 'plain.json', 1500, ['case'], undefined],
         ],
         excluded: [],
-        members: [['performance-run-42-shards-2.json', ['shard-1.json', 'shard-2.json']]],
+        members: [['performance-run-42-a1d0c6e8-shards-2.json', ['shard-1.json', 'shard-2.json']]],
       });
     });
 
@@ -211,11 +211,11 @@ describe('Run history', () => {
       const {runs, excluded, members} = await loadHistory(historyDir, []);
 
       expect({runs: runs.map(run => run.id), excluded, members: [...members]}).toStrictEqual({
-        runs: ['performance-run-7-shards-1', 'performance-run-8-shards-1'],
+        runs: ['performance-run-7-8f14e45f-shards-1', 'performance-run-8-c9f0f895-shards-1'],
         excluded: [{file: 'run-7-of-2.json', reason: 'Shard group 1/2 incomplete (ciRunId 7, 1 of 2 shards)'}],
         members: [
-          ['performance-run-7-shards-1.json', ['run-7.json']],
-          ['performance-run-8-shards-1.json', ['run-8.json']],
+          ['performance-run-7-8f14e45f-shards-1.json', ['run-7.json']],
+          ['performance-run-8-c9f0f895-shards-1.json', ['run-8.json']],
         ],
       });
     });

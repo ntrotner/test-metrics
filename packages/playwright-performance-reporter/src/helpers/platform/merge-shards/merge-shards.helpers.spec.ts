@@ -148,7 +148,7 @@ describe('mergeShards', () => {
   it('should write the merged record equal to the pure merge of the shard records', async () => {
     const dirs = [validShard({current: 2, total: 2}), validShard({current: 1, total: 2})];
     const historyDir = path.join(root, 'history');
-    const settings = {id: 'performance-run-42-shards-2', file: 'performance-run-42-shards-2.json', allowPartial: false};
+    const settings = {id: 'performance-run-42-a1d0c6e8-shards-2', file: 'performance-run-42-a1d0c6e8-shards-2.json', allowPartial: false};
     const merged = {
       id: settings.id,
       file: settings.file,
@@ -165,7 +165,7 @@ describe('mergeShards', () => {
     expect({
       pure: mergeRuns([shardRecord({current: 2, total: 2}), shardRecord({current: 1, total: 2})], settings),
       result,
-      record: readJson(path.join(historyDir, 'performance-run-42-shards-2.json')),
+      record: readJson(path.join(historyDir, 'performance-run-42-a1d0c6e8-shards-2.json')),
     }).toStrictEqual({
       pure: {run: merged},
       result: {
@@ -178,7 +178,7 @@ describe('mergeShards', () => {
           path.join(root, 'out', 'performance-comparison.json'),
           path.join(root, 'out', 'performance-comparison.html'),
           path.join(root, 'out', 'performance-summary.md'),
-          path.join(historyDir, 'performance-run-42-shards-2.json'),
+          path.join(historyDir, 'performance-run-42-a1d0c6e8-shards-2.json'),
         ],
       },
       record: {version: 2, ...merged},
@@ -268,7 +268,7 @@ describe('mergeShards', () => {
 
     expect({
       result: {missing: result.missing, partial: result.partial},
-      record: readJson(path.join(historyDir, 'performance-run-42-shards-2.json')),
+      record: readJson(path.join(historyDir, 'performance-run-42-a1d0c6e8-shards-2.json')),
     }).toMatchObject({
       result: {missing: [2], partial: true},
       record: {version: 2, partial: true},
@@ -286,7 +286,7 @@ describe('mergeShards', () => {
 
     expect({out: filesBelow(options.outDir), history: filesBelow(options.historyDir)}).toStrictEqual({
       out: ['performance-aggregate.json', 'performance-comparison.html', 'performance-comparison.json', 'performance-summary.md'],
-      history: ['performance-run-42-shards-2.json'],
+      history: ['performance-run-42-a1d0c6e8-shards-2.json'],
     });
   });
 

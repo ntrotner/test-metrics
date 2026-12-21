@@ -57,7 +57,7 @@ Each shard of `--shard=i/n` runs its own reporter and reports only its own tests
 npx playwright-performance-reporter merge shard-1 shard-2 --history performance-history --out merged
 ```
 
-- Each `<dir>` is one shard's output with its `performance-history/` (`--history-folder`) and `performance-aggregate.json` (`--aggregate-file`). `--out` gets the merged aggregate, `performance-comparison.json`/`.html` and the summary (`--summary-file`); `--history` (outside every shard folder) gets the merged record `performance-run-<ciRunId>-shards-<total>.json`. `--json` prints the result or the error as JSON.
+- Each `<dir>` is one shard's output with its `performance-history/` (`--history-folder`) and `performance-aggregate.json` (`--aggregate-file`). `--out` gets the merged aggregate, `performance-comparison.json`/`.html` and the summary (`--summary-file`); `--history` (outside every shard folder) gets the merged record `performance-run-<ciRunId>-<hash>-shards-<total>.json`. `--json` prints the result or the error as JSON.
 - Exit `0` merged, `1` not mergeable (`MergeShardsError` codes `no-input`, `unsharded-record`, `total-mismatch`, `run-mismatch`, `invalid-shard`, `duplicate-shard`, `missing-shard`, `conditions-mismatch`, `history-overlap`), `2` usage or unexpected error. Nothing is written on failure.
 - Only `missing-shard` can be overridden, with `--allow-partial`: the run is `partial: true` and never a baseline.
 - Relative budgets belong on the merged run: `mergeShards({dirs, historyDir, budgets})` returns `budgets.violations` instead of failing. The CLI has no budget flag.
@@ -123,7 +123,7 @@ export default defineConfig({
 | Console / CI log | `Budget violation: ...` and `Budget rule skipped: ...` lines |
 | Markdown summary (`markdownSummaryPresenter`) | Overview: duration, key metrics and verdict per test and step, budget violations, skipped rules |
 | Comparison JSON (`performance-comparison.json`) | Every changed metric of every step against the baseline, with the series of runs |
-| `historyDir/<prefix>-<time>.json` | One compact record per run (`version: 2`): condensed and final values, Web Vitals attribution, top scripts, `metadata.commit`, `shard` of a sharded run; merged shard runs are `performance-run-<ciRunId>-shards-<total>.json` |
+| `historyDir/<prefix>-<time>.json` | One compact record per run (`version: 2`): condensed and final values, Web Vitals attribution, top scripts, `metadata.commit`, `shard` of a sharded run; merged shard runs are `performance-run-<ciRunId>-<hash>-shards-<total>.json` |
 | JSON aggregate / chunks | Raw values per target, e.g. `networkActivities`, `loafTopScripts`, `resourceTimings` |
 | Statistics JSON | Spread of every metric across `repeatEach` executions |
 | HAR, traces, heap snapshots | Files written by observers, linked from `chartPresenter` and `waterfallPresenter` |

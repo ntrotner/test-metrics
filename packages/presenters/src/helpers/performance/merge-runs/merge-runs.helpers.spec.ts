@@ -214,8 +214,8 @@ describe('Merge runs', () => {
       expect(grouped).toStrictEqual({
         runs: [
           {
-            id: 'performance-run-42-shards-2',
-            file: 'performance-run-42-shards-2.json',
+            id: 'performance-run-42-a1d0c6e8-shards-2',
+            file: 'performance-run-42-a1d0c6e8-shards-2.json',
             startedAt: 1001,
             metadata: {ciRunId: '42', commit: 'commit-1-of-2'},
             entities: {a: entity('a'), b: entity('b')},
@@ -223,7 +223,7 @@ describe('Merge runs', () => {
           unsharded,
         ],
         excluded: [],
-        members: new Map([['performance-run-42-shards-2.json', ['run-1-of-2.json', 'run-2-of-2.json']]]),
+        members: new Map([['performance-run-42-a1d0c6e8-shards-2.json', ['run-1-of-2.json', 'run-2-of-2.json']]]),
       });
     });
 
@@ -288,8 +288,8 @@ describe('Merge runs', () => {
       ]);
 
       expect({files: grouped.runs.map(run => run.file), members: grouped.members, excluded: grouped.excluded}).toStrictEqual({
-        files: ['performance-run-42-shards-1.json', 'performance-run-43-shards-1.json'],
-        members: new Map([['performance-run-42-shards-1.json', ['run-1-of-1.json']], ['performance-run-43-shards-1.json', ['next.json']]]),
+        files: ['performance-run-42-a1d0c6e8-shards-1.json', 'performance-run-43-17e62166-shards-1.json'],
+        members: new Map([['performance-run-42-a1d0c6e8-shards-1.json', ['run-1-of-1.json']], ['performance-run-43-17e62166-shards-1.json', ['next.json']]]),
         excluded: [{file: 'split.json', reason: 'Shard group 1/2 incomplete (ciRunId 42, 1 of 2 shards)'}],
       });
     });
@@ -297,7 +297,11 @@ describe('Merge runs', () => {
 
   describe('mergedRunFile', () => {
     it('should replace characters of the ciRunId that could leave the history folder', () => {
-      expect([mergedRunFile('42', 3), mergedRunFile('../a b/c', 2)]).toStrictEqual(['performance-run-42-shards-3.json', 'performance-run-___a_b_c-shards-2.json']);
+      expect([mergedRunFile('42', 3), mergedRunFile('../a b/c', 2)]).toStrictEqual(['performance-run-42-a1d0c6e8-shards-3.json', 'performance-run-___a_b_c-7e6fd3cd-shards-2.json']);
+    });
+
+    it('should keep ciRunIds apart that sanitize to the same characters', () => {
+      expect([mergedRunFile('a/b', 2), mergedRunFile('a_b', 2)]).toStrictEqual(['performance-run-a_b-a7e86136-shards-2.json', 'performance-run-a_b-dbf08e00-shards-2.json']);
     });
   });
 });

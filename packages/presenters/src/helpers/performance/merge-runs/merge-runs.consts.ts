@@ -17,3 +17,8 @@ export const mergedRunFilePrefix = 'performance-run';
  * Characters of a CI run id that are replaced in the file name of merged shards, so the id cannot leave the history folder
  */
 export const unsafeFileNameCharacters = /[^\w-]/g;
+
+/**
+ * Hex digits of the hash of a CI run id in the file name of merged shards, enough to keep ids apart that sanitize alike
+ */
+export const ciRunIdHashLength = 8;

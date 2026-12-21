@@ -1,5 +1,6 @@
 import path from 'node:path';
 import {
+  md5,
   unthrottledDescription,
 } from '@test-metrics/core';
 import {
@@ -7,6 +8,7 @@ import {
   type RunSummary,
 } from '../../../comparison/comparison.interfaces';
 import {
+  ciRunIdHashLength,
   ciRunIdMetadataKey,
   mergedRunFilePrefix,
   missingCiRunIdLabel,
@@ -196,13 +198,15 @@ export function mergeRuns(shards: readonly RunSummary[], settings: MergeRunsSett
 
 /**
  * File name of the merged shards of a CI run. It only depends on the CI run and the amount of shards,
- * so merging the same run again overwrites the record instead of adding one.
+ * so merging the same run again overwrites the record instead of adding one. The hash of the raw `ciRunId`
+ * keeps runs apart whose ids only differ in characters the sanitized part replaces.
  *
  * @param ciRunId CI run the shards were measured in
  * @param total amount of shards of the run
  */
 export function mergedRunFile(ciRunId: string, total: number): string {
-  return `${mergedRunFilePrefix}-${ciRunId.replaceAll(unsafeFileNameCharacters, '_')}-shards-${total}.json`;
+  const readableId = ciRunId.replaceAll(unsafeFileNameCharacters, '_');
+  return `${mergedRunFilePrefix}-${readableId}-${md5(ciRunId).slice(0, ciRunIdHashLength)}-shards-${total}.json`;
 }
 
 /**
