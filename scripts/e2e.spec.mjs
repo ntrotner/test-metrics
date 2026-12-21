@@ -9,7 +9,9 @@ import {
 } from 'node:test';
 import {
   checkExpectedFailure,
+  checkExpectedMetrics,
   expectedFailures,
+  expectedMetrics,
   expectedReports,
   latestVersion,
   parseArguments,
@@ -118,6 +120,45 @@ describe('e2e', () => {
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: undefined}), [
         `${config}: the JSON results of Playwright are missing`,
       ]);
+    });
+  });
+  describe('checkExpectedMetrics', () => {
+    const config = 'playwright.config.ts';
+    const expectation = expectedMetrics[config];
+    const aggregate = {
+      test: {
+        test: {
+          name: 'Dispatch store actions',
+          startMetrics: [],
+          stopMetrics: [],
+          samplingMetrics: [],
+        },
+        step: {
+          name: 'Dispatch an action',
+          startMetrics: [{metric: {'storeActions:count': 0}}],
+          stopMetrics: [{metric: {'storeActions:count': 1, 'storeActions:sequence': 'example/increment', 'storeActions:payloadDigest': 'abc'}}],
+          samplingMetrics: [],
+        },
+      },
+    };
+
+    it('passes an aggregate that holds every expected metric', () => {
+      assert.deepEqual(checkExpectedMetrics(config, expectation, aggregate), []);
+    });
+
+    it('reports the config and every metric the aggregate misses', () => {
+      const {step} = aggregate.test;
+      const withoutDigest = {
+        test: {step: {...step, startMetrics: [], stopMetrics: [{metric: {'storeActions:count': 1}}]}},
+      };
+      assert.deepEqual(checkExpectedMetrics(config, expectation, withoutDigest), [
+        `${config}: metric storeActions:sequence is missing in the aggregate report`,
+        `${config}: metric storeActions:payloadDigest is missing in the aggregate report`,
+      ]);
+    });
+
+    it('reports every metric if the aggregate report is missing', () => {
+      assert.equal(checkExpectedMetrics(config, expectation, undefined).length, 3);
     });
   });
 });

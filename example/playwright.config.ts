@@ -37,7 +37,8 @@ const PlaywrightPerformanceReporterOptions: Options = {
           new nativeChromiumObservers.allPerformanceMetrics(),
           new nativeChromiumObservers.webVitals(),
           new nativeChromiumObservers.navigationTiming(),
-          new nativeChromiumObservers.resourceTiming()
+          new nativeChromiumObservers.resourceTiming(),
+          new nativeChromiumObservers.storeActions()
         ],
       },
       onTestStep: {
@@ -50,7 +51,8 @@ const PlaywrightPerformanceReporterOptions: Options = {
           new nativeChromiumObservers.longTasks(),
           new nativeChromiumObservers.traceCapture({outputDir: './traces'}),
           new nativeChromiumObservers.longAnimationFrames(),
-          new nativeChromiumObservers.networkActivity({har: {outputDir: './har', filePrefix: 'step'}})
+          new nativeChromiumObservers.networkActivity({har: {outputDir: './har', filePrefix: 'step'}}),
+          new nativeChromiumObservers.storeActions()
         ],
       },
       sampling: {

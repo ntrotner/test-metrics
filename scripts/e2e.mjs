@@ -53,6 +53,40 @@ export const expectedFailures = {
 };
 
 /**
+ * Configs whose aggregate report has to hold metrics that an observer emits only if its page code ran,
+ * e.g. the store actions shim that has to be installed before the store of the page connects
+ */
+export const expectedMetrics = {
+  'playwright.config.ts': {
+    report: 'example-json-aggregate.json',
+    metrics: ['storeActions:count', 'storeActions:sequence', 'storeActions:payloadDigest'],
+  },
+};
+
+/**
+ * Failures of a config whose aggregate report misses an expected metric in every start, stop and sampling
+ * measurement of every test and step
+ *
+ * @param {string} config file name of the config
+ * @param {{metrics: string[]}} expectation entry of `expectedMetrics`
+ * @param {unknown} aggregate parsed report of the JSON aggregate presenter, undefined if it is missing or invalid
+ * @returns {string[]} failures
+ */
+export function checkExpectedMetrics(config, {metrics}, aggregate) {
+  const found = new Set();
+  for (const steps of Object.values(aggregate ?? {})) {
+    for (const performance of Object.values(steps ?? {})) {
+      const measurements = [...performance?.startMetrics ?? [], ...performance?.stopMetrics ?? [], ...performance?.samplingMetrics ?? []];
+      for (const key of measurements.flatMap(measurement => Object.keys(measurement?.metric ?? {}))) {
+        found.add(key);
+      }
+    }
+  }
+
+  return metrics.filter(metric => !found.has(metric)).map(metric => `${config}: metric ${metric} is missing in the aggregate report`);
+}
+
+/**
  * Options of the presenters that name a written report file
  */
 const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile):\s*'([^']+)'/g;
@@ -182,10 +216,10 @@ function runAndCapture(command, args, cwd) {
 }
 
 /**
- * Results of Playwright's JSON reporter, or undefined if the file is missing or invalid
+ * Parsed JSON report, e.g. the results of Playwright's JSON reporter, or undefined if the file is missing or invalid
  *
  * @param {string} file path of the file
- * @returns {PlaywrightResults | undefined} parsed results
+ * @returns {any} parsed report
  */
 function readResults(file) {
   try {
@@ -290,6 +324,11 @@ function runConfigs(scratchDir) {
 
     for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {
       failures.push(`${config}: report ${missing} was not written`);
+    }
+
+    const metricExpectation = expectedMetrics[config];
+    if (metricExpectation) {
+      failures.push(...checkExpectedMetrics(config, metricExpectation, readResults(path.join(scratchDir, metricExpectation.report))));
     }
   }
 
