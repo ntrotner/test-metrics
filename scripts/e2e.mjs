@@ -127,6 +127,26 @@ export function expectedReports(configPath) {
  */
 
 /**
+ * Failures of the JSON results of Playwright for a config whose tests all have to pass
+ *
+ * @param {string} config file name of the config
+ * @param {PlaywrightResults | undefined} results parsed JSON results of Playwright
+ * @returns {string[]} failures
+ */
+function resultFailures(config, results) {
+  if (results?.stats === undefined) {
+    return [`${config}: the JSON results of Playwright are missing`];
+  }
+
+  const {expected = 0, unexpected = 0} = results.stats;
+  if (expected === 0 || unexpected > 0) {
+    return [`${config}: ${unexpected} of ${expected + unexpected} test(s) failed, but every test has to pass`];
+  }
+
+  return [];
+}
+
+/**
  * Failures of a config that has to fail: it passes only if Playwright exits non-zero, the output names every expected
  * reason, every test passed and each report of `reportContents` matches its pattern, so a failing test, a crash or a
  * skipped rule doesn't count as the expected failure
@@ -146,14 +166,7 @@ export function checkExpectedFailure(config, {reasons, reportContents}, {status,
     failures.push(`${config}: the output does not match ${reason}`);
   }
 
-  if (results?.stats === undefined) {
-    failures.push(`${config}: the JSON results of Playwright are missing`);
-  } else {
-    const {expected = 0, unexpected = 0} = results.stats;
-    if (expected === 0 || unexpected > 0) {
-      failures.push(`${config}: ${unexpected} of ${expected + unexpected} test(s) failed, but every test has to pass`);
-    }
-  }
+  failures.push(...resultFailures(config, results));
 
   for (const [report, pattern] of Object.entries(reportContents)) {
     if (!pattern.test(reports[report] ?? '')) {

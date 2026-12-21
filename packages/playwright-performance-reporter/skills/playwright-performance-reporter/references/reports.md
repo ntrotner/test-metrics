@@ -12,6 +12,7 @@ Presenters are classes of `nativePresenters`, passed in `Options.presenters`. Ev
 | `comparisonPresenter` | `historyDir/<runFilePrefix>-<ISO time>.json` (compact record of the run), `performance-comparison.json` and `.html` in `outputDir` | `{historyDir, outputDir, runFilePrefix?, maxHistoryRuns?: 200, requiredMetrics?, comparedMetrics?, recentRuns?: 3, baselineWindow?: 20, relativeThreshold?: 0.1, zScoreThreshold?: 2, minBaselineRuns?: 3, bandPercentile?, visualReportOutputFile?, jsonReportOutputFile?, runSortValue?, runLabel?}` |
 | `markdownSummaryPresenter` | Markdown table: duration, metrics and verdict per test and step, then *Budget violations* and *Skipped budget rules*; appended to `$GITHUB_STEP_SUMMARY` | `{outputDir, outputFile, metrics?, comparison?: <the comparisonPresenter instance>, githubStepSummary?: true, title?}` |
 | `junitPresenter` | JUnit XML, written on close: a `<testcase>` per test (`classname` = `name` = title) and per step (`classname` = test name, `name` = step), duration and metrics as `<property>` (raw) and `<system-out>` (formatted), budget violations as `<failure type="BudgetViolation">` or in `<system-out>`; unmatched violations on a `Budget` testcase | `{outputDir, outputFile, metrics?, title?: 'Performance report', violationsAs?: 'failure' \| 'system-out'}` |
+| `csvPresenter` | CSV, written on close: header `test,step,metric,value,unit`, then a row per test or step and metric (the duration first as `duration`), the step cell empty for tests | `{outputDir, outputFile, metrics?}` |
 | `waterfallPresenter` | Self-contained HTML with a waterfall and transfer per domain of every HAR of `networkActivity({har})` | `{outputDir, outputFile, maxRequests?: 200}` |
 
 A custom presenter implements `PresenterWriter`: `write(chunk)`, `close()`, `delete()`, and optionally `onBudgetViolations`, `onBudgetSkipped` and `resolveBudgetRules` (how `comparisonPresenter` provides relative baselines).
@@ -22,6 +23,14 @@ One `<testsuites><testsuite>` with `tests`, `failures` (testcases with at least 
 
 ```bash
 grep -B1 '<failure' performance-junit.xml
+```
+
+## CSV report
+
+Values are raw numbers in the native unit of the metric (`unit` column: `ms`, `s`, `bytes`, `count`, `score`), written with `String(value)` independent of the locale; a `NaN` or infinite value leaves the cell empty, and a metric a row lacks gets no row. Tests and steps are named as in the JUnit report (`(repeat n)`, `(2)`, `(unknown test)`). Quoting follows RFC 4180: CRLF line ends, a cell quoted only if it holds `,`, `"`, CR or LF, quotes doubled. There is no title and there are no budget violations. The LCP of every step:
+
+```bash
+grep ',largestContentfulPaint,' performance.csv
 ```
 
 ## Raw measurements: chunks and aggregate

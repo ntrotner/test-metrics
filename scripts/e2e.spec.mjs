@@ -53,6 +53,7 @@ describe('e2e', () => {
         'example-chart-presenter.html',
         'example-comparison.html',
         'example-comparison.json',
+        'example-csv.csv',
         'example-json-aggregate.json',
         'example-json-writer.json',
         'example-junit.xml',

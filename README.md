@@ -197,7 +197,7 @@ test('open profile', async ({page}) => {
 
 Run `npx playwright test`. You get `performance.json` and `performance.html` in the working directory.
 
-A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures seven presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity with HAR files.
+A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures eight presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity with HAR files.
 
 ### How it works
 
@@ -659,9 +659,10 @@ The presenters are available as `nativePresenters.<name>`. The sources are in [`
 | `statisticsPresenter`   | JSON with count, min, max, mean, MAD and percentiles of every metric of every test and step across its executions, e.g. of `repeatEach` | `{outputDir: string; outputFile: string; percentiles?: number[] /* [0.5, 0.75, 0.95] */; includeRetries?: boolean /* false */; pretty?: boolean}` |
 | `markdownSummaryPresenter` | Markdown table of every test and step with duration, selected metrics, the verdict of a `comparisonPresenter` and the budget violations. Also appended to the GitHub Actions job summary | `MarkdownSummaryPresenterOptions`, see below |
 | `junitPresenter`        | JUnit XML with a testcase per test and step, their metrics as properties and in `system-out`, and every budget violation as a `<failure>`, for the test reports of GitLab and other CI tools | `JunitPresenterOptions`, see [below](#junitpresenter) |
+| `csvPresenter`          | CSV with a row per test or step and metric (`test,step,metric,value,unit`), raw values in their native unit, for spreadsheets and BI tools | `{outputDir: string; outputFile: string; metrics?: string[]}`, see [below](#csvpresenter) |
 | `waterfallPresenter`    | Self-contained HTML with a network waterfall and the transfer per domain of every HAR file of `networkActivity({har})`, linked to the HAR file | `{outputDir: string; outputFile: string; maxRequests?: number /* 200 */}` |
 
-`jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file in the constructor. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `comparisonPresenter` and `junitPresenter` create their folders themselves.
+`jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file in the constructor. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `comparisonPresenter`, `junitPresenter` and `csvPresenter` create their folders themselves.
 
 #### `comparisonPresenter`
 
@@ -771,6 +772,37 @@ The file holds one `<testsuites>` with one `<testsuite>` (`tests`, `failures`, `
 - **Budget violations**: with `violationsAs: 'failure'` every violation becomes a `<failure message="..." type="BudgetViolation">` of each testcase whose title is the name of the violation, with the line of the log as message and text. A violation that matches no testcase goes to a testcase named `Budget`. `failures` counts the testcases with at least one failure, so a run without budgets has `failures="0"`. *Skipped budget rules* (`onBudgetSkipped`) are not written.
 
 > **Note:** With `violationsAs: 'failure'` a test that Playwright passed shows up as failed in the test report of the CI if it breaks a budget. Use `violationsAs: 'system-out'` to keep the test green there and still read the violations in its output. The pass or fail of the Playwright test itself is not part of the file. The format follows what GitLab documents and what Playwright's `junit` reporter writes; Jenkins and Azure DevOps were not verified.
+
+#### `csvPresenter`
+
+Writes one CSV file on `close()` for spreadsheets and BI tools, with a row per test or step and metric.
+
+```ts
+presenters: [
+  new nativePresenters.csvPresenter({outputDir: './', outputFile: 'performance.csv'}),
+],
+```
+
+| Option       | Type       | Default                                                                                  | Description                                                                                       |
+|--------------|------------|------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| `outputDir`  | `string`   | none (required)                                                                          | Folder of the file, created if missing.                                                           |
+| `outputFile` | `string`   | none (required)                                                                          | File name of the report, e.g. `performance.csv`.                                                   |
+| `metrics`    | `string[]` | `['largestContentfulPaint', 'totalBlockingTime', 'JSHeapUsedSize', 'totalNetworkTransferSize']` | Metrics of every test and step besides the duration, from the latest `stopMetrics`, pages preferred. A metric a test or step doesn't have gets no row. |
+
+```csv
+test,step,metric,value,unit
+chromium > example.spec.ts > Navigate GitHub profile tabs,,duration,21070,ms
+chromium > example.spec.ts > Navigate GitHub profile tabs,Open profile,duration,1930,ms
+chromium > example.spec.ts > Navigate GitHub profile tabs,Open profile,largestContentfulPaint,1620,ms
+chromium > example.spec.ts > Navigate GitHub profile tabs,Open profile,JSHeapUsedSize,11219763,bytes
+```
+
+- **Columns**: `test` is the test, `step` the step (empty in the rows of the test itself), `metric` the metric name, the duration first as `duration`, then the selected metrics in their order. `unit` is `ms`, `s`, `bytes`, `count` or `score`.
+- **Values**: raw numbers in the native unit of the metric (milliseconds, bytes, ...), written with `String(value)`, so the decimal separator is always a `.` whatever the locale, e.g. `1234.5`; a value that is not a finite number leaves the cell empty. Format or convert them in the spreadsheet.
+- **Names**: the same as the `classname` and `name` of the [`junitPresenter`](#junitpresenter), so both files name a test alike: `<title> (repeat n)` for repeats, `<step> (2)` for a step title used twice in one test, `(unknown test)` for a step without a measured test.
+- **Quoting**: [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), lines end with CRLF, and a cell is quoted only if it holds a comma, a double quote or a line break, a quote doubled inside it (`"Open ""Settings"", then save"`).
+
+The file has no title and holds no budget violations; read them from the log, the [`markdownSummaryPresenter`](#markdownsummarypresenter) or the [`junitPresenter`](#junitpresenter).
 
 #### GitHub Actions
 

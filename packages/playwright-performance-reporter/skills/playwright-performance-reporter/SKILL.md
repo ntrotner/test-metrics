@@ -31,6 +31,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Track every metric across runs | `comparisonPresenter({historyDir, outputDir})` | Verdict per test and step (`regressed`, `improved`, `noisy`, ...), HTML chart across runs, compact history |
 | Summary for a pull request | `markdownSummaryPresenter({comparison})` | Markdown table with verdicts and budget violations, appended to the GitHub Actions job summary |
 | Test reports of GitLab and other CI tools | `junitPresenter({outputDir, outputFile, violationsAs?})` | JUnit XML: a testcase per test and step with its metrics, a budget violation as `<failure type="BudgetViolation">` (shows a passed test as failed; `violationsAs: 'system-out'` avoids it) |
+| Metrics in a spreadsheet or BI tool | `csvPresenter({outputDir, outputFile, metrics?})` | CSV `test,step,metric,value,unit`, a row per test or step and metric, raw values in their native unit |
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
 | Parallel workers, sharding | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
 | Anything else over CDP | A class implementing `ChromiumMetricObserver` or `PresenterWriter` | Custom metrics and output formats |
@@ -109,6 +110,7 @@ export default defineConfig({
 | Console / CI log | `Budget violation: ...` and `Budget rule skipped: ...` lines |
 | Markdown summary (`markdownSummaryPresenter`) | Overview: duration, key metrics and verdict per test and step, budget violations, skipped rules |
 | JUnit XML (`junitPresenter`) | Testcases per test and step with duration and metrics as `<property>`, budget violations as `<failure>` |
+| CSV (`csvPresenter`) | A row per test or step and metric with its raw value and unit, no budget violations |
 | Comparison JSON (`performance-comparison.json`) | Every changed metric of every step against the baseline, with the series of runs |
 | `historyDir/<prefix>-<time>.json` | One compact record per run: condensed and final values, Web Vitals attribution, top scripts, `metadata.commit` |
 | JSON aggregate / chunks | Raw values per target, e.g. `networkActivities`, `loafTopScripts`, `resourceTimings` |

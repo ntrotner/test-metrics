@@ -110,7 +110,7 @@ Run them from the repository root with pnpm; the full table is in the README und
 
 `example/` shows how the reporter integrates with a Playwright project, and it is the best way to see how the options in a config affect the output.
 
-- **`example/playwright.config.ts`**: The main config. It registers the reporter with seven presenters (JSON chunk, JSON aggregate, chart, comparison, Markdown summary, waterfall, JUnit), a budget, observers for `onTest`, `onTestStep` and sampling, and launches Chromium with `--remote-debugging-port=9222`, which the port mode needs for CDP.
+- **`example/playwright.config.ts`**: The main config. It registers the reporter with eight presenters (JSON chunk, JSON aggregate, chart, comparison, Markdown summary, waterfall, JUnit, CSV), a budget, observers for `onTest`, `onTestStep` and sampling, and launches Chromium with `--remote-debugging-port=9222`, which the port mode needs for CDP.
 - **`example/playwright.multi-worker.config.ts`**: Parallel workers, each on its own debugging port (`tests-multi-worker/`).
 - **`example/playwright.fixture-mode.config.ts`**: `mode: 'fixture'`, measured inside the workers (`tests-fixture-mode/`, options in `performance-options.fixture-mode.ts`).
 - **`example/playwright.budget-failure.config.ts`**: Budgets that can never be met, so the run always fails although its test passes (`tests-budget-failure/`, options in `performance-options.budget-failure.ts`, `pnpm run test:budget-failure`). It is the expected failure of the e2e suite and uses the fixture mode, as the port mode occasionally misses every measurement of a test this short.
@@ -134,6 +134,7 @@ The example is a member of the workspace and depends on the reporter via `worksp
 - `example-comparison.json` / `example-comparison.html`: The latest run compared against the previous runs in `performance-history/`. Run the example at least twice to get a baseline, and four times to separate noise from real changes.
 - `example-summary.md`: The Markdown summary with the verdicts of the comparison.
 - `example-junit.xml`: The JUnit XML report, a testcase per test and step with its metrics and the budget violations as failures.
+- `example-csv.csv`: The CSV of the same tests and steps, a row per metric in its native unit.
 - `example-waterfall.html`: The network waterfalls of the HAR files in `har/`, one per step (`networkActivity({har})` in `onTestStep`).
 - `traces/`: The Chrome traces of `traceCapture`.
 
