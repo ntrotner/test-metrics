@@ -11,6 +11,7 @@ import {
   vi,
 } from 'vitest';
 import {
+  Logger,
   type ResultAccumulator,
 } from '@test-metrics/core';
 import {
@@ -99,8 +100,10 @@ describe('CSV presenter', () => {
 
   it('returns false when the file cannot be written', async () => {
     vi.spyOn(fs.promises, 'writeFile').mockRejectedValue(new Error('disk full'));
+    const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
     const {closed} = await run();
 
-    expect(closed).toBe(false);
+    expect({closed, logged: error.mock.calls.map(([message]) => String(message))})
+      .toStrictEqual({closed: false, logged: ['Failed to write CSV report: Error: disk full']});
   });
 });

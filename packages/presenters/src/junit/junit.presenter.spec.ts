@@ -12,6 +12,7 @@ import {
 } from 'vitest';
 import {
   type BudgetViolation,
+  Logger,
   type ResultAccumulator,
 } from '@test-metrics/core';
 import {
@@ -46,6 +47,7 @@ describe('JUnit presenter', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     fs.rmSync(outputDir, {recursive: true, force: true});
   });
 
@@ -134,7 +136,6 @@ describe('JUnit presenter', () => {
     fs.rmSync(filePath);
 
     expect({closed: await presenter.close(), exists: fs.existsSync(filePath), writes: writeFile.mock.calls.length}).toStrictEqual({closed: true, exists: false, writes: 1});
-    writeFile.mockRestore();
   });
 
   it('deletes the report', async () => {
@@ -144,10 +145,12 @@ describe('JUnit presenter', () => {
   });
 
   it('reports a failure to write', async () => {
+    const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
     const blocked = path.join(outputDir, 'blocked');
     fs.writeFileSync(blocked, '');
     const presenter = new nativePresenters.junitPresenter({outputDir: blocked, outputFile: 'junit.xml'});
 
-    expect(await presenter.close()).toBe(false);
+    expect({closed: await presenter.close(), logged: error.mock.calls.map(([message]) => String(message).split(':')[0])})
+      .toStrictEqual({closed: false, logged: ['Failed to write JUnit report']});
   });
 });
