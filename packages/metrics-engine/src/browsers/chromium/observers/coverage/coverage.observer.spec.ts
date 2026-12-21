@@ -1,8 +1,13 @@
 import {
+  afterEach,
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
+import {
+  Logger,
+} from '@test-metrics/core';
 import {
   ChromiumCDPFixture,
 } from '../../chromium.client.fixture';
@@ -113,6 +118,10 @@ const coveredPage = () => {
 };
 
 describe('CoverageObserver', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('should write the used and unused characters of JS and CSS', async () => {
     const cdp = coveredPage();
     const observer = new nativeChromiumObservers.coverage();
@@ -290,6 +299,43 @@ describe('CoverageObserver', () => {
 
     expect(error).toStrictEqual(new Error('CoverageObserver.onStart command failed: Error: Profiler is busy', {cause}));
     await expect(observer.onStart({}, cdp.client)).resolves.toBeUndefined();
+  });
+
+  it('should stop precise coverage and the CSS rule usage tracking when the start fails, logging a failed stop', async () => {
+    const cdp = coveredPage();
+    const cause = new Error('CSS agent is not enabled');
+    cdp.CSS.startRuleUsageTracking.mockRejectedValueOnce(cause);
+    cdp.CSS.stopRuleUsageTracking.mockRejectedValueOnce(new Error('Rule usage tracking is not started'));
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+
+    const error = await rejectionOf(new nativeChromiumObservers.coverage().onStart({}, cdp.client));
+
+    expect({
+      error,
+      preciseCoverageStops: cdp.Profiler.stopPreciseCoverage.mock.calls.length,
+      ruleUsageStops: cdp.CSS.stopRuleUsageTracking.mock.calls.length,
+      warnings: warning.mock.calls,
+    }).toStrictEqual({
+      error: new Error('CoverageObserver.onStart command failed: Error: CSS agent is not enabled', {cause}),
+      preciseCoverageStops: 1,
+      ruleUsageStops: 1,
+      warnings: [['CoverageObserver could not stop the CSS rule usage tracking after a failure', 'Error: Rule usage tracking is not started']],
+    });
+  });
+
+  it('should report the failure of taking the coverage when stopping precise coverage fails too', async () => {
+    const cdp = coveredPage();
+    const cause = new Error('Target closed');
+    cdp.Profiler.takePreciseCoverage.mockRejectedValueOnce(cause);
+    cdp.Profiler.stopPreciseCoverage.mockRejectedValueOnce(new Error('Precise coverage has not been started'));
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+
+    const error = await rejectionOf(new nativeChromiumObservers.coverage({css: false}).onStop({}, cdp.client));
+
+    expect({error, warnings: warning.mock.calls}).toStrictEqual({
+      error: new Error('CoverageObserver.onStop command failed: Error: Target closed', {cause}),
+      warnings: [['CoverageObserver could not stop the precise coverage after a failure', 'Error: Precise coverage has not been started']],
+    });
   });
 
   it('should stop precise coverage when taking it fails and wrap the error with its cause', async () => {
