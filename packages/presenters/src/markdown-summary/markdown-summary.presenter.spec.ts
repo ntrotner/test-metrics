@@ -216,17 +216,35 @@ describe('Markdown summary presenter', () => {
         key: 'case|Load page|0', kind: 'step', status: 'regressed', changes: [{metric: 'jsUnusedBytes', relativeChange: 0.5}],
       }],
     });
-    const presenter = new nativePresenters.markdownSummaryPresenter({
-      outputDir, outputFile: 'summary.md', metrics: ['jsUnusedPercent', 'cssUnusedPercent', 'cssUnusedBytes'], comparison: comparison.presenter,
-    });
-    await presenter.write({case: entry('Load page', 1000, 1100, [{metric: {jsUnusedPercent: 33.33, cssUnusedPercent: 50, cssUnusedBytes: 2048}}])});
-    await presenter.close();
-    const markdown = fs.readFileSync(path.join(outputDir, 'summary.md'), 'utf8');
+    const coverageChunk = {
+      case: entry('Load page', 1000, 1100, [{
+        metric: {
+          jsUnusedPercent: 33.33, cssUnusedPercent: 50, jsUnusedBytes: 4096, cssUnusedBytes: 2048,
+        },
+      }]),
+    };
+    const tableLines = async (options: Partial<ConstructorParameters<typeof nativePresenters.markdownSummaryPresenter>[0]>, outputFile: string) => {
+      const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile, ...options});
+      await presenter.write(coverageChunk);
+      await presenter.close();
+      return fs.readFileSync(path.join(outputDir, outputFile), 'utf8').split('\n').filter(line => line.startsWith('|'));
+    };
 
-    expect([
-      '| Test / step | Duration | JS unused % | CSS unused % | CSS unused | Verdict |',
-      '| Load page | 100 ms | 33.33 | 50 | 2.0 kB | 🔴 regressed (+50 % JS unused) |',
-    ].filter(part => !markdown.includes(part))).toStrictEqual([]);
+    expect({
+      coverage: await tableLines({metrics: ['jsUnusedPercent', 'cssUnusedPercent', 'jsUnusedBytes', 'cssUnusedBytes'], comparison: comparison.presenter}, 'coverage.md'),
+      defaults: await tableLines({}, 'defaults.md'),
+    }).toStrictEqual({
+      coverage: [
+        '| Test / step | Duration | JS unused % | CSS unused % | JS unused | CSS unused | Verdict |',
+        '|---|---:|---:|---:|---:|---:|---|',
+        '| Load page | 100 ms | 33.33 | 50 | 4.0 kB | 2.0 kB | 🔴 regressed (+50 % JS unused) |',
+      ],
+      defaults: [
+        '| Test / step | Duration | LCP | TBT | JS heap | Transfer |',
+        '|---|---:|---:|---:|---:|---:|',
+        '| Load page | 100 ms | – | – | – | – |',
+      ],
+    });
   });
 
   it('should append to the GitHub Actions job summary and write only once', async () => {
