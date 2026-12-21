@@ -69,6 +69,11 @@ describe('Event log helpers', () => {
       expect(normalizeEventText('took 12 ms at 345', rules)).toStrictEqual('took <n> ms at <n>');
     });
 
+    it('should throw for a pattern that is neither a string nor a RegExp', () => {
+      // @ts-expect-error -- an untyped config can pass any value as the pattern
+      expect(() => compileEventLogRules([{pattern: 42, replacement: ''}])).toThrow('eventLog normalize pattern must be a string or a RegExp, got number');
+    });
+
     it('should leave the RegExp of the caller unchanged', () => {
       const pattern = /\d+/i;
       compileEventLogRules([{pattern, replacement: ''}]);

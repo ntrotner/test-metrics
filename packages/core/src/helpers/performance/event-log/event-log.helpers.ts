@@ -16,17 +16,29 @@ import {
 } from './event-log.interfaces';
 
 /**
- * Compiles the rules once into global RegExps: a string matches literally, a RegExp keeps its flags plus `g`, without touching the caller's object
+ * Compiles the rules once into global RegExps: a string matches literally, a RegExp keeps its flags plus `g`, without touching the caller's object; a pattern of another type throws
  *
  * @param rules replacements from the options, in the order they run
  */
 export function compileEventLogRules(rules: readonly EventLogRule[]): CompiledEventLogRule[] {
-  return rules.map(({pattern, replacement}) => ({
-    pattern: typeof pattern === 'string'
-      ? new RegExp(pattern.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`), 'g')
-      : new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`),
-    replacement,
-  }));
+  return rules.map(({pattern, replacement}) => ({pattern: compileEventLogPattern(pattern), replacement}));
+}
+
+/**
+ * Global RegExp of one pattern; throws for anything else than a string or RegExp, which only an untyped config can pass
+ *
+ * @param pattern pattern of a rule
+ */
+function compileEventLogPattern(pattern: string | RegExp): RegExp {
+  if (typeof pattern === 'string') {
+    return new RegExp(pattern.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`), 'g');
+  }
+
+  if (pattern instanceof RegExp) {
+    return new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
+  }
+
+  throw new Error(`eventLog normalize pattern must be a string or a RegExp, got ${typeof pattern}`);
 }
 
 /**
