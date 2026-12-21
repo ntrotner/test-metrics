@@ -14,7 +14,7 @@ import {
  * @param text path, value or entry key
  */
 function escapeMarkdown(text: string): string {
-  return text.replaceAll(/[\\`*_[\]<>|#]/g, String.raw`\$&`).replaceAll(/\r?\n/g, ' ');
+  return text.replaceAll(/[\\`*_[\]<>|#]/g, String.raw`\$&`).replaceAll(/[\r\n\u2028\u2029]+/g, ' ');
 }
 
 /**

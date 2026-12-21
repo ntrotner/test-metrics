@@ -295,6 +295,14 @@ describe('State comparison presenter', () => {
     });
   });
 
+  it('should escape Markdown and HTML and keep every path and value on one line in the Markdown report', async () => {
+    await run([stepChunk({'appState:list_x[0]': 'a'})]);
+    await run([stepChunk({'appState:list_x[0]': 'a|b <x> *y*\r#z\u2028`q`\u2029end\r\nlast'})]);
+    expect(fs.readFileSync(markdownFile, 'utf8').split('\n').filter(line => line.startsWith('- '))).toStrictEqual([
+      String.raw`- list\_x\[0\]: a → a\|b \<x\> \*y\* \#z \`q\` end last`,
+    ]);
+  });
+
   it('should be registered as stateComparisonPresenter', () => {
     expect(Object.keys(nativePresenters)).toContain('stateComparisonPresenter');
   });
