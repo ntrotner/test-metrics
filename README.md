@@ -783,7 +783,7 @@ The command reads the newest shard record of each folder's history and its aggre
 | `--history-folder <name>` | `performance-history` | History folder inside each shard folder. |
 | `--aggregate-file <name>` | `performance-aggregate.json` | Aggregate file inside each shard folder, and of the merge. |
 | `--summary-file <name>` | `performance-summary.md` | File name of the merged Markdown summary. |
-| `--json` | off | Print the result, or the error, as JSON on stdout. Logs go to stderr. |
+| `--json` | off | Print the result, or the error (a usage error too), as JSON on stdout. Logs go to stderr. |
 | `-h`, `--help` | | Print the usage with examples. |
 
 Exit codes: `0` merged, `1` the shards cannot be merged, `2` wrong usage or an unexpected error such as an unwritable file. A merge that cannot be done writes nothing and names the folder or shard and the fix:
