@@ -1,6 +1,6 @@
 ---
 name: playwright-performance-reporter
-description: What playwright-performance-reporter can measure, gate and report in Playwright tests, and how to use it. Use when adding performance metrics to a Playwright suite (Web Vitals, JS heap, CPU, long tasks, long animation frames, network, HAR, traces, memory leaks, API request timing), setting performance budgets, comparing runs to catch regressions, reading its JSON, Markdown or HTML reports, or finding the cause of a budget violation or regression it reported.
+description: What playwright-performance-reporter can measure, gate and report in Playwright tests, and how to use it. Use when adding performance metrics to a Playwright suite (Web Vitals, JS heap, CPU, long tasks, long animation frames, network, HAR, traces, memory leaks, API request timing, application state against a committed baseline), setting performance budgets, comparing runs to catch regressions, reading its JSON, Markdown or HTML reports, or finding the cause of a budget violation or regression it reported.
 ---
 
 # playwright-performance-reporter
@@ -22,6 +22,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | A DevTools trace to inspect by hand | `traceCapture({outputDir})` | One trace file per step and target, loadable in the Performance panel |
 | Memory leaks | `heapGrowth()`, `heapDiff({writeSnapshots: true})` with `repeatEach` | Heap kept alive after GC, surviving classes, detached DOM nodes, `.heapsnapshot` files |
 | Application milestones | `userTiming({namePattern: 'app:*'})` | `performance.mark/measure` and `elementtiming` as metrics, usable in budgets and the comparison |
+| Catch application state changes (store, feature flags) | `appState({expression: 'window.__store.getState()'})` in `onTest` and `onTestStep`, `stateComparisonPresenter({baselineFile, outputDir, outputFile})` | `path: old → new` per test and step against a committed JSON baseline, in a JSON and a Markdown report |
 | API tests without a page | `requestTiming({endpoints})` in fixture mode | Request counts, failures, p50/p95/max durations per endpoint |
 | A single score per page | `scoring: {device: 'mobile' \| 'desktop'}` (on by default) | Lighthouse-like `performanceScore` 0 to 100 from LCP, CLS, FCP, TBT |
 | Mobile-like conditions | `browsers.chromium.conditions: {cpuSlowdown, network, disableCache}` | Throttled measurements, labelled with their conditions |
@@ -111,6 +112,7 @@ export default defineConfig({
 | `historyDir/<prefix>-<time>.json` | One compact record per run: condensed and final values, Web Vitals attribution, top scripts, `metadata.commit` |
 | JSON aggregate / chunks | Raw values per target, e.g. `networkActivities`, `loafTopScripts`, `resourceTimings` |
 | Statistics JSON | Spread of every metric across `repeatEach` executions |
+| State comparison JSON and `.md` (`stateComparisonPresenter`) | Added, removed and changed `appState` paths per test and step against the baseline, `failed`, `baselineInvalid` |
 | HAR, traces, heap snapshots | Files written by observers, linked from `chartPresenter` and `waterfallPresenter` |
 
 How to query them: [references/reports.md](references/reports.md). Step by step from a failing pipeline to the commit and the cause: [references/investigating.md](references/investigating.md).
@@ -125,4 +127,5 @@ How to query them: [references/reports.md](references/reports.md). Step by step 
 | `ENOENT` at start | `outputDir` of a presenter doesn't exist |
 | Comparison `invalid-current-run` | A `requiredMetrics` entry isn't collected |
 | Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept |
+| No `appState:*` keys, empty state report | `expression` missing, or it throws or returns no object or array |
 | Heap values jump | Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers |

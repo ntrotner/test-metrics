@@ -36,6 +36,7 @@ Match the metric to the evidence the run already has, and to the observer that w
 | `requestDuration:<endpoint>`, `requestFailedCount` | `slowestRequests` of `requestTiming` | `requestTiming({endpoints})` in fixture mode |
 | `userTiming:measure:<name>` | The marks around the measure | `userTiming()` with the marks of the app |
 | `performanceScore` | `performanceScoreMissing` and the component metrics above | `webVitals()`, `longTasks()` |
+| A path in `changed`, `added` or `removed` of the state comparison report | `path: old → new` of the test or step in its Markdown report; an entry entirely `removed` is a test or step that didn't run | `appState({expression})` with `stateComparisonPresenter`; mask or ignore volatile paths, or rewrite the baseline with `UPDATE_STATE_BASELINE=1` for an expected change |
 | `entityDuration` only | The test itself got slower, e.g. waits; compare the Playwright trace | — |
 
 Compare the evidence with the same step of a baseline run (its compact record keeps attribution and top scripts), then read the diff of the suspect commits for the element, script, request or listener it names. If the evidence isn't in the reports, add the observer from the last column for one diagnostic run, locally or in a branch, and remove the heavy ones (`traceCapture`, `heapDiff`, `cpuProfiler`) again afterwards.

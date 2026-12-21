@@ -12,6 +12,7 @@ Presenters are classes of `nativePresenters`, passed in `Options.presenters`. Ev
 | `comparisonPresenter` | `historyDir/<runFilePrefix>-<ISO time>.json` (compact record of the run), `performance-comparison.json` and `.html` in `outputDir` | `{historyDir, outputDir, runFilePrefix?, maxHistoryRuns?: 200, requiredMetrics?, comparedMetrics?, recentRuns?: 3, baselineWindow?: 20, relativeThreshold?: 0.1, zScoreThreshold?: 2, minBaselineRuns?: 3, bandPercentile?, visualReportOutputFile?, jsonReportOutputFile?, runSortValue?, runLabel?}` |
 | `markdownSummaryPresenter` | Markdown table: duration, metrics and verdict per test and step, then *Budget violations* and *Skipped budget rules*; appended to `$GITHUB_STEP_SUMMARY` | `{outputDir, outputFile, metrics?, comparison?: <the comparisonPresenter instance>, githubStepSummary?: true, title?}` |
 | `waterfallPresenter` | Self-contained HTML with a waterfall and transfer per domain of every HAR of `networkActivity({har})` | `{outputDir, outputFile, maxRequests?: 200}` |
+| `stateComparisonPresenter` | Compares the `appState:*` keys of every test and step with the committed `baselineFile` and writes `outputFile` (JSON) and a Markdown report with its stem and `.md`; creates a missing baseline | `{baselineFile, outputDir, outputFile, ignorePaths?: [], maskPaths?: {}, secretPattern?: RegExp \| false, update?: false, failOnDiff?: false}` |
 
 A custom presenter implements `PresenterWriter`: `write(chunk)`, `close()`, `delete()`, and optionally `onBudgetViolations`, `onBudgetSkipped` and `resolveBudgetRules` (how `comparisonPresenter` provides relative baselines).
 
@@ -99,6 +100,22 @@ for (const run of runs)
     console.log(new Date(run.startedAt).toISOString(), run.metadata?.commit?.slice(0, 7), e.finalMetrics?.[metric]?.join(","), e.metrics[metric]?.value);
 ' performance-history "Open profile" largestContentfulPaint
 ```
+
+## State comparison report
+
+`stateComparisonPresenter` writes a `StateComparisonReport` to `outputFile`:
+
+```text
+{version: 1, failed, baselineCreated, baselineUpdated, baselineInvalid?,
+ entries: {"<test name> :: <step name>": {added: {<path>: value}, removed: {<path>: value}, changed: {<path>: {before, after}}}}}
+```
+
+- Entries are keyed `<test name> :: <step name>`, a test's own entry by its test name alone; the test name begins with the project. The last measurement of an entry wins, so two steps of one test with the same name share one.
+- Entries without a difference are left out. An entry only in the run is entirely `added`, one only in the baseline (e.g. a skipped test) entirely `removed`. The Markdown report has one line per path, `path: old → new`, with `(none)` for the missing side.
+- `ignorePaths` (globs, `*` also crosses dots, so `session.*` covers a subtree) drop paths from both sides first, then `maskPaths` (glob to placeholder, first match wins) and `secretPattern` replace values, then paths are compared. Masks apply to the baseline as it is written and read, so a rotating token is no difference and never reaches the file.
+- A missing baseline is created and the run passes, in CI too. `update: true` or `UPDATE_STATE_BASELINE=1` rewrites it without comparing. Without any `appState:*` key the baseline is never touched, not even with `update`; a warning is logged and the report is empty.
+- `failed: true` comes from `failOnDiff` with a difference, or from an invalid baseline (`baselineInvalid` holds the structural reason; the file is not overwritten except by `update`). Neither changes the exit code of Playwright: read `failed` to fail a CI job.
+- The baseline is `{"version": 1, "entries": {"<entry key>": {"<path>": "<value>"}}}` with sorted keys. `delete()` removes the reports, never the baseline.
 
 ## Statistics report
 
