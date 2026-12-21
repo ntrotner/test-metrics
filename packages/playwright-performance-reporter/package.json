@@ -15,12 +15,19 @@
     "./fixture": {
       "types": "./lib/worker/index.d.ts",
       "default": "./lib/worker/index.js"
-    }
+    },
+    "./schemas/aggregate.schema.json": "./schemas/aggregate.schema.json",
+    "./schemas/chunk.schema.json": "./schemas/chunk.schema.json",
+    "./schemas/comparison-report.schema.json": "./schemas/comparison-report.schema.json",
+    "./schemas/run-record.schema.json": "./schemas/run-record.schema.json",
+    "./schemas/statistics-report.schema.json": "./schemas/statistics-report.schema.json",
+    "./schemas/timeline-data.schema.json": "./schemas/timeline-data.schema.json"
   },
   "types": "./lib/index.d.ts",
   "files": [
     "lib/**/*",
-    "skills/**/*"
+    "skills/**/*",
+    "schemas/**/*"
   ],
   "scripts": {
     "build": "tsdown"

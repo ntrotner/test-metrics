@@ -70,6 +70,8 @@ const publishedSchemas = [
   'timeline-data.schema.json',
 ];
 
+const manifest = JSON.parse(readFileSync(path.join(schemasDirectory, '..', 'package.json'), 'utf8'));
+
 const runReference = {id: 'run-1', file: 'run-1.json', startedAt: '2026-01-01T00:00:00.000Z'};
 
 const comparisonReport = {
@@ -136,6 +138,16 @@ describe('generate-schemas', () => {
       const committed = JSON.parse(readFileSync(path.join(schemasDirectory, fileName), 'utf8'));
       assert.deepEqual(committed, schema, `${fileName} is out of date, run pnpm run schemas`);
     }
+  });
+
+  it('publishes the schemas folder through files', () => {
+    assert.ok(manifest.files.includes('schemas/**/*'), 'files of the reporter package.json lacks schemas/**/*');
+  });
+
+  it('exports every schema file by its own entry', () => {
+    const exported = Object.entries(manifest.exports).filter(([subpath]) => subpath.startsWith('./schemas/'));
+    const expected = readdirSync(schemasDirectory).toSorted().map(fileName => [`./schemas/${fileName}`, `./schemas/${fileName}`]);
+    assert.deepEqual(exported.toSorted(([left], [right]) => left.localeCompare(right)), expected);
   });
 
   it('states the draft 2020-12 dialect and a version-free $id', () => {
