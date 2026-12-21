@@ -677,6 +677,7 @@ new nativePresenters.comparisonPresenter({
 | `outputDir`              | `string`                       | none (required)                                                                                                     | Folder for the reports.                                                                                                     |
 | `runFilePrefix`          | `string`                       | `'performance-run'`                                                                                                 | File name prefix of the current run in `historyDir`.                                                                        |
 | `maxHistoryRuns`         | `number` (positive integer)    | `200`                                                                                                               | Compact records with `runFilePrefix` kept in `historyDir`, including the current run. Older ones are deleted after the current run was written. |
+| `historyStore`           | `HistoryStore`                 | none                                                                                                                | Remote copy of `historyDir` that fills it before the history is read and receives the record and the deletions of every run, e.g. `gitBranchHistoryStore`. See [History store](#history-store). |
 | `visualReportOutputFile` | `string`                       | `'performance-comparison.html'`                                                                                     | HTML report file name.                                                                                                      |
 | `inlineAssets`           | `boolean`                      | `true`                                                                                                              | Embed Chart.js into the HTML report, so it works offline. `false` loads the installed version from `cdn.jsdelivr.net`.        |
 | `jsonReportOutputFile`   | `string`                       | `'performance-comparison.json'`                                                                                     | JSON report file name.                                                                                                      |
@@ -694,7 +695,7 @@ new nativePresenters.comparisonPresenter({
 The workflow has four steps:
 
 1. Run the suite once. The report status is `no-baseline`, and this run becomes the baseline.
-2. Keep the `historyDir` between runs, for example as a cached CI artifact.
+2. Keep the `historyDir` between runs. On CI runners that start empty, set a [`historyStore`](#history-store).
 3. Runs 2 to 3 report `low-confidence`.
 4. From `minBaselineRuns + 1` runs on, noise is separated from real changes.
 
@@ -704,11 +705,81 @@ Tests are matched across runs by the Playwright test id. Steps are matched by te
 
 ##### History
 
-`historyDir` holds one compact record per run, a `RunSummary` with `version: 1` (see [Compact run record format](#compact-run-record-format)), of 40 to 80 kB for the example suite. While the tests run, the chunks of the current run are staged in a temporary folder outside of `historyDir`. When the presenter closes, it condenses them, writes the record, and then deletes the oldest records with its `runFilePrefix` beyond `maxHistoryRuns`. Deleting is best-effort: a failure is ignored without a warning and the next run cleans up again.
+`historyDir` holds one compact record per run, a `RunSummary` with `version: 1` (see [Compact run record format](#compact-run-record-format)), of 40 to 80 kB for the example suite. While the tests run, the chunks of the current run are staged in a temporary folder outside of `historyDir`. When the presenter closes, it condenses them, writes the record, and then deletes the oldest records with its `runFilePrefix` beyond `maxHistoryRuns`. Deleting is best-effort: a failure is logged as a warning, the run goes on, and the next run cleans up again.
 
 The history of earlier versions, one file of raw JSON chunks per run, is not read: these files are listed in `excludedRuns` of the report, never converted and never deleted, so remove them yourself once they're no longer needed. The comparison and [relative budgets](#relative-budgets) start with an empty history. Records of other versions and files of other prefixes are not deleted either.
 
 The compact history is also what a coding agent reads to find the commit and the cause of a regression, see [Agent skill](#agent-skill).
+
+##### History store
+
+A CI runner usually starts without the `historyDir` of the previous job, so every run would find an empty history. `historyStore` keeps a remote copy of it, while `historyDir` stays the working copy:
+
+1. Before the history is read, once per presenter, `pull(historyDir)` fills `historyDir` from the store. Budgets, pruning and the comparison all see the pulled records.
+2. When the presenter closes, it writes the record of the current run and prunes the history, then calls `push({directory, written, deleted})` with the name of the record and the names of the pruned records, before it compares the runs.
+3. A run discarded by `deleteOnFailure` calls `push` with its record in `deleted`, so it never becomes part of the remote history either.
+
+A store that rejects never fails the run: a failed `pull` is logged as a warning and the run continues on the local files, a failed `push` is logged as a warning and the local history and the reports stay intact.
+
+The built-in `gitBranchHistoryStore` keeps the records on a branch of a git repository, without cache keys:
+
+```ts
+import {gitBranchHistoryStore, nativePresenters} from 'playwright-performance-reporter';
+
+new nativePresenters.comparisonPresenter({
+  historyDir: './performance-history',
+  outputDir: './',
+  historyStore: gitBranchHistoryStore({
+    branch: 'performance-history', // required, created as an orphan branch on the first push
+    remote: 'origin',              // a remote of the current repository or a URL, default 'origin'
+    path: 'performance-history',   // folder of the records on the branch, default 'performance-history'
+  }),
+});
+```
+
+| Behaviour     | Details |
+|---------------|---------|
+| Working copy  | Every `pull` and `push` works in its own shallow clone of the branch in the temporary folder, removed afterwards. The checkout of the project is never touched, so `actions/checkout` needs no `fetch-depth: 0`. |
+| Pull          | Copies every file of `path` on the branch into `historyDir` and keeps local files the branch lacks. A missing branch is an empty history. |
+| Push          | Copies the `written` records into `path`, removes the `deleted` ones, and commits and pushes only if something changed. If another job pushed first, it rebases onto that push and tries again, three attempts in all. It never force-pushes. |
+| Credentials   | A remote name is resolved with `git remote get-url` in the current directory, and the `http.<url>.extraheader` entries of its git config, where `actions/checkout` keeps the token, are copied into the clone. git never prompts for credentials, and credentials in URLs are removed from errors. |
+| Read-only     | Without write access, e.g. on pull requests from forks, `pull` works and `push` only logs a warning. |
+| Validation    | `branch`, `remote` and `path` are checked when the store is created, which throws on a branch git rejects, a remote that starts with `-`, or a `path` that is absolute or leaves the repository. |
+
+Concurrent jobs that push to the same branch are not locked against each other: each one rebases its record onto the others, and after three rejected attempts its push is a warning.
+
+For any other location, e.g. a bucket or an artifact, implement `HistoryStore` yourself. Names in `written` and `deleted` are file names relative to `directory`, never paths, and a store ignores names it doesn't hold:
+
+```ts
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type {HistoryStore} from 'playwright-performance-reporter';
+
+function folderHistoryStore(remoteDirectory: string): HistoryStore {
+  return {
+    async pull(directory) {
+      await fs.mkdir(directory, {recursive: true});
+      await fs.mkdir(remoteDirectory, {recursive: true});
+      for (const entry of await fs.readdir(remoteDirectory, {withFileTypes: true})) {
+        if (entry.isFile()) {
+          await fs.copyFile(path.join(remoteDirectory, entry.name), path.join(directory, entry.name));
+        }
+      }
+    },
+    async push({directory, written, deleted}) {
+      await fs.mkdir(remoteDirectory, {recursive: true});
+      for (const name of written) {
+        await fs.copyFile(path.join(directory, name), path.join(remoteDirectory, name));
+      }
+      for (const name of deleted) {
+        await fs.rm(path.join(remoteDirectory, name), {force: true});
+      }
+    },
+  };
+}
+```
+
+A runnable store of this kind is in [`example/history-store.ts`](example/history-store.ts) with [`example/playwright.history-store.config.ts`](example/playwright.history-store.config.ts) (`cd example && pnpm run test:history-store`).
 
 #### `markdownSummaryPresenter`
 
@@ -747,9 +818,28 @@ Budget violations are listed below the table if `budgets` are configured, follow
 
 #### GitHub Actions
 
-The workflow below keeps the history of `comparisonPresenter` in the Actions cache, writes the summary to the job summary, comments it on pull requests, and uploads the HTML reports:
+The workflow below keeps the history of `comparisonPresenter` on the branch `performance-history` of the repository with [`gitBranchHistoryStore`](#history-store), writes the summary to the job summary, comments it on pull requests, and uploads the HTML reports. Runs on `main` push their records, while pull requests only read them, so a change under review never becomes the baseline:
+
+```ts
+import {gitBranchHistoryStore, nativePresenters} from 'playwright-performance-reporter';
+
+const store = gitBranchHistoryStore({branch: 'performance-history'});
+
+new nativePresenters.comparisonPresenter({
+  historyDir: './performance-history',
+  outputDir: './',
+  historyStore: process.env.GITHUB_REF === 'refs/heads/main' ? store : {pull: store.pull, async push() {}},
+});
+```
+
+The job needs `contents: write` to push the branch. `actions/checkout` keeps the token in the git config of the checkout, which the store uses, so it needs no further secret:
+
 
 ```yaml
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   performance:
     runs-on: ubuntu-latest
@@ -759,14 +849,6 @@ jobs:
         with:
           node-version: 20
       - run: npm ci && npx playwright install --with-deps chromium
-      - uses: actions/cache@v4
-        with:
-          path: performance-history
-          # A new key per run, restoring the latest history of the branch or of main
-          key: performance-history-${{ github.ref_name }}-${{ github.run_id }}
-          restore-keys: |
-            performance-history-${{ github.ref_name }}-
-            performance-history-main-
       - run: npx playwright test
       - uses: marocchino/sticky-pull-request-comment@v2
         if: always() && github.event_name == 'pull_request'
@@ -782,7 +864,7 @@ jobs:
             performance-*.json
 ```
 
-Run the same runner type for every run, as the comparison is only meaningful on similar machines. The `metadata` of every run records the machine.
+Run the same runner type for every run, as the comparison is only meaningful on similar machines. The `metadata` of every run records the machine. Jobs that push at the same time rebase their records onto each other, see [History store](#history-store); with `concurrency` on the workflow they run one after another instead.
 
 ### Output format
 
@@ -1106,13 +1188,16 @@ Set `maxListeners` in `Options`, for example to `20`, or to `0` for no limit.
 The run lacks one of the `requiredMetrics`. Add `allPerformanceMetrics`, `networkActivity` and `cpuProfiler`, or set `requiredMetrics` to metrics you collect.
 
 **Comparison report says `no-baseline` or `low-confidence`.**
-Expected for the first runs. Keep `historyDir` between runs, and run at least `minBaselineRuns + 1` times. Four runs with the defaults.
+Expected for the first runs. Keep `historyDir` between runs, on CI with a [`historyStore`](#history-store), and run at least `minBaselineRuns + 1` times. Four runs with the defaults.
 
 **My files disappear after a failed run.**
 `deleteOnFailure: true` deletes all presenter output when the run status is not `passed`. For `comparisonPresenter`, this includes the compact record of the current run.
 
 **A relative budget is skipped with `has 0 of 3 required baseline run(s)`.**
-Expected for the first runs, as the compact history starts empty. Keep `historyDir` between runs, and check that `comparisonPresenter` is one of the `presenters` and the runs use the same [conditions](#conditions).
+Expected for the first runs, as the compact history starts empty. Keep `historyDir` between runs, on CI with a [`historyStore`](#history-store), and check that `comparisonPresenter` is one of the `presenters` and the runs use the same [conditions](#conditions).
+
+**Warning `Failed to pull the comparison history` or `Failed to push the comparison history`.**
+The `historyStore` failed, and the run went on without it: after a failed pull on the local files of `historyDir`, after a failed push without updating the remote copy. With `gitBranchHistoryStore`, the warning names the git command and its error. A rejected push usually means the job can't write to the repository: grant `contents: write`, or skip the push where it is expected, e.g. on pull requests from forks.
 
 **Heap values jump a lot.**
 Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers. Consider the V8 flags used in the example: `--js-flags="--predictable-gc-schedule --gc-interval=250"`.
@@ -1187,7 +1272,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (`tsconfig.json`) |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
-| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |
+| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes, `playwright.history-store.config.ts` only if its second run, without the local history, finds the first as its baseline |
 | `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
 | `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint, then Fallow on the staged files |
 | `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |

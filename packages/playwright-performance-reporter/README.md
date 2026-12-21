@@ -102,7 +102,8 @@ A budget rule with `relative` fails a test or step that is more than a fraction 
 
 ```ts
 const comparison = new nativePresenters.comparisonPresenter({
-  historyDir: './performance-history', // one compact record per run, kept between runs, e.g. in the CI cache
+  historyDir: './performance-history', // one compact record per run, kept between runs
+  historyStore: gitBranchHistoryStore({branch: 'performance-history'}), // optional: restores historyDir on CI runners that start empty
   outputDir: './',
   baselineWindow: 20,                  // at most 20 previous runs form a baseline
   minBaselineRuns: 3,                  // with fewer runs, relative rules are skipped
@@ -122,6 +123,8 @@ const performanceReporterOptions: Options = {
 ```
 
 A rule without enough previous runs is skipped and logged, never failed. The history starts empty: files of earlier versions are not read. Details, including the history format, are under [Relative budgets](https://github.com/ntrotner/test-metrics#relative-budgets) and [`comparisonPresenter`](https://github.com/ntrotner/test-metrics#comparisonpresenter).
+
+`historyStore` keeps a remote copy of `historyDir`: it fills the folder before the history is read and receives the record and the pruned records of every run. `gitBranchHistoryStore({branch, remote?, path?})` keeps them on a branch of a git repository (push needs `contents: write` on GitHub Actions), and any other location implements the exported `HistoryStore` type. A failing store only logs a warning. See [History store](https://github.com/ntrotner/test-metrics#history-store).
 
 `defaultOptions` is exported as a ready-made starting point (`allPerformanceMetrics` on `onTest`, `usedJsHeapSize` sampled every 1000 ms). Pass it yourself: `['playwright-performance-reporter', defaultOptions]`.
 
