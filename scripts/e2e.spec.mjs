@@ -130,6 +130,18 @@ describe('e2e', () => {
       assert.deepEqual(checkHistoryStoreRun(config, report), []);
     });
 
+    it('passes a second run with low confidence that has a baseline', () => {
+      const report = JSON.stringify({status: 'low-confidence', baselineRuns: [run]});
+      assert.deepEqual(checkHistoryStoreRun(config, report), []);
+    });
+
+    it('fails a report without a baselineRuns array', () => {
+      const report = JSON.stringify({status: 'ok'});
+      assert.deepEqual(checkHistoryStoreRun(config, report), [
+        `${config}: the second run reports status ok with 0 baseline run(s), but the store has to restore the first run`,
+      ]);
+    });
+
     it('fails a second run that still has no baseline', () => {
       const report = JSON.stringify({status: 'no-baseline', baselineRuns: []});
       assert.deepEqual(checkHistoryStoreRun(config, report), [
