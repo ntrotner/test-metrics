@@ -16,6 +16,9 @@ import {
 import {
   profilerDomainPlugin,
 } from './profiler-domain/profiler-domain.plugin';
+import {
+  storeActionsScriptPlugin,
+} from './store-actions-script/store-actions-script.plugin';
 
 export const nativeChromiumPlugins = {
   heapGarbageCollectorPlugin,
@@ -23,5 +26,6 @@ export const nativeChromiumPlugins = {
   networkDomainPlugin,
   performanceDomainPlugin,
   profilerDomainPlugin,
+  storeActionsScriptPlugin,
   createThrottlingPlugin,
 } as const;
