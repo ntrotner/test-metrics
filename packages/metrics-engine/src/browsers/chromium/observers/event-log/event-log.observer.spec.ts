@@ -72,13 +72,40 @@ function createClient() {
   };
 }
 
+/**
+ * Stops the window of the client and reads the entries from its event file, or an empty list when no file was written
+ */
+async function stopAndRead(observer: EventLogObserver, client: ReturnType<typeof createClient>): Promise<{accumulator: Metric; entries: unknown}> {
+  const accumulator: Metric = {};
+  await observer.onStop(accumulator, client.cdp);
+  const file = accumulator['eventLogFile'];
+  const entries: unknown = typeof file === 'string' ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+  return {accumulator, entries};
+}
+
 describe('Event log observer', () => {
+  let outputDir: string;
+
+  beforeEach(() => {
+    outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'event-log-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(outputDir, {recursive: true, force: true});
+    vi.restoreAllMocks();
+  });
+
   it('should be registered as eventLog', () => {
     expect(new nativeChromiumObservers.eventLog().name).toStrictEqual('eventLog');
   });
 
+  it('should fail at construction for a normalize pattern that is neither a string nor a RegExp', () => {
+    // @ts-expect-error -- an untyped config can pass any value as the pattern
+    expect(() => new EventLogObserver({normalize: [{pattern: {}, replacement: ''}]})).toThrow('eventLog normalize pattern must be a string or a RegExp, got object');
+  });
+
   it('should keep the entries of all kinds in arrival order', async () => {
-    const observer = new EventLogObserver();
+    const observer = new EventLogObserver({outputDir});
     const client = createClient();
 
     await observer.onStart({}, client.cdp);
@@ -86,8 +113,9 @@ describe('Event log observer', () => {
     client.navigate('https://shop.com/cart#top');
     client.console('error', 'failed', 42);
     client.exception('TypeError: x is undefined\n    at main.js:1:1');
+    const {entries} = await stopAndRead(observer, client);
 
-    expect(observer['windows'].get(client.cdp)?.entries).toStrictEqual([
+    expect(entries).toStrictEqual([
       {kind: 'request', text: 'get https://shop.com/api'},
       {kind: 'navigation', text: 'https://shop.com/cart'},
       {kind: 'console', text: 'error:failed 42'},
@@ -146,7 +174,7 @@ describe('Event log observer', () => {
   });
 
   it('should apply the url filter to requests and navigations only', async () => {
-    const observer = new EventLogObserver({urlFilter: '*shop.com*'});
+    const observer = new EventLogObserver({urlFilter: '*shop.com*', outputDir});
     const client = createClient();
 
     await observer.onStart({}, client.cdp);
@@ -156,8 +184,9 @@ describe('Event log observer', () => {
     client.navigate('https://shop.com/');
     client.console('log', 'from ads.net');
     client.exception('Error: ads.net');
+    const {entries} = await stopAndRead(observer, client);
 
-    expect(observer['windows'].get(client.cdp)?.entries).toStrictEqual([
+    expect(entries).toStrictEqual([
       {kind: 'request', text: 'GET https://shop.com/api'},
       {kind: 'navigation', text: 'https://shop.com/'},
       {kind: 'console', text: 'log:from ads.net'},
@@ -165,31 +194,42 @@ describe('Event log observer', () => {
     ]);
   });
 
-  it('should ignore navigations of sub-frames', async () => {
-    const observer = new EventLogObserver();
+  it('should match a RegExp url filter against the full url', async () => {
+    const observer = new EventLogObserver({urlFilter: /^https:\/\/shop\.com\/api\?/, outputDir});
     const client = createClient();
-    const accumulator: Metric = {};
+
+    await observer.onStart({}, client.cdp);
+    client.request('GET', 'https://shop.com/api?session=1');
+    client.request('GET', 'https://shop.com/api');
+    client.navigate('https://shop.com/');
+    const {entries} = await stopAndRead(observer, client);
+
+    expect(entries).toStrictEqual([{kind: 'request', text: 'GET https://shop.com/api'}]);
+  });
+
+  it('should ignore navigations of sub-frames', async () => {
+    const observer = new EventLogObserver({outputDir});
+    const client = createClient();
 
     await observer.onStart({}, client.cdp);
     client.navigate('https://ads.net/frame', 'main-frame');
-    await observer.onStop(accumulator, client.cdp);
+    const {accumulator, entries} = await stopAndRead(observer, client);
 
-    expect({entries: observer['windows'].get(client.cdp)?.entries, navigations: accumulator['totalNavigations']}).toStrictEqual({entries: [], navigations: 0});
+    expect({entries, navigations: accumulator['totalNavigations'], files: fs.readdirSync(outputDir)}).toStrictEqual({entries: [], navigations: 0, files: []});
   });
 
   it('should reset the window on start without subscribing again', async () => {
-    const observer = new EventLogObserver();
+    const observer = new EventLogObserver({outputDir});
     const client = createClient();
-    const accumulator: Metric = {};
 
     await observer.onStart({}, client.cdp);
     client.console('error', 'previous step');
     await observer.onStart({}, client.cdp);
     client.console('log', 'this step');
-    await observer.onStop(accumulator, client.cdp);
+    const {accumulator, entries} = await stopAndRead(observer, client);
 
     expect({
-      entries: observer['windows'].get(client.cdp)?.entries,
+      entries,
       events: accumulator['totalEventLogEvents'],
       consoleErrors: accumulator['totalConsoleErrors'],
       subscriptions: client.fixture.Runtime.consoleAPICalled.mock.calls.length,
@@ -211,7 +251,7 @@ describe('Event log observer', () => {
   });
 
   it('should keep a separate window for each client', async () => {
-    const observer = new EventLogObserver();
+    const observer = new EventLogObserver({outputDir});
     const first = createClient();
     const second = createClient();
 
@@ -219,45 +259,38 @@ describe('Event log observer', () => {
     await observer.onStart({}, second.cdp);
     first.console('log', 'first');
     second.request('GET', 'https://shop.com/');
+    const firstStop = await stopAndRead(observer, first);
+    const secondStop = await stopAndRead(observer, second);
 
-    expect([observer['windows'].get(first.cdp)?.entries, observer['windows'].get(second.cdp)?.entries]).toStrictEqual([
+    expect([firstStop.entries, secondStop.entries]).toStrictEqual([
       [{kind: 'console', text: 'log:first'}],
       [{kind: 'request', text: 'GET https://shop.com/'}],
     ]);
   });
 
   it('should normalise the text with the configured rules', async () => {
-    const observer = new EventLogObserver({normalize: [{pattern: /id=\d+/, replacement: 'id=<n>'}]});
+    const observer = new EventLogObserver({normalize: [{pattern: /id=\d+/, replacement: 'id=<n>'}], outputDir});
     const client = createClient();
 
     await observer.onStart({}, client.cdp);
     client.console('log', 'user id=12', 'order id=34');
+    const {entries} = await stopAndRead(observer, client);
 
-    expect(observer['windows'].get(client.cdp)?.entries).toStrictEqual([{kind: 'console', text: 'log:user id=<n> order id=<n>'}]);
+    expect(entries).toStrictEqual([{kind: 'console', text: 'log:user id=<n> order id=<n>'}]);
   });
 
   it('should describe console arguments without a value by their description', async () => {
-    const observer = new EventLogObserver();
+    const observer = new EventLogObserver({outputDir});
     const client = createClient();
 
     await observer.onStart({}, client.cdp);
     client.console('log', null, undefined, {cart: 1});
+    const {entries} = await stopAndRead(observer, client);
 
-    expect(observer['windows'].get(client.cdp)?.entries).toStrictEqual([{kind: 'console', text: 'log:null undefined object'}]);
+    expect(entries).toStrictEqual([{kind: 'console', text: 'log:null undefined object'}]);
   });
 
   describe('maxEvents, signature and event file', () => {
-    let outputDir: string;
-
-    beforeEach(() => {
-      outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'event-log-'));
-    });
-
-    afterEach(() => {
-      fs.rmSync(outputDir, {recursive: true, force: true});
-      vi.restoreAllMocks();
-    });
-
     /**
      * Metrics at stop of a window in which `emit` sends the events
      */
@@ -272,19 +305,18 @@ describe('Event log observer', () => {
 
     it('should keep the first maxEvents entries, count every event and warn once per window', async () => {
       const warningSpy = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
-      const observer = new EventLogObserver({maxEvents: 2});
+      const observer = new EventLogObserver({maxEvents: 2, outputDir});
       const client = createClient();
-      const accumulator: Metric = {};
 
       await observer.onStart({}, client.cdp);
       client.console('error', 'first');
       client.console('error', 'second');
       client.console('error', 'third');
       client.console('error', 'fourth');
-      await observer.onStop(accumulator, client.cdp);
+      const {accumulator, entries} = await stopAndRead(observer, client);
 
       expect({
-        entries: observer['windows'].get(client.cdp)?.entries,
+        entries,
         events: accumulator['totalEventLogEvents'],
         consoleErrors: accumulator['totalConsoleErrors'],
         warnings: warningSpy.mock.calls.length,
@@ -310,7 +342,7 @@ describe('Event log observer', () => {
 
     it('should keep 1000 entries by default', async () => {
       vi.spyOn(Logger, 'warning').mockImplementation(() => {});
-      const observer = new EventLogObserver();
+      const observer = new EventLogObserver({outputDir});
       const client = createClient();
 
       await observer.onStart({}, client.cdp);
@@ -318,7 +350,9 @@ describe('Event log observer', () => {
         client.console('log', index);
       }
 
-      expect(observer['windows'].get(client.cdp)?.entries.length).toStrictEqual(1000);
+      const {entries} = await stopAndRead(observer, client);
+
+      expect(entries).toHaveLength(1000);
     });
 
     it('should write the signature of an empty window at stop without a file', async () => {
