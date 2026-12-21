@@ -4,6 +4,7 @@
  * Packs `packages/playwright-performance-reporter`, installs the tarball and `@playwright/test@<version>` into the
  * scratch folder `example/.e2e/playwright-<version>/`, runs the example configs there and fails on a
  * non-zero exit of Playwright or a report file that one of the configs declares but that was not written.
+ * The main config also has to write the event files of `eventLog`, each a JSON list of `{kind, text}` entries.
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
  *
  * Usage: node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]
@@ -51,6 +52,17 @@ export const expectedFailures = {
     results: 'example-budget-failure-results.json',
   },
 };
+
+/**
+ * Config whose `eventLog` observer writes event files, and their folder relative to the config
+ */
+const eventLogConfig = 'playwright.config.ts';
+const eventLogDir = 'event-logs';
+
+/**
+ * Kinds of an entry of an event file
+ */
+const eventLogKinds = new Set(['console', 'error', 'navigation', 'request']);
 
 /**
  * Options of the presenters that name a written report file
@@ -155,6 +167,36 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
 }
 
 /**
+ * Whether a parsed event file is a list of `{kind, text}` entries
+ *
+ * @param {unknown} entries parsed content of the file
+ */
+function isEventLogEntryList(entries) {
+  return Array.isArray(entries) && entries.every(entry => typeof entry === 'object' && entry !== null
+    && eventLogKinds.has(entry.kind) && typeof entry.text === 'string');
+}
+
+/**
+ * Failures of the event files of `eventLog`: the folder needs at least one `step*.json`, and each has to parse as a
+ * list of `{kind, text}` entries. Their order is not checked, as the order across kinds is best effort.
+ *
+ * @param {string} directory folder of the event files
+ * @returns {string[]} failures
+ */
+export function checkEventLogs(directory) {
+  const files = fs.existsSync(directory)
+    ? fs.readdirSync(directory).filter(file => file.startsWith('step') && file.endsWith('.json')).toSorted((a, b) => a.localeCompare(b))
+    : [];
+  if (files.length === 0) {
+    return [`event log: no step*.json in ${directory}`];
+  }
+
+  return files
+    .filter(file => !isEventLogEntryList(readJson(path.join(directory, file))))
+    .map(file => `event log: ${file} is not a JSON list of {kind, text} entries`);
+}
+
+/**
  * Run a command with the output of the terminal, its exit code
  *
  * @param {string} command executable
@@ -182,12 +224,12 @@ function runAndCapture(command, args, cwd) {
 }
 
 /**
- * Results of Playwright's JSON reporter, or undefined if the file is missing or invalid
+ * Parsed content of a JSON file, or undefined if the file is missing or invalid
  *
  * @param {string} file path of the file
- * @returns {PlaywrightResults | undefined} parsed results
+ * @returns {any} parsed content, e.g. the PlaywrightResults of Playwright's JSON reporter
  */
-function readResults(file) {
+function readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -279,13 +321,17 @@ function runConfigs(scratchDir) {
     const expectation = expectedFailures[config];
     if (expectation) {
       const {status, output} = runAndCapture('npx', args, scratchDir);
-      const results = readResults(path.join(scratchDir, expectation.results));
+      const results = readJson(path.join(scratchDir, expectation.results));
       failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
     } else {
       const status = run('npx', args, scratchDir);
       if (status !== 0) {
         failures.push(`${config}: Playwright exited with ${status}`);
       }
+    }
+
+    if (config === eventLogConfig) {
+      failures.push(...checkEventLogs(path.join(scratchDir, eventLogDir)));
     }
 
     for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {

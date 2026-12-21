@@ -19,6 +19,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Which script blocked the main thread | `longAnimationFrames()`, `longTasks()` | Top scripts by duration with url, function and invoker; TBT |
 | CPU time by category | `cpuProfiler()` | Script, GC, program, idle time of the step |
 | Network cost, third parties, HAR | `networkActivity({har: {outputDir}, firstPartyHosts})`, `resourceTiming()`, `navigationTiming()` | Requests, bytes and durations per resource type, TTFB and load phases, one HAR per step, `waterfallPresenter` |
+| Order of console, error, navigation and request events | `eventLog({outputDir, urlFilter, normalize})` (Chromium) | Counts of events, console errors, uncaught errors and navigations, a signature of the sequence and one JSON event file per step; `comparisonPresenter` flags `sequence changed` with the first divergent event, informational only |
 | A DevTools trace to inspect by hand | `traceCapture({outputDir})` | One trace file per step and target, loadable in the Performance panel |
 | Memory leaks | `heapGrowth()`, `heapDiff({writeSnapshots: true})` with `repeatEach` | Heap kept alive after GC, surviving classes, detached DOM nodes, `.heapsnapshot` files |
 | Application milestones | `userTiming({namePattern: 'app:*'})` | `performance.mark/measure` and `elementtiming` as metrics, usable in budgets and the comparison |

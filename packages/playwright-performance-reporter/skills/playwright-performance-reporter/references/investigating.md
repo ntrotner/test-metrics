@@ -34,6 +34,7 @@ Match the metric to the evidence the run already has, and to the observer that w
 | `totalNetwork*`, `totalTransferSize` | `networkActivities` of the step, `totalNetwork<Type>*` per resource type, third-party totals, the HAR file and the `waterfallPresenter` page | `networkActivity({har: {outputDir: './har'}})`, `resourceTiming()` |
 | `JSHeapUsedSize`, `usedJsHeapSize`, `Nodes`, `JSEventListeners` | Heap over time in `samplingMetrics`, growth between steps | `heapGrowth()`, `heapDiff({topClasses: 20, writeSnapshots: true})` with `repeatEach` |
 | `requestDuration:<endpoint>`, `requestFailedCount` | `slowestRequests` of `requestTiming` | `requestTiming({endpoints})` in fixture mode |
+| `totalConsoleErrors`, `totalPageErrors`, a `sequence-changed` step | `steps[].sequence.firstDivergence` of the comparison (index, baseline and current event), the `eventLogFile` of both runs (`currentFile`, `baselineFile`) | `eventLog({outputDir: './event-logs'})` |
 | `userTiming:measure:<name>` | The marks around the measure | `userTiming()` with the marks of the app |
 | `performanceScore` | `performanceScoreMissing` and the component metrics above | `webVitals()`, `longTasks()` |
 | `entityDuration` only | The test itself got slower, e.g. waits; compare the Playwright trace | — |

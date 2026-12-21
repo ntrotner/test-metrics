@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   fileURLToPath,
@@ -8,6 +10,7 @@ import {
   it,
 } from 'node:test';
 import {
+  checkEventLogs,
   checkExpectedFailure,
   expectedFailures,
   expectedReports,
@@ -16,6 +19,20 @@ import {
 } from './e2e.mjs';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
+
+/**
+ * Temporary folder with the given event files
+ *
+ * @param {Record<string, string>} files content by file name
+ */
+function createEventLogs(files) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-event-logs-'));
+  for (const [name, content] of Object.entries(files)) {
+    fs.writeFileSync(path.join(directory, name), content);
+  }
+
+  return directory;
+}
 
 describe('e2e', () => {
   describe('parseArguments', () => {
@@ -117,6 +134,37 @@ describe('e2e', () => {
       ]);
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: undefined}), [
         `${config}: the JSON results of Playwright are missing`,
+      ]);
+    });
+  });
+
+  describe('checkEventLogs', () => {
+    it('passes step files that hold entries of a kind and a text', () => {
+      const directory = createEventLogs({
+        'step-2026-12-22T10-00-00.000Z-1.json': JSON.stringify([{kind: 'navigation', text: 'https://example.com/'}, {kind: 'console', text: 'error:boom'}]),
+        'step-2026-12-22T10-00-01.000Z-2.json': JSON.stringify([{kind: 'error', text: 'Error: boom'}, {kind: 'request', text: 'GET https://example.com/'}]),
+      });
+      assert.deepEqual(checkEventLogs(directory), []);
+    });
+
+    it('fails without a folder or without a step file', () => {
+      const directory = createEventLogs({'other.json': '[]'});
+      assert.deepEqual(checkEventLogs(path.join(directory, 'missing')), [
+        `event log: no step*.json in ${path.join(directory, 'missing')}`,
+      ]);
+      assert.deepEqual(checkEventLogs(directory), [`event log: no step*.json in ${directory}`]);
+    });
+
+    it('fails a step file that is invalid JSON or not a list of entries', () => {
+      const directory = createEventLogs({
+        'step-a.json': '[{',
+        'step-b.json': JSON.stringify([{kind: 'dialog', text: 'x'}]),
+        'step-c.json': JSON.stringify({kind: 'console', text: 'log:x'}),
+      });
+      assert.deepEqual(checkEventLogs(directory), [
+        'event log: step-a.json is not a JSON list of {kind, text} entries',
+        'event log: step-b.json is not a JSON list of {kind, text} entries',
+        'event log: step-c.json is not a JSON list of {kind, text} entries',
       ]);
     });
   });

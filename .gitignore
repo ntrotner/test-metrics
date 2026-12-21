@@ -143,3 +143,5 @@ example/performance-comparison.html
 example/traces/
 # HAR files of the network activity observer in the example
 example/har/
+# Event files of the event log observer in the example
+example/event-logs/

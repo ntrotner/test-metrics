@@ -50,7 +50,8 @@ const PlaywrightPerformanceReporterOptions: Options = {
           new nativeChromiumObservers.longTasks(),
           new nativeChromiumObservers.traceCapture({outputDir: './traces'}),
           new nativeChromiumObservers.longAnimationFrames(),
-          new nativeChromiumObservers.networkActivity({har: {outputDir: './har', filePrefix: 'step'}})
+          new nativeChromiumObservers.networkActivity({har: {outputDir: './har', filePrefix: 'step'}}),
+          new nativeChromiumObservers.eventLog({outputDir: './event-logs', filePrefix: 'step'})
         ],
       },
       sampling: {

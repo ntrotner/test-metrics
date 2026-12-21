@@ -39,4 +39,21 @@ test('Navigate GitHub profile tabs', async ({ page }) => {
     }
     await expect(page).toHaveURL(/github\.com\/ntrotner(\/)?(\?.*)?$/);
   });
+
+  await test.step('Log console, error, navigation and request events', async () => {
+    // The reporter does not await the observers, so events right at the start of a step can precede its measurement
+    await page.waitForTimeout(1000);
+    await page.goto('https://github.com/ntrotner');
+    await page.evaluate(() => {
+      console.error('Example console error');
+      setTimeout(() => {
+        throw new Error('Example uncaught error');
+      }, 0);
+    });
+    await page.evaluate(async () => {
+      await fetch(location.href, { method: 'HEAD' });
+    });
+    // Likewise, give the last events time to arrive before the step ends
+    await page.waitForTimeout(1000);
+  });
 });
