@@ -41,18 +41,32 @@ const configs = [
 ];
 
 /**
- * Configs whose run has to fail although their tests pass, with the output of every reason and the results of
- * Playwright's JSON reporter that tell it from a failing test
+ * Start of a line logged by `Logger.error`, so that an annotation, which carries the same message, does not stand in
+ * for the log line
+ */
+const loggedError = String.raw`^\[PerformanceLogger] \[[^\]]+] \[error] `;
+
+/**
+ * Configs whose run has to fail although their tests pass, with the output of every reason, the results of
+ * Playwright's JSON reporter that tell it from a failing test, and the environment variables of the run.
+ * The budget failure config runs with `GITHUB_ACTIONS=true`, so its violations are annotated as well; on GitHub
+ * Actions these annotations show on the run although the expected failure keeps the job green.
  */
 export const expectedFailures = {
   'playwright.budget-failure.config.ts': {
     reasons: [
       // The static budget
-      /Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:/,
+      new RegExp(String.raw`${loggedError}Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:`, 'm'),
       // The relative budget, against the committed baseline runs
-      /Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)/,
+      new RegExp(String.raw`${loggedError}Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) `
+        + String.raw`\(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)`, 'm'),
+      // The annotation of the static budget
+      /^::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:/m,
+      // The annotation of the relative budget, with its `%` escaped as `%25`
+      /^::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50%25 allowed, change \+[\d.]+%25, median of 3 run\(s\)/m,
     ],
     results: 'example-budget-failure-results.json',
+    env: {GITHUB_ACTIONS: 'true'},
   },
 };
 
@@ -245,6 +259,18 @@ export function checkPublicDeclarations(file, declarations, names) {
 }
 
 /**
+ * Environment variables of the run of a config: those of the expected failure over the given ones, which are left
+ * as they are for any other config
+ *
+ * @param {{env?: Record<string, string>} | undefined} expectation entry of `expectedFailures`, if the config has one
+ * @param {NodeJS.ProcessEnv} environment environment variables of the suite
+ * @returns {NodeJS.ProcessEnv} environment variables of the run
+ */
+export function runEnvironment(expectation, environment) {
+  return {...environment, ...expectation?.env};
+}
+
+/**
  * Run a command with the output of the terminal, its exit code
  *
  * @param {string} command executable
@@ -262,11 +288,17 @@ function run(command, args, cwd) {
  * @param {string} command executable
  * @param {string[]} args arguments
  * @param {string} cwd working directory
+ * @param {NodeJS.ProcessEnv} env environment variables of the command
  * @returns {{status: number, output: string}} exit code and standard output
  */
-function runAndCapture(command, args, cwd) {
+function runAndCapture(command, args, cwd, env) {
   console.log(`\n$ ${command} ${args.join(' ')}  (in ${path.relative(rootDir, cwd) || '.'})`);
-  const {status, stdout} = spawnSync(command, args, {cwd, stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8'});
+  const {status, stdout} = spawnSync(command, args, {
+    cwd,
+    env,
+    stdio: ['inherit', 'pipe', 'inherit'],
+    encoding: 'utf8',
+  });
   process.stdout.write(stdout ?? '');
   return {status: status ?? 1, output: stdout ?? ''};
 }
@@ -404,7 +436,7 @@ function runConfigs(scratchDir) {
     if (historyStoreRun) {
       failures.push(...runHistoryStoreConfig(config, historyStoreRun, args, scratchDir));
     } else if (expectation) {
-      const {status, output} = runAndCapture('npx', args, scratchDir);
+      const {status, output} = runAndCapture('npx', args, scratchDir, runEnvironment(expectation, process.env));
       const results = readResults(path.join(scratchDir, expectation.results));
       failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
     } else {

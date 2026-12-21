@@ -31,4 +31,10 @@ describe('Logger', () => {
 
     expect(log).toHaveBeenCalledWith('[PerformanceLogger]', expect.any(String), label, 'message', 'a, b');
   });
+
+  it('should write a raw line once, without prefix, timestamp or level', () => {
+    Logger.raw('::error title=Budget violation::message');
+
+    expect(log).toHaveBeenCalledExactlyOnceWith('::error title=Budget violation::message');
+  });
 });

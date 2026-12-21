@@ -43,7 +43,7 @@ describe('BudgetLedger', () => {
     const ledger = new BudgetLedger(undefined);
     ledger.record(stoppedTest(10));
 
-    await expect(ledger.evaluate([])).resolves.toBeUndefined();
+    await expect(ledger.evaluate([], false)).resolves.toBeUndefined();
   });
 
   it('should keep the budget metrics under the name of the test and fail the run on a violation', async () => {
@@ -51,7 +51,7 @@ describe('BudgetLedger', () => {
     ledger.nameTest('test-1', 'title > path');
     ledger.record(stoppedTest(10));
 
-    const verdict = await ledger.evaluate([]);
+    const verdict = await ledger.evaluate([], false);
 
     expect({samples: ledger['samples'], failsRun: verdict?.failsRun, violations: verdict?.evaluation.violations.length}).toStrictEqual({
       samples: [{name: 'title > path', testName: 'title > path', metric: {value: 10}}],
@@ -64,7 +64,7 @@ describe('BudgetLedger', () => {
     const ledger = new BudgetLedger({rules: [{metric: 'value', max: 5}], onViolation: 'warn'});
     ledger.record(stoppedTest(10));
 
-    const verdict = await ledger.evaluate([]);
+    const verdict = await ledger.evaluate([], false);
 
     expect(verdict?.failsRun).toBe(false);
   });
@@ -75,7 +75,7 @@ describe('BudgetLedger', () => {
     ledger.noteRunCondition({'test-0': {}});
     ledger.noteRunCondition(stoppedTest(10));
 
-    await ledger.evaluate([presenterWith(), presenterWith(resolveBudgetRules)]);
+    await ledger.evaluate([presenterWith(), presenterWith(resolveBudgetRules)], false);
 
     expect(resolveBudgetRules.mock.calls[0]?.[0].condition).toBe('CPU 4x slowdown');
   });
