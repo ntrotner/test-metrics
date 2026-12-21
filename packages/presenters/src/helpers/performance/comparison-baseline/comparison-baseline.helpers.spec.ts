@@ -82,7 +82,7 @@ describe('Comparison presenter baselines', () => {
   const writeRecord = (index: number, entities: EntitySummary[], fields: Partial<RunSummary & {version: number}> = {}) => {
     const file = `performance-run-2026-01-01T00-00-${String(index).padStart(2, '0')}.000Z.json`;
     const run = {
-      version: 1,
+      version: 2,
       id: file.replace(/\.json$/, ''),
       file,
       startedAt: index * 1000,
@@ -217,7 +217,7 @@ describe('Comparison presenter baselines', () => {
 
     it('should not use legacy raw history or unsupported records', async () => {
       fs.writeFileSync(path.join(historyDir, 'performance-run-legacy.json'), JSON.stringify(chunksOf(100)));
-      writeRecord(1, [entity('suite > test', 'open', {lcp: [100]})], {version: 2});
+      writeRecord(1, [entity('suite > test', 'open', {lcp: [100]})], {version: 1});
       // @ts-expect-error -- a record without entities is invalid
       writeRecord(2, [entity('suite > test', 'open', {lcp: [100]})], {entities: undefined});
 
@@ -248,7 +248,7 @@ describe('Comparison presenter baselines', () => {
       });
       expect(record.file).toMatch(/^performance-run-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z\.json$/);
       expect(record.content).toMatchObject({
-        version: 1,
+        version: 2,
         id: record.file.replace(/\.json$/, ''),
         file: record.file,
         startedAt: 900,
@@ -281,7 +281,7 @@ describe('Comparison presenter baselines', () => {
       fs.writeFileSync(path.join(historyDir, 'performance-run-legacy.json'), JSON.stringify(chunksOf(100)));
       const foreign = 'other-run-2026-01-01T00-00-00.000Z.json';
       fs.writeFileSync(path.join(historyDir, foreign), JSON.stringify({
-        version: 1, id: 'other', file: foreign, startedAt: 0, entities: {},
+        version: 2, id: 'other', file: foreign, startedAt: 0, entities: {},
       }));
 
       await closeRun(createPresenter({maxHistoryRuns: 2}), chunksOf(1500));

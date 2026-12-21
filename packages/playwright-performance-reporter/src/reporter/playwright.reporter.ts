@@ -18,6 +18,8 @@ import {
   type RunMetadata,
   Logger,
   collectRunMetadata,
+  shardCurrentMetadataKey,
+  shardTotalMetadataKey,
 } from '@test-metrics/core';
 import {
   type Options,
@@ -132,7 +134,17 @@ export class PerformanceReporter implements Reporter {
     this.presenters = presentersOf(options.presenters);
   }
 
-  public onBegin(_config: FullConfig, _suite: Suite): void {}
+  /**
+   * Record the shard of a sharded run (`--shard`) in the metadata of every test, so merges and the history can group shards
+   *
+   * @param config resolved config of the run
+   * @param _suite root suite of the run
+   */
+  public onBegin(config: FullConfig, _suite: Suite): void {
+    if (config.shard !== null) {
+      Object.assign(this.metadata, {[shardCurrentMetadataKey]: String(config.shard.current), [shardTotalMetadataKey]: String(config.shard.total)});
+    }
+  }
 
   /**
    * Measure with an already connected browser client instead of connecting via the debugging port.

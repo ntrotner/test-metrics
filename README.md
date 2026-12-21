@@ -704,7 +704,7 @@ Tests are matched across runs by the Playwright test id. Steps are matched by te
 
 ##### History
 
-`historyDir` holds one compact record per run, a `RunSummary` with `version: 1` (see [Compact run record format](#compact-run-record-format)), of 40 to 80 kB for the example suite. While the tests run, the chunks of the current run are staged in a temporary folder outside of `historyDir`. When the presenter closes, it condenses them, writes the record, and then deletes the oldest records with its `runFilePrefix` beyond `maxHistoryRuns`. Deleting is best-effort: a failure is ignored without a warning and the next run cleans up again.
+`historyDir` holds one compact record per run, a `RunSummary` with `version: 2` (see [Compact run record format](#compact-run-record-format)), of 40 to 80 kB for the example suite. While the tests run, the chunks of the current run are staged in a temporary folder outside of `historyDir`. When the presenter closes, it condenses them, writes the record, and then deletes the oldest records with its `runFilePrefix` beyond `maxHistoryRuns`. Deleting is best-effort: a failure is ignored without a warning and the next run cleans up again.
 
 The history of earlier versions, one file of raw JSON chunks per run, is not read: these files are listed in `excludedRuns` of the report, never converted and never deleted, so remove them yourself once they're no longer needed. The comparison and [relative budgets](#relative-budgets) start with an empty history. Records of other versions and files of other prefixes are not deleted either.
 
@@ -938,11 +938,11 @@ The full type is `ComparisonReport` in [`packages/presenters/src/comparison/comp
 
 #### Compact run record format
 
-Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord`, a `RunSummary` with `version: 1`. It holds the condensed values of every test and step, but no raw samples, sampling arrays or trace payloads. Trimmed:
+Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord`, a `RunSummary` with `version: 2`. It holds the condensed values of every test and step, but no raw samples, sampling arrays or trace payloads. Trimmed:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "id": "performance-run-2026-12-13T14-44-00.000Z",
   "file": "performance-run-2026-12-13T14-44-00.000Z.json",
   "startedAt": 1797172240000,
@@ -969,8 +969,10 @@ Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord`, a
 
 | Field                         | Description                                                                                                       |
 |-------------------------------|-------------------------------------------------------------------------------------------------------------------|
-| `version`                     | `1`. Records of other versions are not read.                                                                      |
+| `version`                     | `2`. Records of other versions are not read: the records of version 1 are skipped once, a new baseline builds up.   |
 | `conditions`                  | Throttling of the run, `unthrottled` without. Only runs under the same conditions are compared or form a baseline. |
+| `shard`                       | `{current, total}` of a run with `--shard=current/total` (one-based), missing for an unsharded run.                |
+| `partial`                     | `true` on a merge of shards that lacks some of them. Such a run is never a baseline.                              |
 | `entities[key].metrics`       | Condensed value of every numeric metric within the test or step, as compared by the comparison report.             |
 | `entities[key].finalMetrics`  | Numeric values of the final (`onStop`) measurements, one per target and execution, which budgets check.            |
 | `entities[key].attribution` / `longAnimationFrameScripts` | Cause of the Web Vitals and the slowest scripts, if measured.                              |

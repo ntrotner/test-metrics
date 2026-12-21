@@ -48,7 +48,7 @@ function flat(kind: MetricSummary['kind'], value: number, observations: number):
  */
 function record(id: string, startedAt: number): Record<string, unknown> {
   return {
-    version: 1, id, file: `${id}.json`, startedAt, conditions: 'unthrottled', entities: {
+    version: 2, id, file: `${id}.json`, startedAt, conditions: 'unthrottled', entities: {
       case: {
         key: 'case', kind: 'test', testId: 'case', testName: 'checkout', order: 0, duration: 10, metrics: {entityDuration: flat('cumulative', 10, 1)},
       },
@@ -87,7 +87,12 @@ describe('Comparison guards', () => {
     it.each([
       ['null', null],
       ['a list', [valid]],
-      ['another version', {...valid, version: 2}],
+      ['another version', {...valid, version: 1}],
+      ['a shard that starts at 0', {...valid, shard: {current: 0, total: 2}}],
+      ['a shard beyond the total', {...valid, shard: {current: 3, total: 2}}],
+      ['a shard that is no integer', {...valid, shard: {current: 1.5, total: 2}}],
+      ['a shard without total', {...valid, shard: {current: 1}}],
+      ['a partial flag that is false', {...valid, partial: false}],
       ['an id that is no string', {...valid, id: 1}],
       ['a file that is no string', {...valid, file: undefined}],
       ['a start that is no number', {...valid, startedAt: '1'}],
@@ -115,6 +120,14 @@ describe('Comparison guards', () => {
 
     it('should accept a record without conditions', () => {
       expect(isRunRecord({...valid, conditions: undefined})).toBe(true);
+    });
+
+    it('should accept a record of a shard and a partial merge', () => {
+      expect([
+        isRunRecord({...valid, shard: {current: 2, total: 3}}),
+        isRunRecord({...valid, shard: {current: 1, total: 1}}),
+        isRunRecord({...valid, partial: true}),
+      ]).toStrictEqual([true, true, true]);
     });
   });
 });

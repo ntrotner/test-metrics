@@ -73,10 +73,12 @@ for (const step of report.steps.filter(s => s.status === "regressed" || s.status
 
 ## Compact history
 
-Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`version: 1`), 40 to 80 kB for a small suite:
+Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`version: 2`), 40 to 80 kB for a small suite:
 
 ```text
 {version, id, file, startedAt (Unix ms), conditions, metadata: {commit, branch, ...},
+ shard: {current, total},                                                     // with --shard, one-based
+ partial: true,                                                              // a merge lacking shards, never a baseline
  entities: {"<testId>|<stepName>|<occurrence>": {key, kind, testId, testName, stepName, order, duration,
    metrics: {<metric>: {kind, value, lower, median, upper, observations}},   // what the comparison uses
    finalMetrics: {<metric>: number[]},                                       // onStop values, what budgets check
@@ -92,7 +94,7 @@ const fs = require("fs"), path = require("path");
 const [dir, stepName, metric, conditions = "unthrottled"] = process.argv.slice(1);
 const runs = fs.readdirSync(dir).filter(f => f.endsWith(".json"))
   .map(f => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")))
-  .filter(r => r.version === 1 && (r.conditions ?? "unthrottled") === conditions)
+  .filter(r => r.version === 2 && (r.conditions ?? "unthrottled") === conditions)
   .sort((a, b) => a.startedAt - b.startedAt);
 for (const run of runs)
   for (const e of Object.values(run.entities).filter(e => e.stepName === stepName))

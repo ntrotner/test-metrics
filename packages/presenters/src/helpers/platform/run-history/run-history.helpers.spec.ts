@@ -51,7 +51,7 @@ function flat(kind: MetricSummary['kind'], value: number, observations: number):
  */
 function record(id: string, startedAt: number): Record<string, unknown> {
   return {
-    version: 1, id, file: `${id}.json`, startedAt, conditions: 'unthrottled', entities: {
+    version: 2, id, file: `${id}.json`, startedAt, conditions: 'unthrottled', entities: {
       case: {
         key: 'case', kind: 'test', testId: 'case', testName: 'checkout', order: 0, duration: 10, metrics: {entityDuration: flat('cumulative', 10, 1)},
       },
@@ -108,9 +108,9 @@ describe('Run history', () => {
       write('b.json', JSON.stringify(record('b', 2000)));
       write('a.json', `  \n${JSON.stringify(record('a', 3000))}`);
       write('legacy.json', JSON.stringify(checkoutRun));
-      write('v2.json', JSON.stringify({...record('v2', 1), version: 2}));
+      write('v1.json', JSON.stringify({...record('v1', 1), version: 1}));
       write('broken.json', '{"version":');
-      write('shape.json', JSON.stringify({version: 1}));
+      write('shape.json', JSON.stringify({version: 2}));
       write('ignored.json', JSON.stringify(record('ignored', 1)));
       write('notes.txt', 'not a record');
 
@@ -120,12 +120,12 @@ describe('Run history', () => {
       expect(runs[0]).toStrictEqual({
         id: 'b', file: 'b.json', startedAt: 2000, conditions: 'unthrottled', entities: record('b', 2000)['entities'],
       });
-      expect(excluded.map(run => run.file)).toStrictEqual(['broken.json', 'legacy.json', 'shape.json', 'v2.json']);
+      expect(excluded.map(run => run.file)).toStrictEqual(['broken.json', 'legacy.json', 'shape.json', 'v1.json']);
       expect(excluded[0]?.reason).toMatch(/^Unreadable json: SyntaxError/);
       expect(excluded.slice(1).map(run => run.reason)).toStrictEqual([
         'Not a compact run record, e.g. raw history of an earlier version',
         'Not a compact run record, e.g. raw history of an earlier version',
-        'Unsupported run record version 2',
+        'Unsupported run record version 1',
       ]);
     });
   });

@@ -45,6 +45,9 @@ import PlaywrightPerformanceReporter, {
   nativeChromiumObservers,
   nativePresenters,
 } from '..';
+import {
+  FullConfigFixture,
+} from './playwright.reporter.fixture';
 
 const mockSuite: Suite = {
   allTests(): TestCase[] {
@@ -1202,6 +1205,23 @@ describe('Playwright Performance Reporter', () => {
 
       const [chunk] = presenterWrite.mock.calls[0]!;
       expect(chunk['1f']?.['TEST_CASE_PARENT']?.metadata).toStrictEqual(expect.objectContaining({release: '1.2.3', node: process.version}));
+    });
+
+    it.each([
+      ['the shard of a sharded run', {current: 2, total: 3}, {shardCurrent: '2', shardTotal: '3'}],
+      ['no shard of an unsharded run', null, {}],
+    ])('should write %s into the metadata of the test', async (_, shard, expected) => {
+      const reporter = new PlaywrightPerformanceReporter({...options, metadata: {release: '1.2.3'}});
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
+      mockMetricsEngine.getBrowser.mockReturnValue('chromium');
+      mockMetricsEngine.getMetric.mockResolvedValue([]);
+
+      reporter.onBegin(new FullConfigFixture(shard).config, mockSuite);
+      await reporter.onTestBegin(mockTestCase, mockTestResult);
+
+      const [chunk] = presenterWrite.mock.calls[0]!;
+      const metadata = chunk['1f']?.['TEST_CASE_PARENT']?.metadata;
+      expect(Object.entries(metadata!).filter(([key]) => key.startsWith('shard'))).toStrictEqual(Object.entries(expected));
     });
 
     it('should pass the budget violations to the presenters before closing them', async () => {
