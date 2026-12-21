@@ -39,10 +39,6 @@ const violation = (name: string): BudgetViolation => ({
   metric: 'JSHeapUsedSize', name, actual: 10, limit: 1, direction: 'max',
 });
 
-const namesOf = (rows: OrderedSummaryRow[]): Array<[string, string]> => buildJunitCases({
-  rows, violations: [], metrics: [], violationsAs: 'failure',
-}).map(testcase => [testcase.classname, testcase.name]);
-
 describe('buildJunitCases', () => {
   it('turns a test and its step into testcases with their duration and metrics', () => {
     const cases = buildJunitCases({
@@ -78,60 +74,6 @@ describe('buildJunitCases', () => {
         failures: [],
         systemOut: ['duration: 1.50 s'],
       },
-    ]);
-  });
-
-  it('names repeats by their repeat and keeps their steps in the class of the repeat', () => {
-    expect(namesOf([
-      orderedRow(' > Load', {caseId: 'first', repeat: 0}),
-      orderedRow('Open', {caseId: 'first', isTest: false}),
-      orderedRow(' > Load', {caseId: 'second', repeat: 1}),
-      orderedRow('Open', {caseId: 'second', isTest: false}),
-    ])).toStrictEqual([
-      ['Load (repeat 1)', 'Load (repeat 1)'],
-      ['Load (repeat 1)', 'Open'],
-      ['Load (repeat 2)', 'Load (repeat 2)'],
-      ['Load (repeat 2)', 'Open'],
-    ]);
-  });
-
-  it('numbers steps of a test with the same name from the second on', () => {
-    expect(namesOf([
-      orderedRow(' > Load'),
-      orderedRow('Open', {isTest: false}),
-      orderedRow('Open', {isTest: false, occurrence: 1}),
-      orderedRow('Open', {isTest: false, occurrence: 2}),
-    ])).toStrictEqual([
-      ['Load', 'Load'],
-      ['Load', 'Open'],
-      ['Load', 'Open (2)'],
-      ['Load', 'Open (3)'],
-    ]);
-  });
-
-  it('numbers tests with the same title and skips a number that a literal title already took', () => {
-    expect(namesOf([
-      orderedRow(' > A', {caseId: 'first'}),
-      orderedRow(' > A (2)', {caseId: 'second'}),
-      orderedRow(' > A', {caseId: 'third'}),
-      orderedRow(' > A (2)', {caseId: 'fourth'}),
-    ])).toStrictEqual([
-      ['A', 'A'],
-      ['A (2)', 'A (2)'],
-      ['A (3)', 'A (3)'],
-      ['A (2) (2)', 'A (2) (2)'],
-    ]);
-  });
-
-  it('puts steps without a test into the class of an unknown test and never names a case by its case id', () => {
-    expect(namesOf([
-      orderedRow(' > Load', {caseId: 'case-1'}),
-      orderedRow('Open', {caseId: 'case-2', isTest: false}),
-      orderedRow('Open', {caseId: 'case-3', isTest: false}),
-    ])).toStrictEqual([
-      ['Load', 'Load'],
-      ['(unknown test)', 'Open'],
-      ['(unknown test)', 'Open (2)'],
     ]);
   });
 

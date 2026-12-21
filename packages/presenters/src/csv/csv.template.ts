@@ -7,8 +7,8 @@ import {
   csvRow,
 } from '../helpers/performance/csv-cell';
 import {
-  buildJunitCases,
-} from '../helpers/performance/junit-cases';
+  nameCases,
+} from '../helpers/performance/case-names';
 import {
   csvDurationName,
   csvHeader,
@@ -24,13 +24,8 @@ import {
  * @param report tests, steps and the metrics to write
  */
 export function renderCsv(report: CsvReport): string {
-  const names = buildJunitCases({
-    rows: report.rows, violations: [], metrics: [], violationsAs: 'failure',
-  });
-  const lines = report.rows.flatMap(({row}, index) => {
-    const testcase = names[index];
-    const test = testcase?.classname ?? '';
-    const step = row.isTest ? '' : testcase?.name ?? '';
+  const lines = nameCases(report.rows).flatMap(({row, classname: test, name}) => {
+    const step = row.isTest ? '' : name;
     const duration = csvRow([test, step, csvDurationName, csvNumber(row.end - row.start), metricUnit(entityDurationMetric)]);
     return [duration, ...report.metrics.flatMap(metric => {
       const value = row.values[metric];

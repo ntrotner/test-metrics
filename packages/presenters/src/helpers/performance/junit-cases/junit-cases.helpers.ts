@@ -7,56 +7,23 @@ import {
   formatMetricValue,
 } from '../format-metric-value';
 import {
-  type OrderedSummaryRow,
+  freeTestName,
+  nameCases,
+} from '../case-names';
+import {
   type SummaryRow,
-  repeatLabel,
   testTitle,
 } from '../summary-rows';
 import {
   budgetCaseName,
   budgetViolationType,
   durationName,
-  firstDuplicateNumber,
-  unknownTestTitle,
 } from './junit-cases.consts';
 import {
   type JunitCase,
   type JunitCasesInput,
   type JunitViolationsAs,
 } from './junit-cases.interfaces';
-
-/**
- * The name itself if its classname doesn't have it yet, else the first free `name (n)` from 2 on.
- * Marks the returned name as taken.
- *
- * @param taken pairs of classname and name already in the file, so every testcase of the file is unique
- * @param classname classname of the testcase, undefined for a test, whose classname is its name
- * @param name preferred name of the testcase
- */
-function uniqueName(taken: Set<string>, classname: string | undefined, name: string): string {
-  const keyOf = (candidate: string) => `${classname ?? candidate}\n${candidate}`;
-  let candidate = name;
-  for (let number = firstDuplicateNumber; taken.has(keyOf(candidate)); number++) {
-    candidate = `${name} (${number})`;
-  }
-
-  taken.add(keyOf(candidate));
-  return candidate;
-}
-
-/**
- * Preferred name of a row: tests with their repeat, steps with their occurrence within the test
- *
- * @param ordered test or step in order of execution
- */
-function preferredName({row, repeat, occurrence}: OrderedSummaryRow): string {
-  const title = testTitle(row);
-  if (row.isTest) {
-    return repeatLabel(title, repeat);
-  }
-
-  return occurrence > 0 ? `${title} (${occurrence + 1})` : title;
-}
 
 /**
  * Testcase of a row with its duration and the selected metrics it has, without violations
@@ -107,32 +74,21 @@ function withViolations(testcase: JunitCase, violations: BudgetViolation[], viol
 }
 
 /**
- * Testcases of a JUnit report, one per test and step in order of execution.
- * A test is its own class, its steps are cases of that class, and steps without a test go to the class `(unknown test)`.
+ * Testcases of a JUnit report, one per test and step in order of execution, named by `nameCases`.
  * A violation goes to every test and step of the title it names, or to a last `Budget` testcase if it names none.
  *
  * @param input rows, violations and options of the report
  */
 export function buildJunitCases(input: JunitCasesInput): JunitCase[] {
-  const taken = new Set<string>();
-  const classnames = new Map<string, string>();
+  const named = nameCases(input.rows);
   const matched = new Set<BudgetViolation>();
-  const cases = input.rows.map(ordered => {
-    const {row} = ordered;
+  const cases = named.map(({row, classname, name}) => {
     const violations = input.violations.filter(violation => namesRow(violation, row));
     for (const violation of violations) {
       matched.add(violation);
     }
 
-    if (row.isTest) {
-      const name = uniqueName(taken, undefined, preferredName(ordered));
-      classnames.set(row.caseId, name);
-      return withViolations(caseOf(row, {classname: name, name}, input.metrics), violations, input.violationsAs);
-    }
-
-    const classname = classnames.get(row.caseId) ?? unknownTestTitle;
-    const testcase = caseOf(row, {classname, name: uniqueName(taken, classname, preferredName(ordered))}, input.metrics);
-    return withViolations(testcase, violations, input.violationsAs);
+    return withViolations(caseOf(row, {classname, name}, input.metrics), violations, input.violationsAs);
   });
 
   const unmatched = input.violations.filter(violation => !matched.has(violation));
@@ -140,7 +96,7 @@ export function buildJunitCases(input: JunitCasesInput): JunitCase[] {
     return cases;
   }
 
-  const name = uniqueName(taken, undefined, budgetCaseName);
+  const name = freeTestName(named, budgetCaseName);
   const budgetCase = {
     classname: name, name, time: 0, isTest: false, properties: [], failures: [], systemOut: [],
   };
