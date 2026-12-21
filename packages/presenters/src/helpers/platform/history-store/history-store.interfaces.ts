@@ -1,7 +1,6 @@
 /**
  * Files of the history that changed in a run. Names are file names relative to `directory`, never paths.
  */
-// fallow-ignore-next-line unused-type -- public API, consumed once the presenter pushes and the package exports it
 export type HistoryStoreChange = {
   /**
    * Local history folder, the `historyDir` of the comparison presenter

@@ -7,7 +7,6 @@ import {
 
 export class HistoryStoreFixture {
   public pull = vi.fn<HistoryStore['pull']>(async () => {});
-  // fallow-ignore-next-line unused-class-member -- the presenter calls it through the HistoryStore type
   public push = vi.fn<HistoryStore['push']>(async () => {});
 
   /**

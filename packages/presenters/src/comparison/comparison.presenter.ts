@@ -34,6 +34,9 @@ import {
   readStagedRun,
 } from '../helpers/platform/run-history';
 import {
+  type HistoryStoreChange,
+} from '../helpers/platform/history-store';
+import {
   renderComparisonHtml,
 } from './comparison.template';
 import {
@@ -191,7 +194,7 @@ export class ComparisonPresenter implements PresenterWriter {
   }
 
   /**
-   * Remove current run from the history and the generated reports
+   * Remove current run from the history and the generated reports, and push its deletion to the store
    */
   public async delete(): Promise<boolean> {
     if (!this.jsonChunkPresenter) {
@@ -205,6 +208,7 @@ export class ComparisonPresenter implements PresenterWriter {
       fs.rmSync(filePath, {force: true, maxRetries: 5, retryDelay: 500});
     }
 
+    await this.pushHistory({written: [], deleted: [this.runFile]});
     return true;
   }
 
@@ -274,7 +278,8 @@ export class ComparisonPresenter implements PresenterWriter {
       const loaded = await readStagedRun(path.join(this.stagingDir, this.runFile), this.runFile, this.settings.bandPercentile);
       if ('run' in loaded) {
         await fs.promises.writeFile(this.getRunPath(), JSON.stringify(toRunRecord(loaded.run)));
-        await this.pruneHistory(loaded.run);
+        const deleted = await this.pruneHistory(loaded.run);
+        await this.pushHistory({written: [this.runFile], deleted});
       }
 
       const {report, runs} = await this.compare(loaded);
@@ -297,17 +302,35 @@ export class ComparisonPresenter implements PresenterWriter {
    * Failures are ignored, as the next run cleans up again.
    *
    * @param current summary of the current run
+   * @returns names of the deleted records, none if pruning failed
    */
-  private async pruneHistory(current: RunSummary): Promise<void> {
+  private async pruneHistory(current: RunSummary): Promise<string[]> {
     try {
       const pattern = new RegExp(`^${escapeRegExp(this.options.runFilePrefix)}-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}\\.\\d{3}Z\\.json$`);
       const {runs} = await this.loadHistory();
       const previous = runs
         .filter(run => run.file !== current.file && pattern.test(run.file))
         .toSorted((a, b) => b.startedAt - a.startedAt);
-      await Promise.all(previous.slice(this.options.maxHistoryRuns - 1).map(async run => fs.promises.rm(path.join(this.options.historyDir, run.file), {force: true})));
+      const deleted = previous.slice(this.options.maxHistoryRuns - 1).map(run => run.file);
+      await Promise.all(deleted.map(async file => fs.promises.rm(path.join(this.options.historyDir, file), {force: true})));
+      return deleted;
     } catch (error) {
       Logger.warning(`Failed to prune the comparison history: ${String(error)}`);
+      return [];
+    }
+  }
+
+  /**
+   * Persist the changes of this run to the store, if one is set.
+   * A failure only costs the remote copy, the local history and the reports stay intact.
+   *
+   * @param change records written and deleted in the history directory
+   */
+  private async pushHistory(change: Omit<HistoryStoreChange, 'directory'>): Promise<void> {
+    try {
+      await this.options.historyStore?.push({directory: this.options.historyDir, ...change});
+    } catch (error) {
+      Logger.warning(`Failed to push the comparison history: ${String(error)}`);
     }
   }
 

@@ -912,5 +912,111 @@ describe('Comparison presenter', () => {
       expect(warning.mock.calls).toStrictEqual([['Failed to pull the comparison history: Error: remote unreachable']]);
       warning.mockRestore();
     });
+
+    describe('history store push', () => {
+      const storedPresenter = async (store: HistoryStoreFixture, maxHistoryRuns = 200) => {
+        const presenter = new nativePresenters.comparisonPresenter({
+          historyDir, outputDir, historyStore: store.store, maxHistoryRuns,
+        });
+        for (const chunk of buildRun({...baselineInputs[0], start: 10_000})) {
+          // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
+          await presenter.write(chunk);
+        }
+
+        return {presenter, runFile: presenter['runFile']};
+      };
+
+      it('should push the written run before the report exists', async () => {
+        const store = new HistoryStoreFixture();
+        const seen: {written: boolean; report: boolean} = {written: false, report: false};
+        store.push.mockImplementation(async ({directory, written}) => {
+          seen.written = fs.existsSync(path.join(directory, written[0]!));
+          seen.report = fs.existsSync(path.join(outputDir, 'performance-comparison.json'));
+        });
+        const {presenter, runFile} = await storedPresenter(store);
+
+        expect(await presenter.close()).toBe(true);
+        expect({calls: store.push.mock.calls, seen}).toStrictEqual({
+          calls: [[{directory: historyDir, written: [runFile], deleted: []}]],
+          seen: {written: true, report: false},
+        });
+      });
+
+      it('should push the names of the pruned records', async () => {
+        const store = new HistoryStoreFixture();
+        const files = [0, 1, 2].map(index => `performance-run-2026-01-01T00-00-0${index}.000Z.json`);
+        for (const [index, file] of files.entries()) {
+          writeRun(file, buildRun(baselineInputs[index]!));
+        }
+
+        const {presenter, runFile} = await storedPresenter(store, 2);
+        await presenter.close();
+
+        expect(store.push.mock.calls).toStrictEqual([[{directory: historyDir, written: [runFile], deleted: [files[1], files[0]]}]]);
+        expect(new Set(fs.readdirSync(historyDir))).toStrictEqual(new Set([files[2], runFile]));
+      });
+
+      it('should push even when the comparison throws', async () => {
+        const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+        const store = new HistoryStoreFixture();
+        const {presenter, runFile} = await storedPresenter(store);
+        Object.assign(presenter, {
+          async compare() {
+            throw new Error('broken comparison');
+          },
+        });
+
+        expect(await presenter.close()).toBe(false);
+        expect(store.push.mock.calls).toStrictEqual([[{directory: historyDir, written: [runFile], deleted: []}]]);
+        error.mockRestore();
+      });
+
+      it('should warn about a failing push and still write the reports', async () => {
+        const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+        const store = new HistoryStoreFixture();
+        store.push.mockRejectedValue(new Error('remote read-only'));
+        const {presenter} = await storedPresenter(store);
+
+        expect({closed: await presenter.close(), reports: fs.readdirSync(outputDir)}).toStrictEqual({
+          closed: true, reports: ['performance-comparison.html', 'performance-comparison.json'],
+        });
+        expect(warning.mock.calls).toStrictEqual([['Failed to push the comparison history: Error: remote read-only']]);
+        warning.mockRestore();
+      });
+
+      it('should push the deletion of a discarded run', async () => {
+        const store = new HistoryStoreFixture();
+        const {presenter, runFile} = await storedPresenter(store);
+
+        expect(await presenter.delete()).toBe(true);
+        expect({calls: store.push.mock.calls, history: fs.readdirSync(historyDir)}).toStrictEqual({
+          calls: [
+            [{directory: historyDir, written: [runFile], deleted: []}],
+            [{directory: historyDir, written: [], deleted: [runFile]}],
+          ],
+          history: [],
+        });
+      });
+
+      it('should not push on delete without writes', async () => {
+        const store = new HistoryStoreFixture();
+        const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir, historyStore: store.store});
+
+        expect(await presenter.delete()).toBe(true);
+        expect(store.push.mock.calls).toStrictEqual([]);
+      });
+
+      it('should warn about a failing push of a deletion and still delete', async () => {
+        const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+        const store = new HistoryStoreFixture();
+        store.push.mockRejectedValue(new Error('remote read-only'));
+        const {presenter} = await storedPresenter(store);
+
+        expect({deleted: await presenter.delete(), history: fs.readdirSync(historyDir), warnings: warning.mock.calls.length}).toStrictEqual({
+          deleted: true, history: [], warnings: 2,
+        });
+        warning.mockRestore();
+      });
+    });
   });
 });
