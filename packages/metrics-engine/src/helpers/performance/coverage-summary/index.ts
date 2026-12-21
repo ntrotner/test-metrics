@@ -6,12 +6,10 @@ export {
   isRuleUsageResult,
   isScriptSourceResult,
 } from './coverage-summary.guards';
+export {
+  skippedScriptUrlPrefixes,
+} from './coverage-summary.consts';
 export type {
-  CoverageSummary,
-  CoverageSummaryInput,
-  PreciseCoverageResult,
   RuleUsage,
-  RuleUsageResult,
   ScriptCoverage,
-  ScriptSourceResult,
 } from './coverage-summary.interfaces';

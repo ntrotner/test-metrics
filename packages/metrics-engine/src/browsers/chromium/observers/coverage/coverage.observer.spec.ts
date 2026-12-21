@@ -1,0 +1,263 @@
+import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  ChromiumCDPFixture,
+} from '../../chromium.client.fixture';
+import {
+  nativeChromiumPlugins,
+} from '../../plugins';
+import {
+  nativeChromiumObservers,
+} from '..';
+import {
+  CoverageObserver,
+} from './coverage.observer';
+
+const appScript = {
+  scriptId: '1',
+  url: 'https://coverage.example/app.js',
+  functions: [
+    {ranges: [{startOffset: 0, endOffset: 100, count: 1}]},
+    {ranges: [{startOffset: 50, endOffset: 80, count: 0}]},
+  ],
+};
+
+const coveredPage = () => {
+  const cdp = new ChromiumCDPFixture();
+  cdp.Profiler.takePreciseCoverage.mockResolvedValue({result: [appScript]});
+  cdp.Debugger.getScriptSource.mockResolvedValue({scriptSource: 'x'.repeat(100)});
+  cdp.CSS.stopRuleUsageTracking.mockResolvedValue({
+    ruleUsage: [
+      {
+        styleSheetId: 's', startOffset: 0, endOffset: 10, used: true,
+      },
+      {
+        styleSheetId: 's', startOffset: 10, endOffset: 40, used: false,
+      },
+    ],
+  });
+  return cdp;
+};
+
+const rejectionOf = async (promise: Promise<unknown>): Promise<unknown> => {
+  try {
+    await promise;
+  } catch (error: unknown) {
+    return error;
+  }
+
+  return undefined;
+};
+
+const sourceOrMissing = async ({scriptId}: {scriptId: string}) => {
+  if (scriptId === '5') {
+    throw new Error('No script for id: 5');
+  }
+
+  return {scriptSource: 'x'.repeat(100)};
+};
+
+describe('CoverageObserver', () => {
+  it('should write the used and unused characters of JS and CSS', async () => {
+    const cdp = coveredPage();
+    const observer = new nativeChromiumObservers.coverage();
+    const accumulator = {};
+
+    await observer.onStart({}, cdp.client);
+    await observer.onSampling({}, cdp.client);
+    await observer.onStop(accumulator, cdp.client);
+
+    expect(accumulator).toStrictEqual({
+      jsTotalBytes: 100,
+      jsUsedBytes: 70,
+      jsUnusedBytes: 30,
+      jsUnusedPercent: 30,
+      cssTotalBytes: 40,
+      cssUsedBytes: 10,
+      cssUnusedBytes: 30,
+      cssUnusedPercent: 75,
+    });
+  });
+
+  it('should start in the order the domains need and never disable the profiler', async () => {
+    const cdp = coveredPage();
+    const observer = new nativeChromiumObservers.coverage();
+
+    await observer.onStart({}, cdp.client);
+    await observer.onStop({}, cdp.client);
+
+    const order = [
+      cdp.Debugger.enable,
+      cdp.Profiler.startPreciseCoverage,
+      cdp.CSS.startRuleUsageTracking,
+      cdp.Profiler.takePreciseCoverage,
+      cdp.Profiler.stopPreciseCoverage,
+      cdp.CSS.stopRuleUsageTracking,
+    ].flatMap(command => command.mock.invocationCallOrder);
+
+    expect({
+      calls: order.length,
+      sorted: order.toSorted((left, right) => left - right),
+      coverageStart: cdp.Profiler.startPreciseCoverage.mock.calls,
+      disable: cdp.Profiler.disable.mock.calls.length,
+    }).toStrictEqual({
+      calls: 6,
+      sorted: order,
+      coverageStart: [[{callCount: false, detailed: false}]],
+      disable: 0,
+    });
+  });
+
+  it('should forward detailed and leave out the side that is turned off', async () => {
+    const cdp = coveredPage();
+    const observer = new nativeChromiumObservers.coverage({detailed: true, css: false});
+    const accumulator = {};
+
+    await observer.onStart({}, cdp.client);
+    await observer.onStop(accumulator, cdp.client);
+
+    expect({
+      plugins: observer.plugins,
+      coverageStart: cdp.Profiler.startPreciseCoverage.mock.calls,
+      cssCalls: cdp.CSS.startRuleUsageTracking.mock.calls.length + cdp.CSS.stopRuleUsageTracking.mock.calls.length,
+      accumulator,
+    }).toStrictEqual({
+      plugins: [nativeChromiumPlugins.profilerDomainPlugin],
+      coverageStart: [[{callCount: false, detailed: true}]],
+      cssCalls: 0,
+      accumulator: {
+        jsTotalBytes: 100, jsUsedBytes: 70, jsUnusedBytes: 30, jsUnusedPercent: 30,
+      },
+    });
+  });
+
+  it('should only track CSS without js and use the CSS domain plugin only', async () => {
+    const cdp = coveredPage();
+    const observer = new nativeChromiumObservers.coverage({js: false});
+    const accumulator = {};
+
+    await observer.onStart({}, cdp.client);
+    await observer.onStop(accumulator, cdp.client);
+
+    expect({
+      plugins: observer.plugins,
+      profilerCalls: cdp.Debugger.enable.mock.calls.length + cdp.Profiler.startPreciseCoverage.mock.calls.length + cdp.Profiler.takePreciseCoverage.mock.calls.length,
+      accumulator,
+    }).toStrictEqual({
+      plugins: [nativeChromiumPlugins.cssDomainPlugin],
+      profilerCalls: 0,
+      accumulator: {
+        cssTotalBytes: 40, cssUsedBytes: 10, cssUnusedBytes: 30, cssUnusedPercent: 75,
+      },
+    });
+  });
+
+  it('should reject a second start while the first one runs', async () => {
+    const cdp = coveredPage();
+    const observer = new nativeChromiumObservers.coverage();
+
+    const first = observer.onStart({}, cdp.client);
+
+    await expect(observer.onStart({}, cdp.client)).rejects.toThrow('CoverageObserver.onStart command failed: Start already running');
+    await first;
+  });
+
+  it('should wrap a failing start with its cause and release the lock', async () => {
+    const cdp = coveredPage();
+    const cause = new Error('Profiler is busy');
+    cdp.Profiler.startPreciseCoverage.mockRejectedValueOnce(cause);
+    const observer = new nativeChromiumObservers.coverage();
+
+    const error = await rejectionOf(observer.onStart({}, cdp.client));
+
+    expect(error).toStrictEqual(new Error('CoverageObserver.onStart command failed: Error: Profiler is busy', {cause}));
+    await expect(observer.onStart({}, cdp.client)).resolves.toBeUndefined();
+  });
+
+  it('should stop precise coverage when taking it fails and wrap the error with its cause', async () => {
+    const cdp = coveredPage();
+    const cause = new Error('Target closed');
+    cdp.Profiler.takePreciseCoverage.mockRejectedValueOnce(cause);
+    const accumulator = {};
+
+    const error = await rejectionOf(new nativeChromiumObservers.coverage().onStop(accumulator, cdp.client));
+
+    expect({
+      error,
+      stopCalls: cdp.Profiler.stopPreciseCoverage.mock.calls.length,
+      accumulator,
+    }).toStrictEqual({
+      error: new Error('CoverageObserver.onStop command failed: Error: Target closed', {cause}),
+      stopCalls: 1,
+      accumulator: {},
+    });
+  });
+
+  it('should reject a malformed rule usage payload without writing any key', async () => {
+    const cdp = coveredPage();
+    cdp.CSS.stopRuleUsageTracking.mockResolvedValueOnce({ruleUsage: [{startOffset: 0, endOffset: Number.NaN, used: true}]});
+    const accumulator = {};
+
+    await expect(new nativeChromiumObservers.coverage().onStop(accumulator, cdp.client))
+      .rejects.toThrow('CoverageObserver.onStop command failed: Error: CSS.stopRuleUsageTracking returned an unexpected payload');
+    expect(accumulator).toStrictEqual({});
+  });
+
+  it('should reject a malformed precise coverage payload without writing any key', async () => {
+    const cdp = coveredPage();
+    cdp.Profiler.takePreciseCoverage.mockResolvedValueOnce({result: [{scriptId: 1}]});
+    const accumulator = {};
+
+    await expect(new nativeChromiumObservers.coverage().onStop(accumulator, cdp.client))
+      .rejects.toThrow('CoverageObserver.onStop command failed: Error: Profiler.takePreciseCoverage returned an unexpected payload');
+    expect(accumulator).toStrictEqual({});
+  });
+
+  it('should not read the source of skipped scripts and leave out scripts whose source fails', async () => {
+    const cdp = coveredPage();
+    cdp.Profiler.takePreciseCoverage.mockResolvedValueOnce({
+      result: [
+        appScript,
+        {...appScript, scriptId: '2', url: 'chrome-extension://abc/content.js'},
+        {...appScript, scriptId: '3', url: 'about:blank'},
+        {...appScript, scriptId: '4', url: ''},
+        {...appScript, scriptId: '5', url: 'https://coverage.example/gone.js'},
+      ],
+    });
+    cdp.Debugger.getScriptSource.mockImplementation(sourceOrMissing);
+    const accumulator = {};
+
+    await new nativeChromiumObservers.coverage({css: false}).onStop(accumulator, cdp.client);
+
+    expect({
+      sources: cdp.Debugger.getScriptSource.mock.calls,
+      accumulator,
+    }).toStrictEqual({
+      sources: [[{scriptId: '1'}], [{scriptId: '4'}], [{scriptId: '5'}]],
+      accumulator: {
+        jsTotalBytes: 200, jsUsedBytes: 140, jsUnusedBytes: 60, jsUnusedPercent: 30,
+      },
+    });
+  });
+
+  it('should be registered as coverage with both domain plugins by default', () => {
+    const observer = new nativeChromiumObservers.coverage();
+
+    expect({
+      registered: nativeChromiumObservers.coverage,
+      name: observer.name,
+      plugins: observer.plugins,
+      options: observer['options'],
+    }).toStrictEqual({
+      registered: CoverageObserver,
+      name: 'coverage',
+      plugins: [nativeChromiumPlugins.profilerDomainPlugin, nativeChromiumPlugins.cssDomainPlugin],
+      options: {
+        triggerGarbageCollectionOnObserve: false, js: true, css: true, detailed: false,
+      },
+    });
+  });
+});
