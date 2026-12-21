@@ -109,8 +109,32 @@ describe('Comparison guards', () => {
           },
         },
       }],
+      ['snapshots that are no object', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, snapshots: 'x',
+          },
+        },
+      }],
+      ['snapshots of a target that are no object', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, snapshots: {target: 1},
+          },
+        },
+      }],
     ])('should reject %s', (_, value) => {
       expect(isRunRecord(value)).toBe(false);
+    });
+
+    it('should accept an entity with snapshots per target', () => {
+      expect(isRunRecord({
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, snapshots: {page: {cart: {items: [1, 2]}, user: null}},
+          },
+        },
+      })).toBe(true);
     });
 
     it('should accept a record without conditions', () => {

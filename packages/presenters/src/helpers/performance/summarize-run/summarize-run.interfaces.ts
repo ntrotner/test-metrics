@@ -1,4 +1,7 @@
 import {
+  type Snapshot,
+} from '@test-metrics/core';
+import {
   type Observation,
   type Point,
 } from '../summarize-metric';
@@ -19,7 +22,22 @@ export type RawEntity = {
    * Numeric values of the final measurements, one per target and execution
    */
   finalMetrics: Record<string, number[]>;
+
+  /**
+   * Latest snapshot per target and name with the time it was measured at
+   */
+  snapshots: Record<string, Record<string, TimedSnapshot>>;
 };
+
+/**
+ * When a measurement was taken: its time, and its phase within the chunk for measurements of the same time
+ */
+export type MeasurementMoment = {time: number; phase: number};
+
+/**
+ * Snapshot with the moment of the measurement that recorded it
+ */
+export type TimedSnapshot = MeasurementMoment & {value: Snapshot};
 
 /**
  * Observations of every numeric metric per target across the whole run
