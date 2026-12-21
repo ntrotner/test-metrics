@@ -59,6 +59,20 @@ function record(id: string, startedAt: number): Record<string, unknown> {
   };
 }
 
+/**
+ * Valid compact record of one shard of a CI run, whose only test is named after the record
+ */
+function shardRecord(id: string, shard: {current: number; total: number}, metadata: Record<string, string>): Record<string, unknown> {
+  const base = record(id, shard.current * 1000);
+  return {
+    ...base, shard, metadata, entities: {
+      [id]: {
+        key: id, kind: 'test', testId: id, testName: id, order: 0, duration: 10, metrics: {entityDuration: flat('cumulative', 10, 1)},
+      },
+    },
+  };
+}
+
 // One test from 1000 to 3000 with one step from 1500 to 2500, the heap measured at every start and stop
 const checkoutRun: ResultAccumulator[] = [{
   case: {
@@ -127,6 +141,83 @@ describe('Run history', () => {
         'Not a compact run record, e.g. raw history of an earlier version',
         'Unsupported run record version 1',
       ]);
+    });
+
+    it('should merge a complete shard group into one run and leave unsharded records untouched', async () => {
+      write('shard-2.json', JSON.stringify(shardRecord('shard-2', {current: 2, total: 2}, {ciRunId: '42'})));
+      write('shard-1.json', JSON.stringify(shardRecord('shard-1', {current: 1, total: 2}, {ciRunId: '42'})));
+      write('plain.json', JSON.stringify(record('plain', 1500)));
+
+      const {runs, excluded, members} = await loadHistory(historyDir, []);
+
+      expect({
+        runs: runs.map(run => [run.id, run.file, run.startedAt, Object.keys(run.entities), run.shard]),
+        excluded,
+        members: [...members],
+      }).toStrictEqual({
+        runs: [
+          ['performance-run-42-shards-2', 'performance-run-42-shards-2.json', 1000, ['shard-1', 'shard-2'], undefined],
+          ['plain', 'plain.json', 1500, ['case'], undefined],
+        ],
+        excluded: [],
+        members: [['performance-run-42-shards-2.json', ['shard-1.json', 'shard-2.json']]],
+      });
+    });
+
+    it('should exclude every record of an incomplete or duplicate shard group by name', async () => {
+      write('incomplete-1.json', JSON.stringify(shardRecord('incomplete-1', {current: 1, total: 3}, {ciRunId: '123'})));
+      write('incomplete-3.json', JSON.stringify(shardRecord('incomplete-3', {current: 3, total: 3}, {ciRunId: '123'})));
+      write('duplicate-a.json', JSON.stringify(shardRecord('duplicate-a', {current: 2, total: 3}, {ciRunId: '42'})));
+      write('duplicate-b.json', JSON.stringify(shardRecord('duplicate-b', {current: 2, total: 3}, {ciRunId: '42'})));
+
+      const {runs, excluded, members} = await loadHistory(historyDir, []);
+
+      expect({runs, excluded, members: [...members]}).toStrictEqual({
+        runs: [],
+        excluded: [
+          {file: 'duplicate-a.json', reason: 'Duplicate shard 2/3 of ciRunId 42'},
+          {file: 'duplicate-b.json', reason: 'Duplicate shard 2/3 of ciRunId 42'},
+          {file: 'incomplete-1.json', reason: 'Shard group 1/3 incomplete (ciRunId 123, 2 of 3 shards)'},
+          {file: 'incomplete-3.json', reason: 'Shard group 3/3 incomplete (ciRunId 123, 2 of 3 shards)'},
+        ],
+        members: [],
+      });
+    });
+
+    it('should exclude shard records without ciRunId or with different conditions', async () => {
+      write('no-ci-run.json', JSON.stringify(shardRecord('no-ci-run', {current: 1, total: 1}, {})));
+      write('empty-ci-run.json', JSON.stringify(shardRecord('empty-ci-run', {current: 1, total: 1}, {ciRunId: ''})));
+      write('fast.json', JSON.stringify(shardRecord('fast', {current: 1, total: 2}, {ciRunId: '7'})));
+      write('slow.json', JSON.stringify({...shardRecord('slow', {current: 2, total: 2}, {ciRunId: '7'}), conditions: 'cpu 4x'}));
+
+      const {runs, excluded} = await loadHistory(historyDir, []);
+
+      expect({runs, excluded}).toStrictEqual({
+        runs: [],
+        excluded: [
+          {file: 'empty-ci-run.json', reason: 'Shard record without ciRunId cannot be grouped'},
+          {file: 'fast.json', reason: 'Shards of ciRunId 7 were measured under different conditions (unthrottled, cpu 4x)'},
+          {file: 'no-ci-run.json', reason: 'Shard record without ciRunId cannot be grouped'},
+          {file: 'slow.json', reason: 'Shards of ciRunId 7 were measured under different conditions (unthrottled, cpu 4x)'},
+        ],
+      });
+    });
+
+    it('should keep shard records of a different ciRunId or amount of shards apart', async () => {
+      write('run-7.json', JSON.stringify(shardRecord('run-7', {current: 1, total: 1}, {ciRunId: '7'})));
+      write('run-8.json', JSON.stringify(shardRecord('run-8', {current: 1, total: 1}, {ciRunId: '8'})));
+      write('run-7-of-2.json', JSON.stringify(shardRecord('run-7-of-2', {current: 1, total: 2}, {ciRunId: '7'})));
+
+      const {runs, excluded, members} = await loadHistory(historyDir, []);
+
+      expect({runs: runs.map(run => run.id), excluded, members: [...members]}).toStrictEqual({
+        runs: ['performance-run-7-shards-1', 'performance-run-8-shards-1'],
+        excluded: [{file: 'run-7-of-2.json', reason: 'Shard group 1/2 incomplete (ciRunId 7, 1 of 2 shards)'}],
+        members: [
+          ['performance-run-7-shards-1.json', ['run-7.json']],
+          ['performance-run-8-shards-1.json', ['run-8.json']],
+        ],
+      });
     });
   });
 

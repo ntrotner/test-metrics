@@ -531,7 +531,7 @@ describe('Comparison presenter', () => {
     });
 
     it('should return an empty history for a missing directory', async () => {
-      expect(await loadHistory(path.join(historyDir, 'unknown'), [])).toStrictEqual({runs: [], excluded: []});
+      expect(await loadHistory(path.join(historyDir, 'unknown'), [])).toStrictEqual({runs: [], excluded: [], members: new Map()});
     });
   });
 
