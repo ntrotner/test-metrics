@@ -85,6 +85,14 @@ describe('logBudgetEvaluation', () => {
     expect(raw).not.toHaveBeenCalled();
   });
 
+  it('should write no annotation when nothing was violated or skipped', () => {
+    const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
+
+    logBudgetEvaluation({violations: [], skipped: []}, true, true);
+
+    expect(raw).not.toHaveBeenCalled();
+  });
+
   it('should write the annotations after the log lines', () => {
     const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
     const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
