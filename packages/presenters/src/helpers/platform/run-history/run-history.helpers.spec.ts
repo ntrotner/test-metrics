@@ -22,6 +22,9 @@ import {
   summarizeRun,
 } from '../../performance/summarize-run';
 import {
+  toRunRecord,
+} from '../../performance/run-record';
+import {
   loadHistory,
   readStagedRun,
 } from '.';
@@ -127,6 +130,24 @@ describe('Run history', () => {
         'Not a compact run record, e.g. raw history of an earlier version',
         'Unsupported run record version 2',
       ]);
+    });
+    it('should read the snapshots of a record back as they were written', async () => {
+      const [checkout] = checkoutRun;
+      const withSnapshots: ResultAccumulator[] = [{
+        case: {
+          ...checkout!['case'],
+          [testCaseParent]: {...checkout!['case']![testCaseParent]!, stopMetrics: [{id: 'page', metric: {JSHeapUsedSize: 300}, snapshots: {store: {user: {id: 7}, flags: ['beta']}}}]},
+        },
+      }];
+      const summary = summarizeRun(withSnapshots, {file: 'run-1.json', bandPercentile: 0.05, fallbackStartedAt: 0});
+      const json = JSON.stringify(toRunRecord(summary));
+      write('run-1.json', json);
+      const written: unknown = JSON.parse(json);
+
+      const {runs, excluded} = await loadHistory(historyDir, []);
+
+      expect({runs: runs.map(run => ({version: 1, ...run})), excluded}).toStrictEqual({runs: [written], excluded: []});
+      expect(runs[0]?.entities['case']?.snapshots).toStrictEqual({page: {store: {user: {id: 7}, flags: ['beta']}}});
     });
   });
 

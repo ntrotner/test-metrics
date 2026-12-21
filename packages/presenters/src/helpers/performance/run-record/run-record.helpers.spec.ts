@@ -62,4 +62,23 @@ describe('Run record', () => {
       + '"JSHeapUsedSize":{"kind":"gauge","value":225,"lower":200,"median":200,"upper":250,"observations":2}},'
       + '"finalMetrics":{"JSHeapUsedSize":[250]}}}}');
   });
+
+  it('should keep the snapshots of every entity in a record of version 1', () => {
+    const cart = {items: [{sku: 'a-1', quantity: 2}], total: 19.5, coupon: null};
+    const [run] = checkoutRun;
+    const withSnapshots: ResultAccumulator[] = [{
+      case: {
+        ...run!['case'],
+        step: {...run!['case']!['step']!, stopMetrics: [{id: 'page', metric: {JSHeapUsedSize: 250}, snapshots: {cart}}]},
+      },
+    }];
+
+    const record = toRunRecord(summarizeRun(withSnapshots, {file: 'run-1.json', bandPercentile: 0.05, fallbackStartedAt: 0}));
+
+    expect({
+      version: record.version,
+      step: record.entities['case|open|0']?.snapshots,
+      test: record.entities['case']?.snapshots,
+    }).toStrictEqual({version: 1, step: {page: {cart}}, test: undefined});
+  });
 });
