@@ -21,6 +21,7 @@ const mockCollector = {
   testEnd: vi.fn(),
   stepBegin: vi.fn(),
   stepEnd: vi.fn(),
+  mark: vi.fn(),
 };
 
 vi.mock('../../collectors/performance/performance.collector', () => ({
@@ -32,6 +33,7 @@ vi.mock('../../collectors/performance/performance.collector', () => ({
     public testEnd = mockCollector.testEnd;
     public stepBegin = mockCollector.stepBegin;
     public stepEnd = mockCollector.stepEnd;
+    public mark = mockCollector.mark;
   }),
 }));
 
@@ -104,5 +106,87 @@ describe('withPerformance', () => {
     expect(mockCollector.testBegin).not.toHaveBeenCalled();
     expect(mockCollector.stepBegin).not.toHaveBeenCalled();
     expect(testInfo.attach).not.toHaveBeenCalled();
+  });
+
+  it('should capture the state under its name on the collector of the test', async () => {
+    const base = new PlaywrightTestFixture();
+    withPerformance(base.test, options);
+    const [collectorFixture] = base.collectorFixture;
+
+    await collectorFixture({context: {}, browserName: 'chromium'}, async performanceCollector => {
+      await base.captureStateFixture({performanceCollector}, async captureState => {
+        await captureState('after-login');
+      });
+    }, {attach: vi.fn()});
+
+    expect(mockCollector.mark.mock.calls).toStrictEqual([['after-login']]);
+  });
+
+  it('should resolve without capturing when the browser has no collector', async () => {
+    const base = new PlaywrightTestFixture();
+    withPerformance(base.test, options);
+    const [collectorFixture] = base.collectorFixture;
+
+    await collectorFixture({context: {}, browserName: 'firefox'}, async performanceCollector => {
+      await base.captureStateFixture({performanceCollector}, async captureState => {
+        await expect(captureState('after-login')).resolves.toBeUndefined();
+      });
+    }, {attach: vi.fn()});
+
+    expect(mockCollector.mark).not.toHaveBeenCalled();
+  });
+
+  it('should resolve only after the collector measured the state', async () => {
+    const base = new PlaywrightTestFixture();
+    withPerformance(base.test, options);
+    const [collectorFixture] = base.collectorFixture;
+    const events: string[] = [];
+    mockCollector.mark.mockImplementation(async () => {
+      await Promise.resolve();
+      events.push('measured');
+    });
+
+    await collectorFixture({context: {}, browserName: 'chromium'}, async performanceCollector => {
+      await base.captureStateFixture({performanceCollector}, async captureState => {
+        await captureState('after-login');
+        events.push('resolved');
+      });
+    }, {attach: vi.fn()});
+
+    expect(events).toStrictEqual(['measured', 'resolved']);
+  });
+
+  it('should capture the state inside the running step', async () => {
+    const base = new PlaywrightTestFixture();
+    const test = withPerformance(base.test, options);
+    const [collectorFixture] = base.collectorFixture;
+    const logIn = async (captureState: (name: string) => Promise<void>): Promise<void> => {
+      await test.step('Log in', async () => captureState('after-login'));
+    };
+
+    await collectorFixture({context: {}, browserName: 'chromium'}, async performanceCollector => {
+      await base.captureStateFixture({performanceCollector}, logIn);
+    }, {attach: vi.fn()});
+
+    const [stepBegin] = mockCollector.stepBegin.mock.invocationCallOrder;
+    const [mark] = mockCollector.mark.mock.invocationCallOrder;
+    const [stepEnd] = mockCollector.stepEnd.mock.invocationCallOrder;
+    expect([stepBegin! < mark!, mark! < stepEnd!]).toStrictEqual([true, true]);
+  });
+
+  it('should not capture the state once the test released its collector', async () => {
+    const base = new PlaywrightTestFixture();
+    withPerformance(base.test, options);
+    const [collectorFixture] = base.collectorFixture;
+    let lateCaptureState: ((name: string) => Promise<void>) | undefined;
+
+    await collectorFixture({context: {}, browserName: 'chromium'}, async performanceCollector => {
+      await base.captureStateFixture({performanceCollector}, async captureState => {
+        lateCaptureState = captureState;
+      });
+    }, {attach: vi.fn()});
+    await lateCaptureState?.('too-late');
+
+    expect({captured: lateCaptureState !== undefined, marks: mockCollector.mark.mock.calls}).toStrictEqual({captured: true, marks: []});
   });
 });
