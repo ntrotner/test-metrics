@@ -17,6 +17,7 @@ import {
   buildStepComparisons,
   collectEntities,
   compareRuns,
+  compareSignatures,
   splitRuns,
 } from '../helpers/performance/compare-runs';
 import {
@@ -339,12 +340,13 @@ export class ComparisonPresenter implements PresenterWriter {
     report.currentRun = describeRun(current);
     report.recentRuns = recent.map(run => describeRun(run));
     report.baselineRuns = baseline.map(run => describeRun(run));
-    report.steps = buildStepComparisons(collectEntities([...baseline, ...recent]), comparisons);
+    report.signatures = compareSignatures(recent, baseline, this.settings);
+    report.steps = buildStepComparisons(collectEntities([...baseline, ...recent]), comparisons, report.signatures);
 
     if (baseline.length === 0) {
       report.status = 'no-baseline';
       report.message = `No previous runs with the required metrics in ${this.options.historyDir}. The current run is the baseline for the next comparison.`;
-      report.steps = report.steps.map(step => ({...step, changes: []}));
+      report.steps = report.steps.map(step => ({...step, changes: [], signatureChanges: []}));
     } else {
       const count = (status: StepComparison['status']) => report.steps.filter(step => step.kind === 'step' && step.status === status).length;
       const stepCount = report.steps.filter(step => step.kind === 'step').length;

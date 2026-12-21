@@ -126,6 +126,25 @@ describe('Markdown summary presenter', () => {
     ].filter(part => !markdown.includes(part))).toStrictEqual([]);
   });
 
+  it('should list the escaped signature changes of the steps after the table', async () => {
+    const comparison = new ComparisonPresenterFixture();
+    const signatureChanges = [{
+      metric: 'storeActions:sequence', status: 'changed', changes: ['added'], added: ['<b>loadUser</b>'], addedCount: 1, removed: [], removedCount: 0,
+    }];
+    comparison.getReport.mockResolvedValue({...report, steps: [report.steps[0], {...report.steps[1], name: 'Open | profile', signatureChanges}, report.steps[2]]});
+    const {markdown} = await render({comparison: comparison.presenter, metrics: []});
+
+    expect(markdown.endsWith('\n### Sequence changes\n\n' + String.raw`- Open \| profile: Store actions: added &lt;b&gt;loadUser&lt;/b&gt; (+1)` + '\n')).toBe(true);
+  });
+
+  it('should leave out the signature changes without any', async () => {
+    const comparison = new ComparisonPresenterFixture();
+    comparison.getReport.mockResolvedValue(report);
+    const {markdown} = await render({comparison: comparison.presenter, metrics: []});
+
+    expect(markdown).not.toContain('Sequence changes');
+  });
+
   it('should render relative violations and skipped budget rules without counting the skips as violations', async () => {
     const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'summary.md', metrics: []});
     await presenter.onBudgetViolations([

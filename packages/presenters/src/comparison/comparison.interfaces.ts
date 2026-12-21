@@ -2,6 +2,9 @@ import {
   type MetricUnit,
 } from '@test-metrics/core';
 import {
+  type SignatureDiff,
+} from '../helpers/performance/signature-diff/signature-diff.interfaces';
+import {
   type runRecordVersion,
 } from './comparison.consts';
 
@@ -337,6 +340,21 @@ export type MetricComparison = {
 };
 
 /**
+ * Verdict of a signature metric of an entity, e.g. the dispatched store actions, which never changes the status of a step:
+ * the mode of the recent runs against the mode of the baseline
+ */
+export type SignatureComparison = SignatureDiff & {
+  entityKey: string;
+  entityName: string;
+
+  /**
+   * Metric of the sequence, see `signatureMetrics`
+   */
+  metric: string;
+  status: 'new' | 'missing' | 'unchanged' | 'changed';
+};
+
+/**
  * Machine readable comparison report
  */
 export type ComparisonReport = {
@@ -371,6 +389,11 @@ export type ComparisonReport = {
    * Tests and their steps in order of execution, including their significant changes
    */
   steps: StepComparison[];
+
+  /**
+   * Verdicts of the signature metrics of every test and step, informational only
+   */
+  signatures?: SignatureComparison[] | undefined;
 };
 
 /**
@@ -395,4 +418,9 @@ export type StepComparison = ComparisonEntity & {
    * Significant changes of the test or step sorted by severity
    */
   changes: Array<Omit<MetricComparison, 'entityKey' | 'entityName'>>;
+
+  /**
+   * Signature metrics of the test or step that are not unchanged, without any effect on its status
+   */
+  signatureChanges?: Array<Omit<SignatureComparison, 'entityKey' | 'entityName'>> | undefined;
 };

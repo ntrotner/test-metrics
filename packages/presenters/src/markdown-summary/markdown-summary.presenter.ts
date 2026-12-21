@@ -17,6 +17,12 @@ import {
   formatMetricValue,
 } from '../helpers/performance/format-metric-value';
 import {
+  describeSignatureChange,
+} from '../helpers/performance/signature-diff';
+import {
+  escapeHtml,
+} from '../helpers/platform/escape-html';
+import {
   type ComparisonReport,
   type StepComparison,
 } from '../comparison/comparison.interfaces';
@@ -66,6 +72,18 @@ const verdicts: Record<StepComparison['status'], string> = {
  */
 function cell(text: string): string {
   return text.replaceAll('\\', '\\\\').replaceAll('|', String.raw`\|`).replaceAll(/\r?\n/g, ' ');
+}
+
+/**
+ * Informational verdicts of the signature metrics of the steps, e.g. the store actions, only if there are any.
+ * Action types come from the page, so their markup is escaped.
+ *
+ * @param report comparison of the run
+ */
+function renderSignatureChanges(report: ComparisonReport | undefined): string[] {
+  const verdictLines = report?.steps.flatMap(step => (step.signatureChanges ?? [])
+    .map(change => `- ${cell(escapeHtml(`${step.name}: ${describeSignatureChange(change)}`))}`)) ?? [];
+  return verdictLines.length > 0 ? ['', '### Sequence changes', '', ...verdictLines] : [];
 }
 
 /**
@@ -220,7 +238,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
       lines.push(`| ${[...this.renderRow(row, metrics, repeat), ...verdict].join(' | ')} |`);
     }
 
-    lines.push(...this.renderBudgets());
+    lines.push(...renderSignatureChanges(report), ...this.renderBudgets());
     return `${lines.join('\n')}\n`;
   }
 

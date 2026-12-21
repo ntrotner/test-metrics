@@ -78,6 +78,18 @@ describe('Chart presenter', () => {
     expect(html).not.toContain('<h2>Artifacts</h2>');
   });
 
+  it('should chart no dataset for the string metrics of the store actions', async () => {
+    const html = await generate([
+      {'case-a': {step1: entry('Dispatch', [{id: 'page', metric: {'storeActions:count': 1, 'storeActions:sequence': 'load', 'storeActions:payloadDigest': 'digest'}}])}},
+    ]);
+
+    expect({
+      count: html.includes('storeActions:count'),
+      sequence: html.includes('storeActions:sequence'),
+      digest: html.includes('storeActions:payloadDigest'),
+    }).toStrictEqual({count: true, sequence: false, digest: false});
+  });
+
   it('should embed Chart.js by default, so the report works offline', async () => {
     const html = await render();
 

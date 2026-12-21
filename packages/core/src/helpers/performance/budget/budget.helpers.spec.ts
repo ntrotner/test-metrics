@@ -183,6 +183,14 @@ describe('Budget helpers', () => {
       expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('non-numeric'), 'X');
     });
 
+    it('should skip the string metrics of the store actions instead of throwing', () => {
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- metric names of the store actions observer
+      const samples: BudgetSample[] = [{name: 'X', metric: {'storeActions:sequence': 'load,save', 'storeActions:count': 2}}];
+
+      expect(evaluateBudgets(samples, [{metric: 'storeActions:sequence', max: 1}, {metric: 'storeActions:count', max: 1}]).map(violation => violation.metric))
+        .toStrictEqual(['storeActions:count']);
+    });
+
     it('should skip non-finite values', () => {
       const samples: BudgetSample[] = [
         {name: 'X', metric: {value: Number.NaN}},
