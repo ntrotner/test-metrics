@@ -8,6 +8,7 @@ export * from './performance/metric-names';
 export * from './platform/observers';
 export * from './performance/performance-score';
 export * from './platform/sanitizer';
+export * from './performance/signature-sequence';
 export * from './performance/statistics';
 export * from './platform/logger';
 export * from './platform/metadata';
