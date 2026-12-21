@@ -1040,13 +1040,12 @@ export class PageSummary implements ChromiumMetricObserver {
 
   async onSampling(): Promise<void> {}
 
-  async onStop(accumulator: Metric, client: CDP.Client, snapshots: SnapshotRecorder): Promise<void> {
+  async onStop(_accumulator: Metric, client: CDP.Client, snapshots: SnapshotRecorder): Promise<void> {
     const {result} = await client.Runtime.evaluate({
       expression: '({title: document.title, headings: [...document.querySelectorAll("h1, h2")].map(h => h.textContent)})',
       returnByValue: true,
     });
-    accumulator.pageTitleLength = String(result.value?.title ?? '').length; // numbers stay metrics
-    snapshots.recordSnapshot('pageSummary', result.value);                  // structure goes into a snapshot
+    snapshots.recordSnapshot('pageSummary', result.value);
   }
 }
 ```
