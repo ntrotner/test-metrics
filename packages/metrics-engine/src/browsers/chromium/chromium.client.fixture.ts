@@ -39,13 +39,11 @@ export class ChromiumCDPFixture {
     loadingFailed: vi.fn().mockReturnValue(() => {}),
   };
 
-  // fallow-ignore-next-line unused-class-member -- the eventLog observer subscribes through the CDP.Client type
   public Runtime = {
     consoleAPICalled: vi.fn().mockReturnValue(() => {}),
     exceptionThrown: vi.fn().mockReturnValue(() => {}),
   };
 
-  // fallow-ignore-next-line unused-class-member -- the eventLog observer subscribes through the CDP.Client type
   public Page = {
     frameNavigated: vi.fn().mockReturnValue(() => {}),
   };
