@@ -43,6 +43,25 @@ describe('Step selection', () => {
     expect([outer, navigation, click].map(createStepFilter({...selection, nested: true}))).toStrictEqual([true, true, true]);
   });
 
+  it('should measure marks regardless of categories and selected parents, but only with a matching title', () => {
+    const mark = (title: string, parent?: TestStepFixture) => Object.assign(step('test.step', title, parent), {mark: true});
+    const selectedParent = step('pw:api', 'Navigate to "/"');
+
+    expect({
+      withoutCategories: createStepFilter({categories: []})(mark('after-login')),
+      underSelectedParent: createStepFilter({categories: ['pw:api']})(mark('after-login', selectedParent)),
+      matchingTitle: createStepFilter({categories: [], titlePattern: 'after-*'})(mark('after-login')),
+      otherTitle: createStepFilter({categories: [], titlePattern: 'after-*'})(mark('before-login')),
+      plainStep: createStepFilter({categories: ['pw:api']})(step('test.step', 'after-login')),
+    }).toStrictEqual({
+      withoutCategories: true,
+      underSelectedParent: true,
+      matchingTitle: true,
+      otherTitle: false,
+      plainStep: false,
+    });
+  });
+
   it('should throw on unknown categories', () => {
     // @ts-expect-error -- an unknown category, which is rejected at runtime
     expect(() => createStepFilter({categories: ['test.attach']})).toThrow('Invalid steps: unknown category "test.attach"');
