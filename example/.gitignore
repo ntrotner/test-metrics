@@ -8,3 +8,7 @@ node_modules/
 
 # Scratch folders of scripts/e2e.mjs
 /.e2e/
+
+# Local and remote history of the history store example
+/performance-history-store/
+/performance-history-store-remote/
