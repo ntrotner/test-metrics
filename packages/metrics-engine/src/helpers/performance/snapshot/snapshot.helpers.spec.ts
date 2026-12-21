@@ -14,6 +14,7 @@ import {
 import {
   acceptSnapshot,
   createSnapshotRecorder,
+  resolveSnapshotOptions,
 } from './snapshot.helpers';
 
 const enabled: SnapshotOptions = {enabled: true, maxBytes: 64};
@@ -122,5 +123,19 @@ describe('snapshot helpers', () => {
     recorder.recordSnapshot('invalid', Number.NaN);
 
     expect({collected: recorder.collected(), warnings: warningSpy.mock.calls.length}).toStrictEqual({collected: undefined, warnings: 0});
+  });
+
+  it('should resolve no snapshot options to the defaults', () => {
+    expect(resolveSnapshotOptions(undefined)).toStrictEqual({enabled: false, maxBytes: 65_536});
+  });
+
+  it('should merge partial snapshot options per key over the defaults', () => {
+    expect({
+      enabledOnly: resolveSnapshotOptions({enabled: true}),
+      maxBytesOnly: resolveSnapshotOptions({maxBytes: 128}),
+    }).toStrictEqual({
+      enabledOnly: {enabled: true, maxBytes: 65_536},
+      maxBytesOnly: {enabled: false, maxBytes: 128},
+    });
   });
 });

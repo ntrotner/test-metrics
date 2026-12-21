@@ -1,23 +1,12 @@
 import {
-  type SnapshotOptions,
-} from '@test-metrics/core';
-import {
   nativeChromiumObservers,
 } from '../browsers/chromium/observers';
 import {
-  defaultSnapshotMaxBytes,
+  defaultSnapshotOptions,
 } from '../helpers/performance/snapshot';
 import {
   type Options,
 } from './options.interfaces';
-
-/**
- * Snapshots stay off until enabled, as app state may hold secrets
- */
-export const defaultSnapshotOptions: SnapshotOptions = {
-  enabled: false,
-  maxBytes: defaultSnapshotMaxBytes,
-};
 
 export const defaultOptions: Options = {
   deleteOnFailure: false,

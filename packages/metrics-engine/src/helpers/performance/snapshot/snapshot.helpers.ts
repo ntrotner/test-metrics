@@ -4,7 +4,11 @@ import {
   reservedSnapshotKeys,
   type Snapshot,
   snapshotByteSize,
+  type SnapshotOptions,
 } from '@test-metrics/core';
+import {
+  defaultSnapshotOptions,
+} from './snapshot.consts';
 import {
   type CollectingSnapshotRecorder,
   type SnapshotCandidate,
@@ -74,4 +78,13 @@ export function createSnapshotRecorder(settings: SnapshotRecorderSettings): Coll
       return accepted.size === 0 ? undefined : Object.fromEntries(accepted);
     },
   };
+}
+
+/**
+ * Completes the snapshot options of the user per key, so `{enabled: true}` keeps the default size limit
+ *
+ * @param snapshots the partial options of the user, or `undefined` for the defaults
+ */
+export function resolveSnapshotOptions(snapshots: Partial<SnapshotOptions> | undefined): SnapshotOptions {
+  return {...defaultSnapshotOptions, ...snapshots};
 }

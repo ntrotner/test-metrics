@@ -26,7 +26,7 @@ import {
   type BrowserMetricObserver,
   type ProjectSettings,
   MetricsEngine,
-  defaultSnapshotOptions,
+  resolveSnapshotOptions,
 } from '@test-metrics/metrics-engine';
 import {
   measurementsAttachmentName,
@@ -135,7 +135,7 @@ export class PerformanceReporter implements Reporter {
     }
 
     this.metadata = collectRunMetadata(options.metadata);
-    this.snapshotOptions = {...defaultSnapshotOptions, ...options.snapshots};
+    this.snapshotOptions = resolveSnapshotOptions(options.snapshots);
     this.metricsEngine = new MetricsEngine(this.snapshotOptions);
     this.presenters = presentersOf(options.presenters);
   }

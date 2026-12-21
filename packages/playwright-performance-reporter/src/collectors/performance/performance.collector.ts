@@ -11,7 +11,7 @@ import {
   createRecordingClient,
   playwrightTargetType,
   registerRequestSource,
-  defaultSnapshotOptions,
+  resolveSnapshotOptions,
   type Options,
 } from '@test-metrics/metrics-engine';
 import {
@@ -72,7 +72,7 @@ export class PerformanceCollector {
   private readonly requestCollector = new RequestCollector();
 
   constructor(options: Options, private readonly testInfo: TestInfo) {
-    this.developmentTools = new ChromiumSessionClient(resolveConditions(options.browsers.chromium?.conditions), {...defaultSnapshotOptions, ...options.snapshots});
+    this.developmentTools = new ChromiumSessionClient(resolveConditions(options.browsers.chromium?.conditions), resolveSnapshotOptions(options.snapshots));
 
     const collector: PresenterWriter = {
       write: async content => {

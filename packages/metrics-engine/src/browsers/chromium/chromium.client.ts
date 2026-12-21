@@ -18,10 +18,8 @@ import {
   type ChromiumMetricObserver,
 } from '../../types/observers.interfaces';
 import {
-  defaultSnapshotOptions,
-} from '../../types/options.consts';
-import {
   createSnapshotRecorder,
+  defaultSnapshotOptions,
 } from '../../helpers/performance/snapshot';
 import {
   createThrottlingPlugin,
