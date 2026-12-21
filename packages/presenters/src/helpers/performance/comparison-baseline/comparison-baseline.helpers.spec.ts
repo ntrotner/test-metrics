@@ -263,7 +263,7 @@ describe('Comparison presenter baselines', () => {
         excluded: report?.excludedRuns,
       }).toStrictEqual({
         baseline: [unsharded],
-        excluded: [{file: 'performance-run-ci-1-shards-2.json', reason: 'Shard group of the current run'}],
+        excluded: [{file: 'performance-run-ci-1-a5adfec8-shards-2.json', reason: 'Shard group of the current run'}],
       });
     });
 
