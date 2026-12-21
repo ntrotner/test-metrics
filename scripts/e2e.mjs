@@ -135,13 +135,13 @@ export function expectedReports(configPath) {
  */
 
 /**
- * Whether a value is a non-null object, so its properties can be read
+ * Whether a value is a JSON object (not null, not an array), so its properties can be read
  *
  * @param {unknown} value parsed JSON
  * @returns {value is Record<string, unknown>} whether it is an object
  */
 function isObject(value) {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

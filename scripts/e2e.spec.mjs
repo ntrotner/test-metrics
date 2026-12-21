@@ -113,7 +113,8 @@ describe('e2e', () => {
     });
 
     it('rejects anything whose counts cannot be read', () => {
-      assert.deepEqual([undefined, null, 'results', {stats: 'none'}, {stats: {expected: '1'}}].map(value => isPlaywrightResults(value)), [false, false, false, false, false]);
+      const values = [undefined, null, 'results', [], {stats: []}, {stats: 'none'}, {stats: {expected: '1'}}];
+      assert.deepEqual(values.map(value => isPlaywrightResults(value)), [false, false, false, false, false, false, false]);
     });
   });
 
@@ -123,8 +124,8 @@ describe('e2e', () => {
     });
 
     it('rejects anything whose changed paths cannot be read', () => {
-      const values = [undefined, null, [], {entries: 'none'}, {entries: {key: null}}, {entries: {key: {changed: 'none'}}}];
-      assert.deepEqual(values.map(value => isStateComparisonReport(value)), [false, false, false, false, false, false]);
+      const values = [undefined, null, [], {entries: []}, {entries: 'none'}, {entries: {key: null}}, {entries: {key: {changed: []}}}, {entries: {key: {changed: 'none'}}}];
+      assert.deepEqual(values.map(value => isStateComparisonReport(value)), [false, false, false, false, false, false, false, false]);
     });
   });
 
