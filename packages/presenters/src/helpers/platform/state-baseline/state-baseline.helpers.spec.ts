@@ -95,6 +95,15 @@ describe('state baseline file', () => {
     expect(await readStateBaseline(filePath)).toStrictEqual({status: 'ok', baseline});
   });
 
+  it('reads back a written baseline whose state has top-level keys named like prototype keys', async () => {
+    const filePath = path.join(root, 'state-baseline.json');
+    const snapshot = Object.fromEntries([['constructor', 'Store'], ['prototype', 'none'], ['__proto__', 'null']]);
+    const baseline: StateBaseline = {version: 1, entries: {'test :: step': snapshot}};
+    await writeStateBaseline(filePath, baseline);
+
+    expect(await readStateBaseline(filePath)).toStrictEqual({status: 'ok', baseline});
+  });
+
   it('writes entries and paths sorted, indented by two spaces and with a trailing newline', async () => {
     const filePath = path.join(root, 'state-baseline.json');
     await writeStateBaseline(filePath, {version: 1, entries: {'b :: step': {z: '1', a: '2'}, 'a :: step': {}}});

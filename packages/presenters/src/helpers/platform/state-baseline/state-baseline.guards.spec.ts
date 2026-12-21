@@ -33,14 +33,22 @@ describe('isStateBaseline', () => {
     ].map(entries => isStateBaseline({version: 1, entries}))).toStrictEqual([false, false, false]);
   });
 
-  it('rejects prototype pollution keys in entries and paths', () => {
+  it('rejects prototype pollution keys as entry names and in the file object', () => {
     const parsed = [
       '{"version":1,"entries":{"__proto__":{"path":"value"}}}',
-      '{"version":1,"entries":{"key":{"__proto__":"value"}}}',
       '{"version":1,"entries":{"constructor":{}}}',
-      '{"version":1,"entries":{"key":{"prototype":"value"}}}',
+      '{"version":1,"entries":{"prototype":{}}}',
       '{"version":1,"entries":{},"__proto__":{}}',
     ].map((json): unknown => JSON.parse(json));
-    expect(parsed.map(value => isStateBaseline(value))).toStrictEqual([false, false, false, false, false]);
+    expect(parsed.map(value => isStateBaseline(value))).toStrictEqual([false, false, false, false]);
+  });
+
+  it('accepts state paths named like prototype keys, as a flattened state writes them', () => {
+    const parsed = [
+      '{"version":1,"entries":{"key":{"constructor":"Store"}}}',
+      '{"version":1,"entries":{"key":{"prototype":"value"}}}',
+      '{"version":1,"entries":{"key":{"__proto__":"value"}}}',
+    ].map((json): unknown => JSON.parse(json));
+    expect(parsed.map(value => isStateBaseline(value))).toStrictEqual([true, true, true]);
   });
 });

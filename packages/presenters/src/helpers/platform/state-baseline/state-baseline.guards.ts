@@ -23,12 +23,13 @@ function isSafeRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Whether a parsed entry maps paths to string values only
+ * Whether a parsed entry maps paths to string values only. A path may be named like a prototype key, as the state
+ * writes it, so only the entry names and the file object reject them.
  *
  * @param entry parsed entry of the baseline
  */
 function isStateSnapshot(entry: unknown): entry is StateSnapshot {
-  return isSafeRecord(entry) && Object.values(entry).every(value => typeof value === 'string');
+  return isObject(entry) && Object.values(entry).every(value => typeof value === 'string');
 }
 
 /**
