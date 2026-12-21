@@ -34,7 +34,7 @@ export type JunitCase = {
   name: string;
 
   /**
-   * Duration in seconds
+   * Duration in seconds, unrounded
    */
   time: number;
 

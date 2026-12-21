@@ -8,6 +8,11 @@ import {
 export const junitIndent = '  ';
 
 /**
+ * Decimals of the time of a testcase or suite in seconds, i.e. milliseconds
+ */
+export const timePrecision = 3;
+
+/**
  * Name of the test suites unless `title` is set
  */
 export const defaultJunitTitle = 'Performance report';

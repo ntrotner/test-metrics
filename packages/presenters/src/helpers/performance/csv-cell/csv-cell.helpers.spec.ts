@@ -4,22 +4,21 @@ import {
   it,
 } from 'vitest';
 import {
-  csvCell,
   csvNumber,
   csvRow,
 } from '.';
 
 describe('csv-cell', () => {
   it('should keep plain text, empty text and unicode unquoted', () => {
-    expect(['checkout', '', 'Größe 🚀'].map(text => csvCell(text))).toStrictEqual(['checkout', '', 'Größe 🚀']);
+    expect(csvRow(['checkout', '', 'Größe 🚀'])).toBe('checkout,,Größe 🚀\r\n');
   });
 
   it('should quote a cell holding a comma, quote, carriage return or line feed and double its quotes', () => {
-    expect(['a,b', 'say "hi"', 'a\rb', 'a\nb', 'a\r\nb'].map(text => csvCell(text))).toStrictEqual(['"a,b"', '"say ""hi"""', '"a\rb"', '"a\nb"', '"a\r\nb"']);
+    expect(csvRow(['a,b', 'say "hi"', 'a\rb', 'a\nb', 'a\r\nb'])).toBe('"a,b","say ""hi""","a\rb","a\nb","a\r\nb"\r\n');
   });
 
   it('should not quote a cell for a semicolon, tab or leading space', () => {
-    expect(['a;b', 'a\tb', ' a'].map(text => csvCell(text))).toStrictEqual(['a;b', 'a\tb', ' a']);
+    expect(csvRow(['a;b', 'a\tb', ' a'])).toBe('a;b,a\tb, a\r\n');
   });
 
   it('should write numbers locale independently with a dot and without grouping', () => {

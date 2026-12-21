@@ -85,6 +85,17 @@ describe('renderJunit', () => {
     ]);
   });
 
+  it('rounds the times of testcases and suite to milliseconds', () => {
+    const xml = renderJunit({title: 'Rounded', cases: [testcase({time: 0.123_456}), testcase({classname: 'Load', name: 'Load', time: 0.000_444})]});
+
+    expect(xml.split('\n').slice(1, 5)).toStrictEqual([
+      '<testsuites name="Rounded" tests="2" failures="0" errors="0" skipped="0" time="0.124">',
+      '  <testsuite name="Rounded" tests="2" failures="0" errors="0" skipped="0" time="0.124">',
+      '    <testcase classname="Profile" name="Profile" time="0.123"/>',
+      '    <testcase classname="Load" name="Load" time="0"/>',
+    ]);
+  });
+
   it('renders an empty suite without testcases', () => {
     expect(renderJunit({title: 'Empty', cases: []})).toBe([
       '<?xml version="1.0" encoding="UTF-8"?>',

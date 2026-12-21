@@ -17,7 +17,6 @@ import {
   budgetViolationType,
   durationName,
   firstDuplicateNumber,
-  timePrecision,
   unknownTestTitle,
 } from './junit-cases.consts';
 import {
@@ -75,7 +74,7 @@ function caseOf(row: SummaryRow, names: Pick<JunitCase, 'classname' | 'name'>, m
 
   return {
     ...names,
-    time: Number((duration / millisecondsPerSecond).toFixed(timePrecision)),
+    time: duration / millisecondsPerSecond,
     isTest: row.isTest,
     properties: measured.map(({name, value}) => ({name, value: String(value)})),
     failures: [],

@@ -14,11 +14,6 @@ export const budgetCaseName = 'Budget';
 export const unknownTestTitle = '(unknown test)';
 
 /**
- * Decimals of the time of a testcase in seconds, i.e. milliseconds
- */
-export const timePrecision = 3;
-
-/**
  * Name of the property and system-out line of the duration
  */
 export const durationName = 'duration';

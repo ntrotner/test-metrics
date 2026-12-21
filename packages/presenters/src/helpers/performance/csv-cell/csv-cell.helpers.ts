@@ -10,7 +10,7 @@ import {
  *
  * @param text content of the cell, unescaped
  */
-export function csvCell(text: string): string {
+function csvCell(text: string): string {
   if (!csvCharactersNeedingQuotes.test(text)) {
     return text;
   }

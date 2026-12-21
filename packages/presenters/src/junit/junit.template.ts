@@ -1,6 +1,5 @@
 import {
   type JunitCase,
-  timePrecision,
 } from '../helpers/performance/junit-cases';
 import {
   escapeXml,
@@ -8,6 +7,7 @@ import {
 } from '../helpers/platform/escape-xml';
 import {
   junitIndent,
+  timePrecision,
 } from './junit.consts';
 import {
   type JunitReport,
@@ -31,7 +31,7 @@ function renderAttributes(attributes: Array<[string, string | number]>): string 
 function renderCase(testcase: JunitCase, depth: number): string[] {
   const indent = junitIndent.repeat(depth);
   const inner = junitIndent.repeat(depth + 1);
-  const open = `${indent}<testcase${renderAttributes([['classname', testcase.classname], ['name', testcase.name], ['time', testcase.time]])}`;
+  const open = `${indent}<testcase${renderAttributes([['classname', testcase.classname], ['name', testcase.name], ['time', Number(testcase.time.toFixed(timePrecision))]])}`;
   const children = [
     ...(testcase.properties.length > 0
       ? [
