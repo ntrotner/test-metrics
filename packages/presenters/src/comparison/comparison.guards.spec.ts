@@ -109,12 +109,36 @@ describe('Comparison guards', () => {
           },
         },
       }],
+      ['signatures that are no strings', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, signatures: {'storeActions:sequence': ['a']},
+          },
+        },
+      }],
+      ['signatures that are null', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, signatures: null,
+          },
+        },
+      }],
     ])('should reject %s', (_, value) => {
       expect(isRunRecord(value)).toBe(false);
     });
 
     it('should accept a record without conditions', () => {
       expect(isRunRecord({...valid, conditions: undefined})).toBe(true);
+    });
+
+    it('should accept an entity with signatures', () => {
+      expect(isRunRecord({
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, signatures: {'storeActions:sequence': 'a,b', 'storeActions:payloadDigest': 'digest'},
+          },
+        },
+      })).toBe(true);
     });
   });
 });

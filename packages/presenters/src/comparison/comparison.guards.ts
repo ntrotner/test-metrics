@@ -27,13 +27,23 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Whether the parsed `signatures` of an entity are absent or map every metric to a string
+ *
+ * @param signatures parsed value
+ */
+function isOptionalSignatures(signatures: unknown): signatures is Record<string, string> | undefined {
+  return signatures === undefined || (isObject(signatures) && Object.values(signatures).every(value => typeof value === 'string'));
+}
+
+/**
  * Whether a parsed value is a test or step of a compact record
  *
  * @param value parsed value
  */
 function isEntitySummary(value: unknown): value is EntitySummary {
   return isObject(value) && typeof value['key'] === 'string' && typeof value['testName'] === 'string' && isObject(value['metrics'])
-    && (value['finalMetrics'] === undefined || (isObject(value['finalMetrics']) && Object.values(value['finalMetrics']).every(values => Array.isArray(values))));
+    && (value['finalMetrics'] === undefined || (isObject(value['finalMetrics']) && Object.values(value['finalMetrics']).every(values => Array.isArray(values))))
+    && isOptionalSignatures(value['signatures']);
 }
 
 /**

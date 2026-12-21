@@ -26,6 +26,9 @@ import {
   mergeRepeats,
 } from '../merge-repeats';
 import {
+  summarizeSignatures,
+} from '../signature-diff';
+import {
   type Observation,
   type Point,
   summarizeMetric,
@@ -161,16 +164,18 @@ function timeWindowOf(raw: RawEntity): {start: number; end: number} {
 }
 
 /**
- * Attribution, slowest scripts and final values of an entity, each only if it has any
+ * Attribution, slowest scripts, final values and signatures of an entity, each only if it has any
  *
  * @param raw merged test or step
  */
-function summarizeDetails(raw: RawEntity): Pick<EntitySummary, 'attribution' | 'longAnimationFrameScripts' | 'finalMetrics'> {
+function summarizeDetails(raw: RawEntity): Pick<EntitySummary, 'attribution' | 'longAnimationFrameScripts' | 'finalMetrics' | 'signatures'> {
   const attribution = summarizeAttribution(raw.observations);
   const longAnimationFrameScripts = summarizeLongAnimationFrameScripts(raw.observations);
+  const signatures = summarizeSignatures(raw.observations);
   return {
     ...(attribution ? {attribution} : {}),
     ...(longAnimationFrameScripts ? {longAnimationFrameScripts} : {}),
+    ...(signatures ? {signatures} : {}),
     ...(Object.keys(raw.finalMetrics).length > 0 ? {finalMetrics: raw.finalMetrics} : {}),
   };
 }

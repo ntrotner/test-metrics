@@ -197,6 +197,11 @@ export type EntitySummary = ComparisonEntity & {
    * Numeric values of the final ("onStop") measurements, one per target and execution, which budgets are checked against
    */
   finalMetrics?: Record<string, number[]> | undefined;
+
+  /**
+   * Latest value of every signature metric and its payload digest (see `signatureMetrics`), compared as strings
+   */
+  signatures?: Record<string, string> | undefined;
 };
 
 /**
