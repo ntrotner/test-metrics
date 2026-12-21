@@ -3,7 +3,8 @@
  * Runs the Playwright projects of `example/` against the packed reporter, as a user installs it.
  * Packs `packages/playwright-performance-reporter`, installs the tarball and `@playwright/test@<version>` into the
  * scratch folder `example/.e2e/playwright-<version>/`, runs the example configs there and fails on a
- * non-zero exit of Playwright or a report file that one of the configs declares but that was not written.
+ * non-zero exit of Playwright, a report file that one of the configs declares but that was not written, or a mark of
+ * `expectedMarks` missing from its report.
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
  *
  * Usage: node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]
@@ -50,6 +51,13 @@ export const expectedFailures = {
     ],
     results: 'example-budget-failure-results.json',
   },
+};
+
+/**
+ * Configs whose JSON aggregate has to hold the entry of a `captureState` mark their tests call
+ */
+export const expectedMarks = {
+  'playwright.fixture-mode.config.ts': {report: 'example-fixture-mode.json', name: 'after-profile'},
 };
 
 /**
@@ -152,6 +160,26 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
   }
 
   return failures;
+}
+
+/**
+ * Failures of a JSON aggregate (test case id → step id → entry with a `name`) that has to hold the entry of a mark
+ *
+ * @param {string} config file name of the config
+ * @param {{report: string, name: string}} expectation entry of `expectedMarks`
+ * @param {string} reportJson content of the report file
+ * @returns {string[]} failures
+ */
+export function checkMarkReported(config, {report, name}, reportJson) {
+  let aggregate;
+  try {
+    aggregate = JSON.parse(reportJson);
+  } catch {
+    return [`${config}: ${report} is not valid JSON`];
+  }
+
+  const names = Object.values(aggregate ?? {}).flatMap(steps => Object.values(steps ?? {}).map(entry => entry?.name));
+  return names.includes(name) ? [] : [`${config}: ${report} has no entry named "${name}"`];
 }
 
 /**
@@ -290,6 +318,12 @@ function runConfigs(scratchDir) {
 
     for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {
       failures.push(`${config}: report ${missing} was not written`);
+    }
+
+    const markExpectation = expectedMarks[config];
+    const markReport = markExpectation && path.join(scratchDir, markExpectation.report);
+    if (markReport && fs.existsSync(markReport)) {
+      failures.push(...checkMarkReported(config, markExpectation, fs.readFileSync(markReport, 'utf8')));
     }
   }
 
