@@ -8,6 +8,7 @@ import {
   type CoverageSummary,
   type CoverageSummaryInput,
   type OffsetRange,
+  type RuleUsage,
   type ScriptCoverage,
   type SweepFrame,
 } from './coverage-summary.interfaces';
@@ -154,10 +155,31 @@ function summarizeScripts(input: CoverageSummaryInput): Pick<CoverageSummary, 'j
 }
 
 /**
- * Sums used and unused characters of the covered scripts into flat metrics; a disabled side has no keys
+ * Total and used characters of the tracked rules; nested rules overlap their parent and count once, and the size of a
+ * stylesheet outside its rules does not count
+ *
+ * @param rules ranges of the rules and whether they matched
+ */
+function summarizeRules(rules: readonly RuleUsage[]): Pick<CoverageSummary, 'cssTotalBytes' | 'cssUsedBytes' | 'cssUnusedBytes' | 'cssUnusedPercent'> {
+  const total = unionLength(rules);
+  const used = unionLength(rules.filter(rule => rule.used));
+  return {
+    cssTotalBytes: total,
+    cssUsedBytes: used,
+    cssUnusedBytes: total - used,
+    cssUnusedPercent: unusedPercent(total - used, total),
+  };
+}
+
+/**
+ * Sums used and unused characters of the covered scripts and the tracked CSS rules into flat metrics; a disabled side
+ * has no keys
  *
  * @param input covered scripts with their lengths, rule usage and the sides to report
  */
 export function summarizeCoverage(input: CoverageSummaryInput): CoverageSummary {
-  return input.js ? summarizeScripts(input) : {};
+  return {
+    ...(input.js ? summarizeScripts(input) : {}),
+    ...(input.css ? summarizeRules(input.rules) : {}),
+  };
 }

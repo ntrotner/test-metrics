@@ -6,6 +6,7 @@ import {
 import {
   type CoverageRange,
   type CoverageSummaryInput,
+  type RuleUsage,
   type ScriptCoverage,
 } from './coverage-summary.interfaces';
 import {
@@ -30,6 +31,17 @@ const jsInput = (scripts: ScriptCoverage[], scriptLengths: Array<[string, number
   scripts,
   scriptLengths: new Map(scriptLengths),
   rules: [],
+});
+
+/**
+ * Input of CSS only, with the rules
+ */
+const cssInput = (rules: RuleUsage[]): CoverageSummaryInput => ({
+  js: false,
+  css: true,
+  scripts: [],
+  scriptLengths: new Map(),
+  rules,
 });
 
 describe('summarizeCoverage', () => {
@@ -188,6 +200,91 @@ describe('summarizeCoverage', () => {
     const summary = summarizeCoverage({
       ...jsInput([script('1', [[{startOffset: 0, endOffset: 10, count: 1}]])], [['1', 10]]),
       js: false,
+    });
+
+    expect(summary).toStrictEqual({});
+  });
+
+  it('counts the ranges of used rules as used and those of unused rules as unused', () => {
+    const summary = summarizeCoverage(cssInput([
+      {startOffset: 0, endOffset: 30, used: true},
+      {startOffset: 40, endOffset: 50, used: false},
+    ]));
+
+    expect(summary).toStrictEqual({
+      cssTotalBytes: 40,
+      cssUsedBytes: 30,
+      cssUnusedBytes: 10,
+      cssUnusedPercent: 25,
+    });
+  });
+
+  it('counts a rule nested in a used rule once, overlapping ranges merged', () => {
+    const summary = summarizeCoverage(cssInput([
+      {startOffset: 0, endOffset: 100, used: true},
+      {startOffset: 20, endOffset: 40, used: true},
+      {startOffset: 50, endOffset: 80, used: false},
+      {startOffset: 120, endOffset: 160, used: false},
+      {startOffset: 130, endOffset: 150, used: false},
+    ]));
+
+    expect(summary).toStrictEqual({
+      cssTotalBytes: 140,
+      cssUsedBytes: 100,
+      cssUnusedBytes: 40,
+      cssUnusedPercent: 28.57,
+    });
+  });
+
+  it('reports 0 percent instead of NaN without any rule', () => {
+    const summary = summarizeCoverage(cssInput([]));
+
+    expect(summary).toStrictEqual({
+      cssTotalBytes: 0,
+      cssUsedBytes: 0,
+      cssUnusedBytes: 0,
+      cssUnusedPercent: 0,
+    });
+  });
+
+  it('writes no CSS keys when CSS is disabled', () => {
+    const summary = summarizeCoverage({
+      ...jsInput([script('1', [[{startOffset: 0, endOffset: 10, count: 1}]])], [['1', 10]]),
+      rules: [{startOffset: 0, endOffset: 10, used: false}],
+    });
+
+    expect(summary).toStrictEqual({
+      jsTotalBytes: 10,
+      jsUsedBytes: 10,
+      jsUnusedBytes: 0,
+      jsUnusedPercent: 0,
+    });
+  });
+
+  it('writes both sides when JS and CSS are enabled', () => {
+    const summary = summarizeCoverage({
+      ...jsInput([script('1', [[{startOffset: 0, endOffset: 10, count: 1}]])], [['1', 10]]),
+      css: true,
+      rules: [{startOffset: 0, endOffset: 10, used: false}],
+    });
+
+    expect(summary).toStrictEqual({
+      jsTotalBytes: 10,
+      jsUsedBytes: 10,
+      jsUnusedBytes: 0,
+      jsUnusedPercent: 0,
+      cssTotalBytes: 10,
+      cssUsedBytes: 0,
+      cssUnusedBytes: 10,
+      cssUnusedPercent: 100,
+    });
+  });
+
+  it('writes an empty summary when JS and CSS are disabled', () => {
+    const summary = summarizeCoverage({
+      ...jsInput([script('1', [[{startOffset: 0, endOffset: 10, count: 1}]])], [['1', 10]]),
+      js: false,
+      rules: [{startOffset: 0, endOffset: 10, used: true}],
     });
 
     expect(summary).toStrictEqual({});
