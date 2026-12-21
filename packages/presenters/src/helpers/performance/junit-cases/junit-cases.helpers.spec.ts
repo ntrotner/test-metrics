@@ -9,6 +9,7 @@ import {
 } from '@test-metrics/core';
 import {
   type OrderedSummaryRow,
+  SummaryRows,
 } from '../summary-rows';
 import {
   buildJunitCases,
@@ -98,6 +99,25 @@ describe('buildJunitCases', () => {
       ['Outer > Inner', [{message: 'Budget violation: metric "JSHeapUsedSize" = 10 > 1 (test: "Outer > Inner")', type: 'BudgetViolation'}]],
       ['chromium > Profile (repeat 2)', [{message, type: 'BudgetViolation'}]],
       ['Inner', []],
+    ]);
+  });
+
+  // The reporter names a step by its title path within the test, `Outer > Inner` for a nested step, and the ledger forwards that name
+  it('fails the step testcase of a step violation named as the ledger names it, without a Budget testcase', () => {
+    const entry = (name: string) => ({
+      name, startMetrics: [], stopMetrics: [], samplingMetrics: [], startMeasurement: 1000, endMeasurement: 2000,
+    });
+    const rows = new SummaryRows();
+    rows.add({case: {TEST_CASE_PARENT: entry(' > checkout.spec.ts > Checkout'), outer: entry('Outer'), inner: entry('Outer > Inner')}});
+
+    const cases = buildJunitCases({
+      rows: rows.ordered(), violations: [violation('Outer > Inner')], metrics: [], violationsAs: 'failure',
+    });
+
+    expect(cases.map(({classname, name, failures}) => [classname, name, failures.length])).toStrictEqual([
+      ['checkout.spec.ts > Checkout', 'checkout.spec.ts > Checkout', 0],
+      ['checkout.spec.ts > Checkout', 'Outer', 0],
+      ['checkout.spec.ts > Checkout', 'Outer > Inner', 1],
     ]);
   });
 
