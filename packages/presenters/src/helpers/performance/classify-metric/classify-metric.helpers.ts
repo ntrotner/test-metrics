@@ -9,6 +9,7 @@ import {
   type MetricKind,
 } from '../../../comparison/comparison.interfaces';
 import {
+  cumulativeCountMetricPrefixes,
   cumulativeCountMetrics,
   memoryGrowthMetrics,
   webVitalsAttributionMetrics,
@@ -25,6 +26,10 @@ export function classifyMetric(metricName: string): MetricKind {
   }
 
   if (metricName.startsWith('totalNetwork') || cumulativeCountMetrics.has(metricName) || /(?:Duration|Count|Time)$/.test(metricName)) {
+    return 'cumulative';
+  }
+
+  if (cumulativeCountMetricPrefixes.some(prefix => metricName.startsWith(prefix))) {
     return 'cumulative';
   }
 

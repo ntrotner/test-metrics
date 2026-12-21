@@ -30,3 +30,10 @@ export const memoryGrowthMetrics = new Set([
 export const cumulativeCountMetrics = new Set([
   'storeActions:count',
 ]);
+
+/**
+ * Prefixes of counters per type that, like their total in `cumulativeCountMetrics`, restart at zero on start
+ */
+export const cumulativeCountMetricPrefixes = [
+  'storeActions:count:',
+];
