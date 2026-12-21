@@ -751,7 +751,7 @@ Budget violations are listed below the table if `budgets` are configured, follow
 
 #### Sharding
 
-With `--shard=i/n` every shard runs on its own machine with its own reporter, so each shard writes the aggregate, comparison, summary and history record of its own tests only. Merge them into one run, so charts, verdicts and relative budgets cover the whole suite and a baseline never mixes partial and full runs. Which way depends on the [mode](#configuration-reference):
+With `--shard=i/n` every shard runs on its own machine with its own reporter, so each shard writes the aggregate, comparison, summary and history record of its own tests only. Merge them into one run, so charts and verdicts cover the whole suite and a baseline never mixes partial and full runs. Relative budgets on the merged run need `mergeShards()` in port mode (see below), as the `merge` command has no budget option. Which way depends on the [mode](#configuration-reference):
 
 | Mode | Run the shards with | Merge with | Result |
 |---|---|---|---|
@@ -800,7 +800,7 @@ Exit codes: `0` merged, `1` the shards cannot be merged, `2` wrong usage or an u
 | `conditions-mismatch` | The shards ran under different [conditions](#conditions). Different hardware is not detected, so run every shard on the same runner type. |
 | `history-overlap` | `--history` lies inside a shard folder. |
 
-The merged comparison uses the defaults of `comparisonPresenter`, so its `requiredMetrics` need `allPerformanceMetrics`, `networkActivity` and `cpuProfiler` in the shards; otherwise it reports `invalid-current-run`. The same merge is available as `mergeShards()`, which also evaluates `budgets` on the merged run, [relative ones](#relative-budgets) against `historyDir`, and returns the violations instead of failing:
+The merged comparison uses the defaults of `comparisonPresenter`, so its `requiredMetrics` need `allPerformanceMetrics`, `networkActivity` and `cpuProfiler` in the shards; otherwise it reports `invalid-current-run`. The `merge` command evaluates no budgets. The same merge is available as `mergeShards()`, which also evaluates `budgets` on the merged run, [relative ones](#relative-budgets) against `historyDir`, and returns the violations instead of failing:
 
 ```ts
 import {mergeShards, MergeShardsError} from 'playwright-performance-reporter';
@@ -824,7 +824,7 @@ try {
 }
 ```
 
-`mergeShards` takes `dirs`, `allowPartial`, `outDir`, `historyDir`, `historyFolder`, `aggregateFile`, `summaryFile`, `githubStepSummary` (default `true`) and `budgets`. Static budgets keep working in every shard; relative budgets of a shard only see that shard's history, so evaluate them on the merged run. A runnable setup is [`example/playwright.shard.config.ts`](example/playwright.shard.config.ts) (`cd example && pnpm run test:shard && pnpm run merge:shard`). The GitHub Actions workflow is under [Sharded run](#sharded-run).
+`mergeShards` takes `dirs`, `allowPartial`, `outDir`, `historyDir`, `historyFolder`, `aggregateFile`, `summaryFile`, `githubStepSummary` (default `true`) and `budgets`. Static budgets keep working in every shard; relative budgets of a shard only see that shard's history, so evaluate them on the merged run with `mergeShards()`. A runnable setup is [`example/playwright.shard.config.ts`](example/playwright.shard.config.ts) (`cd example && pnpm run test:shard && pnpm run merge:shard`). The GitHub Actions workflow is under [Sharded run](#sharded-run).
 
 #### GitHub Actions
 
@@ -928,6 +928,7 @@ jobs:
 
 - `download-artifact` puts every artifact into its own folder, `shards/performance-shard-<n>/`, which is one shard folder of the merge.
 - The merge fails with exit code 1 when a shard is missing, e.g. as its job failed before the upload. Add `--allow-partial` only if a partial run should still be reported; it never becomes a baseline.
+- The `merge` command evaluates no budgets. For [relative budgets](#relative-budgets) on the merged run, replace its step with a script that calls `mergeShards()` of [Sharding](#sharding) with the same folders, `historyDir: 'performance-history'`, `outDir: 'merged'` and your `budgets`, and sets `process.exitCode = 1` on violations.
 - Use the same runner type and the same total in every run, so the merged runs are comparable.
 - A rerun keeps `GITHUB_RUN_ID`. If two outputs of one shard reach the merge, it fails with `duplicate-shard`, and two records of one shard in a history exclude their group (`Duplicate shard 2/3 of ciRunId ...`). Merge only the latest output of every shard. A repeated merge of the same run overwrites its merged record.
 
