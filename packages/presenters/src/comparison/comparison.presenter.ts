@@ -26,6 +26,13 @@ import {
   missingMetricsOf,
 } from '../helpers/performance/summarize-run';
 import {
+  describeSequenceDiff,
+  diffEventSequences,
+} from '../helpers/performance/event-sequence-diff';
+import {
+  readEventLog,
+} from '../helpers/platform/event-log-file';
+import {
   toRunRecord,
 } from '../helpers/performance/run-record';
 import {
@@ -41,6 +48,7 @@ import {
   type ComparisonReport,
   type ExcludedRun,
   type RunSummary,
+  type SequenceComparison,
   type StepComparison,
 } from './comparison.interfaces';
 
@@ -60,6 +68,23 @@ function conditionsOf(run: RunSummary): string {
  */
 function describeRun(run: RunSummary) {
   return {id: run.id, file: run.file, startedAt: new Date(run.startedAt).toISOString()};
+}
+
+/**
+ * First event where the current event log leaves the baseline, read from both files. Relative paths resolve against the
+ * working directory, which the observer wrote them relative to.
+ *
+ * @param sequence changed sequence of a test or step
+ * @returns the sequence, with its first divergence if both files could be read
+ */
+async function withFirstDivergence(sequence: SequenceComparison): Promise<SequenceComparison> {
+  if (sequence.status !== 'sequence-changed' || sequence.currentFile === undefined || sequence.baselineFile === undefined) {
+    return sequence;
+  }
+
+  const [baseline, current] = await Promise.all([readEventLog(path.resolve(sequence.baselineFile)), readEventLog(path.resolve(sequence.currentFile))]);
+  const diff = baseline && current ? diffEventSequences(baseline, current) : undefined;
+  return diff ? {...sequence, firstDivergence: {...diff, description: describeSequenceDiff(diff)}} : sequence;
 }
 
 /**
@@ -339,7 +364,8 @@ export class ComparisonPresenter implements PresenterWriter {
     report.currentRun = describeRun(current);
     report.recentRuns = recent.map(run => describeRun(run));
     report.baselineRuns = baseline.map(run => describeRun(run));
-    report.steps = buildStepComparisons(collectEntities([...baseline, ...recent]), comparisons);
+    report.steps = await Promise.all(buildStepComparisons(collectEntities([...baseline, ...recent]), comparisons, {recent, baseline})
+      .map(async step => (step.sequence ? {...step, sequence: await withFirstDivergence(step.sequence)} : step)));
 
     if (baseline.length === 0) {
       report.status = 'no-baseline';

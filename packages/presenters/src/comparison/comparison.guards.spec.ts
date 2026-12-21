@@ -84,6 +84,13 @@ describe('Comparison guards', () => {
     });
 
     const valid = record('run', 1);
+    const withEventLog = (eventLog: unknown) => ({
+      ...valid, entities: {
+        case: {
+          key: 'case', testName: 'checkout', metrics: {}, eventLog,
+        },
+      },
+    });
     it.each([
       ['null', null],
       ['a list', [valid]],
@@ -109,8 +116,16 @@ describe('Comparison guards', () => {
           },
         },
       }],
+      ['an event log that is no object', withEventLog('abc')],
+      ['an event log without signature', withEventLog({file: 'step.json'})],
+      ['an event log file that is no string', withEventLog({signature: 'abc', file: 1})],
+      ['an event log amount that is no number', withEventLog({signature: 'abc', totalEvents: '3'})],
     ])('should reject %s', (_, value) => {
       expect(isRunRecord(value)).toBe(false);
+    });
+
+    it('should accept a record with an event log', () => {
+      expect(isRunRecord(withEventLog({signature: 'abc', file: 'step.json', totalEvents: 3}))).toBe(true);
     });
 
     it('should accept a record without conditions', () => {

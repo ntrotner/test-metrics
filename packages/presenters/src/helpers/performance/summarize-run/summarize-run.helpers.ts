@@ -14,6 +14,7 @@ import {
 } from '../classify-metric';
 import {
   type EntitySummary,
+  type EventLogSummary,
   type LongAnimationFrameScript,
   type MetricSummary,
   type RunSummary,
@@ -165,12 +166,14 @@ function timeWindowOf(raw: RawEntity): {start: number; end: number} {
  *
  * @param raw merged test or step
  */
-function summarizeDetails(raw: RawEntity): Pick<EntitySummary, 'attribution' | 'longAnimationFrameScripts' | 'finalMetrics'> {
+function summarizeDetails(raw: RawEntity): Pick<EntitySummary, 'attribution' | 'longAnimationFrameScripts' | 'finalMetrics' | 'eventLog'> {
   const attribution = summarizeAttribution(raw.observations);
   const longAnimationFrameScripts = summarizeLongAnimationFrameScripts(raw.observations);
+  const eventLog = summarizeEventLog(raw.observations);
   return {
     ...(attribution ? {attribution} : {}),
     ...(longAnimationFrameScripts ? {longAnimationFrameScripts} : {}),
+    ...(eventLog ? {eventLog} : {}),
     ...(Object.keys(raw.finalMetrics).length > 0 ? {finalMetrics: raw.finalMetrics} : {}),
   };
 }
@@ -380,6 +383,31 @@ function summarizeLongAnimationFrameScripts(observations: Observation[]): LongAn
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Event sequence of an entity, taken from its latest measurement with a signature, which the eventLog observer only
+ * reports at its stop
+ *
+ * @param observations observations of an entity
+ */
+function summarizeEventLog(observations: Observation[]): EventLogSummary | undefined {
+  const latest = observations
+    .filter(observation => typeof observation.metric['eventLogSignature'] === 'string')
+    .toSorted((a, b) => b.time - a.time)
+    .at(0)?.metric;
+  const signature = latest?.['eventLogSignature'];
+  if (typeof signature !== 'string') {
+    return undefined;
+  }
+
+  const file = latest?.['eventLogFile'];
+  const totalEvents = latest?.['totalEventLogEvents'];
+  return {
+    signature,
+    ...(typeof file === 'string' ? {file} : {}),
+    ...(typeof totalEvents === 'number' ? {totalEvents} : {}),
+  };
 }
 
 /**

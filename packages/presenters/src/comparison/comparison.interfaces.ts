@@ -1,4 +1,5 @@
 import {
+  type EventLogEntry,
   type MetricUnit,
 } from '@test-metrics/core';
 import {
@@ -197,6 +198,31 @@ export type EntitySummary = ComparisonEntity & {
    * Numeric values of the final ("onStop") measurements, one per target and execution, which budgets are checked against
    */
   finalMetrics?: Record<string, number[]> | undefined;
+
+  /**
+   * Signature of the ordered events of the latest `eventLog` measurement, with its file if one was written
+   */
+  eventLog?: EventLogSummary | undefined;
+};
+
+/**
+ * Ordered events of a test or step, from the latest `eventLog` measurement
+ */
+export type EventLogSummary = {
+  /**
+   * Hash of the normalised event sequence (`eventLogSignature`)
+   */
+  signature: string;
+
+  /**
+   * Event log file (`eventLogFile`), only written with the `outputDir` of the observer
+   */
+  file?: string | undefined;
+
+  /**
+   * Amount of events of the window (`totalEventLogEvents`), including those beyond `maxEvents`
+   */
+  totalEvents?: number | undefined;
 };
 
 /**
@@ -390,4 +416,63 @@ export type StepComparison = ComparisonEntity & {
    * Significant changes of the test or step sorted by severity
    */
   changes: Array<Omit<MetricComparison, 'entityKey' | 'entityName'>>;
+
+  /**
+   * Event sequence of the current run against the most frequent one of the baseline, informational only:
+   * it changes neither the status nor the message
+   */
+  sequence?: SequenceComparison | undefined;
+};
+
+/**
+ * Whether the event sequence of a test or step differs from the baseline
+ */
+type SequenceStatus = 'sequence-changed' | 'sequence-unchanged';
+
+/**
+ * First event where the current run leaves the baseline; a side that has already ended has no event
+ */
+type SequenceDivergence = {
+  index: number;
+  baseline?: EventLogEntry;
+  current?: EventLogEntry;
+  baselineLength: number;
+  currentLength: number;
+
+  /**
+   * One line for a report, not escaped
+   */
+  description: string;
+};
+
+/**
+ * Event sequence of a test or step in the current run compared against the baseline
+ */
+export type SequenceComparison = {
+  status: SequenceStatus;
+
+  /**
+   * Signature of the current run
+   */
+  current: string;
+
+  /**
+   * Most frequent signature of the baseline runs, the newest one on a tie
+   */
+  baseline: string;
+
+  /**
+   * Event log file of the current run
+   */
+  currentFile?: string | undefined;
+
+  /**
+   * Event log file of the newest baseline run with the baseline signature
+   */
+  baselineFile?: string | undefined;
+
+  /**
+   * Only when the sequence changed and both files could be read
+   */
+  firstDivergence?: SequenceDivergence | undefined;
 };

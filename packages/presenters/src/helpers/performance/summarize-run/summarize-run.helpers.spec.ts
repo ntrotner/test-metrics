@@ -16,6 +16,12 @@ import {
   type RunSummary,
 } from '../../../comparison/comparison.interfaces';
 import {
+  isRunRecord,
+} from '../../../comparison/comparison.guards';
+import {
+  toRunRecord,
+} from '../run-record';
+import {
   missingMetricsOf,
   summarizeEntities,
   summarizeRun,
@@ -216,6 +222,62 @@ describe('Summarize run', () => {
       const {case: summary} = summarizeEntities(attributed({loafTopScripts: JSON.stringify([script])}, {loafTopScripts}), 0.05);
 
       expect(summary).not.toHaveProperty('longAnimationFrameScripts');
+    });
+  });
+
+  describe('event log', () => {
+    // One step whose eventLog observer ran twice, the second stop being the latest
+    const eventLogRun = (secondStop: Metric): ResultAccumulator[] => [{
+      case: {
+        step: performance('open', {
+          startMeasurement: 1000,
+          endMeasurement: 2000,
+          startMetrics: page({totalEventLogEvents: 0}),
+          stopMetrics: page({
+            totalEventLogEvents: 3, eventLogSignature: 'older', eventLogFile: 'event-logs/step-1.json',
+          }),
+        }),
+      },
+    }, {
+      case: {
+        step: performance('open', {startMeasurement: 2000, endMeasurement: 3000, stopMetrics: page(secondStop)}),
+      },
+    }];
+
+    it('should carry the latest signature, file and amount of events of a step', () => {
+      const {'case|open|0': summary} = summarizeEntities(eventLogRun({
+        totalEventLogEvents: 4, eventLogSignature: 'latest', eventLogFile: 'event-logs/step-2.json',
+      }), 0.05);
+
+      expect(summary?.eventLog).toStrictEqual({signature: 'latest', file: 'event-logs/step-2.json', totalEvents: 4});
+    });
+
+    it('should carry a signature without a file', () => {
+      const {'case|open|0': summary} = summarizeEntities(eventLogRun({eventLogSignature: 'latest'}), 0.05);
+
+      expect(summary?.eventLog).toStrictEqual({signature: 'latest'});
+    });
+
+    it('should leave out the event log without a signature', () => {
+      const {'case|open|0': summary} = summarizeEntities(checkoutRun, 0.05);
+
+      expect(summary).not.toHaveProperty('eventLog');
+    });
+
+    it('should keep the numeric summaries next to the event log', () => {
+      const withSignature = summarizeEntities(eventLogRun({totalEventLogEvents: 4, eventLogSignature: 'latest'}), 0.05);
+      const withoutSignature = summarizeEntities(eventLogRun({totalEventLogEvents: 4}), 0.05);
+
+      expect(withSignature['case|open|0']?.metrics).toStrictEqual(withoutSignature['case|open|0']?.metrics);
+    });
+
+    it('should keep the event log through a compact record', () => {
+      const run = summarizeRun(eventLogRun({eventLogSignature: 'latest', eventLogFile: 'step-2.json'}), {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0});
+      const written = JSON.stringify(toRunRecord(run));
+      const parsed: unknown = JSON.parse(written);
+
+      expect(isRunRecord(parsed)).toBe(true);
+      expect(parsed).toMatchObject({entities: {'case|open|0': {eventLog: {signature: 'latest', file: 'step-2.json'}}}});
     });
   });
 });

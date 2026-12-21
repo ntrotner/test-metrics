@@ -3,6 +3,7 @@ import {
 } from './comparison.consts';
 import {
   type EntitySummary,
+  type EventLogSummary,
   type LongAnimationFrameScript,
   type RunRecord,
 } from './comparison.interfaces';
@@ -27,13 +28,25 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Whether a parsed value is a test or step of a compact record
+ * Whether a parsed value is the event sequence of a test or step, with its signature and optionally its file and amount of events
+ *
+ * @param value parsed value
+ */
+function isEventLogSummary(value: unknown): value is EventLogSummary {
+  return isObject(value) && typeof value['signature'] === 'string'
+    && (value['file'] === undefined || typeof value['file'] === 'string')
+    && (value['totalEvents'] === undefined || typeof value['totalEvents'] === 'number');
+}
+
+/**
+ * Whether a parsed value is a test or step of a compact record. Records written before the eventLog observer have no event log.
  *
  * @param value parsed value
  */
 function isEntitySummary(value: unknown): value is EntitySummary {
   return isObject(value) && typeof value['key'] === 'string' && typeof value['testName'] === 'string' && isObject(value['metrics'])
-    && (value['finalMetrics'] === undefined || (isObject(value['finalMetrics']) && Object.values(value['finalMetrics']).every(values => Array.isArray(values))));
+    && (value['finalMetrics'] === undefined || (isObject(value['finalMetrics']) && Object.values(value['finalMetrics']).every(values => Array.isArray(values))))
+    && (value['eventLog'] === undefined || isEventLogSummary(value['eventLog']));
 }
 
 /**

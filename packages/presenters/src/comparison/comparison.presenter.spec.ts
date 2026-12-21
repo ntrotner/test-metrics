@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import {
   afterEach,
   beforeEach,
@@ -44,6 +45,7 @@ import {
   classifyMetric,
 } from '../helpers/performance/classify-metric';
 import {
+  type ComparisonReport,
   type MetricComparison,
   type RunSummary,
 } from './comparison.interfaces';
@@ -212,6 +214,20 @@ function latestStopOfStep(chunks: ResultAccumulator[]): TestPerformance {
   }
 
   return step;
+}
+
+/**
+ * Chunks of a run whose step `step` of the test `case` ends with an eventLog measurement
+ *
+ * @param chunks chunks of a run of the test `case`
+ * @param eventLog signature and file the observer reported
+ */
+function withEventLog(chunks: ResultAccumulator[], eventLog: {signature: string; file?: string}): ResultAccumulator[] {
+  const copy = structuredClone(chunks);
+  latestStopOfStep(copy).stopMetrics.push(target({
+    eventLogSignature: eventLog.signature, totalEventLogEvents: 2, ...(eventLog.file === undefined ? {} : {eventLogFile: eventLog.file}),
+  }));
+  return copy;
 }
 
 describe('Comparison presenter', () => {
@@ -866,6 +882,76 @@ describe('Comparison presenter', () => {
 
       expect(openPage.status).toBe('noisy');
       expect(openPage.changes).toStrictEqual([]);
+    });
+
+    describe('event sequence', () => {
+      const navigation = {kind: 'navigation', text: 'https://shop.com/'};
+      const request = {kind: 'request', text: 'GET https://shop.com/api'};
+      const consoleError = {kind: 'console', text: 'error:failed'};
+      const openPageOf = (report: ComparisonReport) => report.steps.find(step => step.key === 'case|open page|0');
+
+      // Event log file next to the history, as the observer writes it with an `outputDir`
+      const writeEventLog = (file: string, entries: unknown[]) => {
+        const filePath = path.join(path.dirname(historyDir), file);
+        fs.writeFileSync(filePath, JSON.stringify(entries));
+        return filePath;
+      };
+
+      const writeBaseline = (eventLog: {signature: string; file?: string}) => {
+        for (const [index, input] of baselineInputs.entries()) {
+          writeRun(`run-${index}.json`, withEventLog(buildRun(input), eventLog));
+        }
+      };
+
+      it('should report a changed sequence without changing the verdict or the message', async () => {
+        const current = buildRun({...baselineInputs[0], start: 10_000, taskDuration: 2});
+        writeBaseline({signature: 'baseline'});
+        const {report: changed} = await runPresenter(withEventLog(current, {signature: 'current'}));
+        historyDir = path.join(path.dirname(historyDir), 'unchanged-history');
+        outputDir = path.join(path.dirname(historyDir), 'unchanged-report');
+        fs.mkdirSync(historyDir);
+        writeBaseline({signature: 'baseline'});
+        const {report: unchanged} = await runPresenter(withEventLog(current, {signature: 'baseline'}));
+
+        expect({message: changed.message, statuses: changed.steps.map(step => step.status)})
+          .toStrictEqual({message: unchanged.message, statuses: unchanged.steps.map(step => step.status)});
+        expect([openPageOf(changed)?.sequence, openPageOf(unchanged)?.sequence]).toStrictEqual([
+          {status: 'sequence-changed', current: 'current', baseline: 'baseline'},
+          {status: 'sequence-unchanged', current: 'baseline', baseline: 'baseline'},
+        ]);
+      });
+
+      it('should name the first divergent event when both event logs can be read', async () => {
+        const baselineFile = writeEventLog('baseline-events.json', [navigation, request]);
+        const currentFile = path.relative(process.cwd(), writeEventLog('current-events.json', [navigation, consoleError, request]));
+        writeBaseline({signature: 'baseline', file: baselineFile});
+        const {report} = await runPresenter(withEventLog(buildRun({...baselineInputs[0], start: 10_000}), {signature: 'current', file: currentFile}));
+
+        expect(openPageOf(report)?.sequence?.firstDivergence).toStrictEqual({
+          index: 1,
+          baseline: request,
+          current: consoleError,
+          baselineLength: 2,
+          currentLength: 3,
+          description: 'Event 2 differs: baseline request "GET https://shop.com/api", current console "error:failed"',
+        });
+      });
+
+      it('should leave out the first divergent event without both event logs', async () => {
+        const baselineFile = writeEventLog('baseline-events.json', [navigation, request]);
+        writeBaseline({signature: 'baseline', file: baselineFile});
+        const {report} = await runPresenter(withEventLog(buildRun({...baselineInputs[0], start: 10_000}), {signature: 'current', file: path.join(path.dirname(historyDir), 'missing.json')}));
+
+        expect(openPageOf(report)?.sequence).toStrictEqual({
+          status: 'sequence-changed', current: 'current', baseline: 'baseline', currentFile: path.join(path.dirname(historyDir), 'missing.json'), baselineFile,
+        });
+      });
+
+      it('should not compare the sequence without a baseline', async () => {
+        const {report} = await runPresenter(withEventLog(buildRun(baselineInputs[0]), {signature: 'current'}));
+
+        expect({status: report.status, sequences: report.steps.map(step => step.sequence)}).toStrictEqual({status: 'no-baseline', sequences: report.steps.map(() => undefined)});
+      });
     });
   });
 });
