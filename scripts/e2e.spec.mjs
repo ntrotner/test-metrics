@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import {
   fileURLToPath,
@@ -9,13 +10,18 @@ import {
 } from 'node:test';
 import {
   checkExpectedFailure,
+  declaredReports,
   expectedFailures,
   expectedReports,
   latestVersion,
   parseArguments,
+  schemaForReport,
+  validateReport,
 } from './e2e.mjs';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
+const schemasDir = fileURLToPath(new URL('../packages/playwright-performance-reporter/schemas/', import.meta.url));
+const readSchema = file => JSON.parse(fs.readFileSync(path.join(schemasDir, file), 'utf8'));
 
 describe('e2e', () => {
   describe('parseArguments', () => {
@@ -117,6 +123,87 @@ describe('e2e', () => {
       ]);
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: undefined}), [
         `${config}: the JSON results of Playwright are missing`,
+      ]);
+    });
+  });
+
+  describe('declaredReports', () => {
+    it('names the presenter and the option that declare each report of the main config', () => {
+      assert.deepEqual(declaredReports(path.join(exampleDir, 'playwright.config.ts')), [
+        {file: 'example-chart-presenter.html', declarer: 'chartPresenter', option: 'outputFile'},
+        {file: 'example-comparison.html', declarer: 'comparisonPresenter', option: 'visualReportOutputFile'},
+        {file: 'example-comparison.json', declarer: 'comparisonPresenter', option: 'jsonReportOutputFile'},
+        {file: 'example-json-aggregate.json', declarer: 'jsonAggregatePresenter', option: 'outputFile'},
+        {file: 'example-json-writer.json', declarer: 'jsonChunkPresenter', option: 'outputFile'},
+        {file: 'example-summary.md', declarer: 'markdownSummaryPresenter', option: 'outputFile'},
+        {file: 'example-waterfall.html', declarer: 'waterfallPresenter', option: 'outputFile'},
+        {file: 'performance-history', declarer: 'comparisonPresenter', option: 'historyDir'},
+      ]);
+    });
+
+    it('names Playwright\'s JSON reporter and the history folder of the budget failure config', () => {
+      assert.deepEqual(declaredReports(path.join(exampleDir, 'playwright.budget-failure.config.ts')), [
+        {file: 'example-budget-failure-comparison.html', declarer: 'comparisonPresenter', option: 'visualReportOutputFile'},
+        {file: 'example-budget-failure-comparison.json', declarer: 'comparisonPresenter', option: 'jsonReportOutputFile'},
+        {file: 'example-budget-failure-results.json', declarer: 'json', option: 'outputFile'},
+        {file: 'example-budget-failure.json', declarer: 'jsonAggregatePresenter', option: 'outputFile'},
+        {file: 'performance-history-budget-failure', declarer: 'comparisonPresenter', option: 'historyDir'},
+      ]);
+    });
+  });
+
+  describe('schemaForReport', () => {
+    it('maps the JSON reports of the presenters to their schemas', () => {
+      assert.deepEqual([
+        schemaForReport({declarer: 'jsonChunkPresenter', option: 'outputFile'}),
+        schemaForReport({declarer: 'jsonAggregatePresenter', option: 'outputFile'}),
+        schemaForReport({declarer: 'timelineDataPresenter', option: 'outputFile'}),
+        schemaForReport({declarer: 'statisticsPresenter', option: 'outputFile'}),
+        schemaForReport({declarer: 'comparisonPresenter', option: 'jsonReportOutputFile'}),
+        schemaForReport({declarer: 'comparisonPresenter', option: 'historyDir'}),
+      ], [
+        'chunk.schema.json',
+        'aggregate.schema.json',
+        'timeline-data.schema.json',
+        'statistics-report.schema.json',
+        'comparison-report.schema.json',
+        'run-record.schema.json',
+      ]);
+    });
+
+    it('knows the reports without a schema', () => {
+      assert.deepEqual([
+        schemaForReport({declarer: 'comparisonPresenter', option: 'visualReportOutputFile'}),
+        schemaForReport({declarer: 'chartPresenter', option: 'outputFile'}),
+        schemaForReport({declarer: 'json', option: 'outputFile'}),
+      ], [false, false, false]);
+    });
+
+    it('leaves a report of an unknown declarer undecided, whatever its file name', () => {
+      assert.equal(schemaForReport({declarer: 'customPresenter', option: 'outputFile'}), undefined);
+      assert.equal(schemaForReport({declarer: 'jsonChunkPresenter', option: 'jsonReportOutputFile'}), undefined);
+    });
+  });
+
+  describe('validateReport', () => {
+    const schema = readSchema('run-record.schema.json');
+    const baselineDir = path.join(exampleDir, 'tests-budget-failure', 'performance-baseline');
+    const record = JSON.parse(fs.readFileSync(path.join(baselineDir, fs.readdirSync(baselineDir)[0]), 'utf8'));
+
+    it('passes a document that matches its schema', () => {
+      assert.deepEqual(validateReport({report: 'run.json', schema, document: record}), []);
+    });
+
+    it('fails a document without a required key with one failure that names report and schema', () => {
+      const {version, ...withoutVersion} = record;
+      assert.deepEqual(validateReport({report: 'run.json', schema, document: withoutVersion}), [
+        `run.json does not match ${schema.$id}: must have required property 'version'`,
+      ]);
+    });
+
+    it('validates against several schemas in one process', () => {
+      assert.deepEqual(validateReport({report: 'chunk.json', schema: readSchema('chunk.schema.json'), document: [{case: 'broken'}]}), [
+        `chunk.json does not match ${readSchema('chunk.schema.json').$id}: /0/case must be object`,
       ]);
     });
   });

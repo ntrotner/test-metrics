@@ -177,6 +177,13 @@ describe('generate-schemas', () => {
     assert.equal(validate([chunk, chunk]), true, JSON.stringify(validate.errors));
   });
 
+  it('accepts metric details that observers write as arrays, like networkActivities and resourceTimings', () => {
+    const validate = createValidator().compile(generated['aggregate.schema.json']);
+    const step = chunk['test > step']['test > step'];
+    const details = {...step, stopMetrics: [{metric: {totalNetworkRequests: 1, networkActivities: [{requestId: '1', url: 'https://example.com/', timestamp: 1}], resourceTimings: []}}]};
+    assert.equal(validate({'test > step': {'test > step': details}}), true, JSON.stringify(validate.errors));
+  });
+
   it('accepts an aggregate without the optional fields', () => {
     const validate = createValidator().compile(generated['aggregate.schema.json']);
     assert.equal(validate(chunk), true, JSON.stringify(validate.errors));

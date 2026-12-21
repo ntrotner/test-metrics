@@ -79,6 +79,17 @@ const schemaFiles = [
 ];
 
 /**
+ * Definitions that the types state narrower than the written files: `Metric` says `string | number`, but observers such
+ * as networkActivity and resourceTiming write arrays of details under their metric keys
+ */
+const definitionOverrides = {
+  Metric: {
+    type: 'object',
+    description: 'Metrics of one observation by name: numbers and strings, and arrays or objects of details for observers such as networkActivity and resourceTiming',
+  },
+};
+
+/**
  * Replaces a list of types with the equivalent `anyOf`, which Ajv accepts in strict mode without `allowUnionTypes`
  *
  * @param {Record<string, unknown>} schema object of a schema
@@ -159,7 +170,8 @@ function generateDefinitions(source) {
     skipTypeCheck: true,
   });
   const {$defs} = toDraft2020(generator.createSchema(source.type));
-  return $defs;
+  const overrides = Object.entries(definitionOverrides).filter(([type]) => type in $defs);
+  return {...$defs, ...Object.fromEntries(overrides)};
 }
 
 /**

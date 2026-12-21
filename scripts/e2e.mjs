@@ -4,6 +4,7 @@
  * Packs `packages/playwright-performance-reporter`, installs the tarball and `@playwright/test@<version>` into the
  * scratch folder `example/.e2e/playwright-<version>/`, runs the example configs there and fails on a
  * non-zero exit of Playwright or a report file that one of the configs declares but that was not written.
+ * The declared JSON reports and history records are validated against the JSON Schemas installed from the tarball.
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
  *
  * Usage: node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]
@@ -15,16 +16,23 @@ import {
   spawnSync,
 } from 'node:child_process';
 import fs from 'node:fs';
+import {
+  createRequire,
+} from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
 import {
   fileURLToPath,
   pathToFileURL,
 } from 'node:url';
+import {
+  Ajv2020,
+} from 'ajv/dist/2020.js';
 
 const rootDir = fileURLToPath(new URL('..', import.meta.url));
 const exampleDir = path.join(rootDir, 'example');
 const reporterDir = path.join(rootDir, 'packages', 'playwright-performance-reporter');
+const schemasDir = path.join(reporterDir, 'schemas');
 
 /**
  * Configs of the example that the suite runs
@@ -53,14 +61,42 @@ export const expectedFailures = {
 };
 
 /**
- * Options of the presenters that name a written report file
+ * Options that name a written report file, with the presenter or Playwright reporter declared before them
  */
-const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile):\s*'([^']+)'/g;
+const reportFilePattern = /(?:nativePresenters\.(?<presenter>\w+)|\[\s*'(?<reporter>[\w-]+)')|(?<option>outputFile|visualReportOutputFile|jsonReportOutputFile):\s*'(?<file>[^']+)'/g;
+
+/**
+ * The history folder of the comparison presenter, as its option or as a constant of the same name
+ */
+const historyDirPattern = /historyDir(?::|\s*=)\s*'([^']+)'/g;
 
 /**
  * Relative imports of a config, e.g. its shared reporter options
  */
 const localImportPattern = /from\s+'(\.\/[^']+)'/g;
+
+/**
+ * Schema of each report a presenter or reporter declares by an option, `false` for a report without a JSON Schema
+ */
+const reportSchemas = {
+  'jsonChunkPresenter outputFile': 'chunk.schema.json',
+  'jsonAggregatePresenter outputFile': 'aggregate.schema.json',
+  'timelineDataPresenter outputFile': 'timeline-data.schema.json',
+  'statisticsPresenter outputFile': 'statistics-report.schema.json',
+  'comparisonPresenter jsonReportOutputFile': 'comparison-report.schema.json',
+  'comparisonPresenter historyDir': 'run-record.schema.json',
+  'comparisonPresenter visualReportOutputFile': false,
+  'chartPresenter outputFile': false,
+  'markdownSummaryPresenter outputFile': false,
+  'waterfallPresenter outputFile': false,
+  'json outputFile': false,
+};
+
+/**
+ * Validator of the schemas in strict mode, which knows the format version keyword of the schemas
+ */
+const ajv = new Ajv2020({strict: true, allErrors: true});
+ajv.addKeyword('x-format-version');
 
 /**
  * @param {string[]} args command line arguments
@@ -99,12 +135,12 @@ export function latestVersion(json) {
 }
 
 /**
- * Report files the presenters of a config write, read from the config and the files it imports relatively
+ * Sources of a config and of the files it imports relatively
  *
  * @param {string} configPath path of the Playwright config
- * @returns {string[]} sorted file names
+ * @returns {string[]} source texts
  */
-export function expectedReports(configPath) {
+function configSources(configPath) {
   const source = fs.readFileSync(configPath, 'utf8');
   const sources = [source];
   for (const [, specifier] of source.matchAll(localImportPattern)) {
@@ -115,8 +151,78 @@ export function expectedReports(configPath) {
     }
   }
 
-  const reports = new Set(sources.flatMap(text => [...text.matchAll(reportFilePattern)].map(([, file]) => file)));
-  return [...reports].toSorted((a, b) => a.localeCompare(b));
+  return sources;
+}
+
+/**
+ * Report options of a source, each with the presenter or Playwright reporter named last before it
+ *
+ * @param {string} source text of a config or of a file it imports
+ * @returns {{file: string, declarer: string | undefined, option: string}[]} declared reports
+ */
+function reportsOfSource(source) {
+  const reports = [];
+  let declarer;
+  for (const {groups} of source.matchAll(reportFilePattern)) {
+    if (groups.option === undefined) {
+      declarer = groups.presenter ?? groups.reporter;
+    } else {
+      reports.push({file: groups.file, declarer, option: groups.option});
+    }
+  }
+
+  for (const [, directory] of source.matchAll(historyDirPattern)) {
+    reports.push({file: path.normalize(directory), declarer: 'comparisonPresenter', option: 'historyDir'});
+  }
+
+  return reports;
+}
+
+/**
+ * Reports and history folders that a config declares, with the presenter or reporter and the option that declare them
+ *
+ * @param {string} configPath path of the Playwright config
+ * @returns {{file: string, declarer: string | undefined, option: string}[]} declared reports, sorted by file
+ */
+export function declaredReports(configPath) {
+  const reports = new Map(configSources(configPath).flatMap(source => reportsOfSource(source)).map(report => [JSON.stringify(report), report]));
+  return [...reports.values()].toSorted((a, b) => a.file.localeCompare(b.file));
+}
+
+/**
+ * Report files the presenters of a config write, read from the config and the files it imports relatively
+ *
+ * @param {string} configPath path of the Playwright config
+ * @returns {string[]} sorted file names
+ */
+export function expectedReports(configPath) {
+  return [...new Set(declaredReports(configPath).filter(({option}) => option !== 'historyDir').map(({file}) => file))];
+}
+
+/**
+ * Schema of a report, decided by the presenter and the option that declared it, never by its file name
+ *
+ * @param {{declarer: string | undefined, option: string}} report declarer and option of the report
+ * @returns {string | false | undefined} file name of the schema, `false` for a report without one, undefined for an unknown report
+ */
+export function schemaForReport({declarer, option}) {
+  return reportSchemas[`${declarer} ${option}`];
+}
+
+/**
+ * Failures of a document against a JSON Schema, one per invalid document with every error of Ajv
+ *
+ * @param {{report: string, schema: {$id: string}, document: unknown}} validation name of the report, the schema and the parsed document
+ * @returns {string[]} failures
+ */
+export function validateReport({report, schema, document}) {
+  const validate = ajv.getSchema(schema.$id) ?? ajv.compile(schema);
+  if (validate(document)) {
+    return [];
+  }
+
+  const errors = validate.errors.map(({instancePath, message}) => [instancePath, message].filter(Boolean).join(' '));
+  return [`${report} does not match ${schema.$id}: ${errors.join('; ')}`];
 }
 
 /**
@@ -262,13 +368,94 @@ function prepareScratch(version, withDeps) {
 }
 
 /**
+ * The schemas as installed from the packed reporter, resolved through the exports of the installed package, and a
+ * failure for each schema of the repository that the tarball lacks
+ *
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {{schemas: Map<string, {$id: string}>, failures: string[]}} schemas by file name, and failures
+ */
+function installedSchemas(scratchDir) {
+  const {name} = JSON.parse(fs.readFileSync(path.join(reporterDir, 'package.json'), 'utf8'));
+  const installedDir = path.join(scratchDir, 'node_modules', name);
+  const requireFromScratch = createRequire(path.join(scratchDir, 'package.json'));
+  const schemas = new Map();
+  const failures = [];
+  for (const file of fs.readdirSync(schemasDir)) {
+    try {
+      const resolved = requireFromScratch.resolve(`${name}/schemas/${file}`);
+      if (!resolved.startsWith(installedDir + path.sep)) {
+        throw new Error(`resolved to ${resolved} outside the installed package`);
+      }
+
+      schemas.set(file, JSON.parse(fs.readFileSync(resolved, 'utf8')));
+    } catch (error) {
+      failures.push(`the packed ${name} does not provide schemas/${file}: ${error instanceof Error ? error.message : error}`);
+    }
+  }
+
+  return {schemas, failures};
+}
+
+/**
+ * Files of a declared report: the report itself if it was written, or the records of a history folder
+ *
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @param {{file: string, option: string}} report declared report
+ * @returns {string[]} paths of the files
+ */
+function reportFiles(scratchDir, {file, option}) {
+  const reportPath = path.join(scratchDir, file);
+  if (option !== 'historyDir') {
+    return fs.existsSync(reportPath) ? [reportPath] : [];
+  }
+
+  return fs.readdirSync(reportPath).filter(record => record.endsWith('.json')).map(record => path.join(reportPath, record));
+}
+
+/**
+ * Failures of the declared reports of a config against the installed schemas; a report of an unknown presenter fails
+ *
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @param {string} config file name of the config
+ * @param {Map<string, {$id: string}>} schemas schemas by file name
+ * @returns {string[]} failures
+ */
+function validateReports(scratchDir, config, schemas) {
+  const failures = [];
+  for (const report of declaredReports(path.join(scratchDir, config))) {
+    const schemaFile = schemaForReport(report);
+    if (schemaFile === undefined) {
+      failures.push(`${config}: report ${report.file} of ${report.declarer} (${report.option}) has no known schema`);
+      continue;
+    }
+
+    const schema = schemaFile === false ? undefined : schemas.get(schemaFile);
+    // A schema missing from the tarball is already a failure of `installedSchemas`
+    if (schema === undefined) {
+      continue;
+    }
+
+    try {
+      for (const file of reportFiles(scratchDir, report)) {
+        const document = JSON.parse(fs.readFileSync(file, 'utf8'));
+        failures.push(...validateReport({report: `${config}: ${path.relative(scratchDir, file)}`, schema, document}));
+      }
+    } catch (error) {
+      failures.push(`${config}: report ${report.file} cannot be validated: ${error instanceof Error ? error.message : error}`);
+    }
+  }
+
+  return failures;
+}
+
+/**
  * Run every config and collect what failed
  *
  * @param {string} scratchDir folder prepared by `prepareScratch`
  * @returns {string[]} failures
  */
 function runConfigs(scratchDir) {
-  const failures = [];
+  const {schemas, failures} = installedSchemas(scratchDir);
   for (const config of configs) {
     const reports = expectedReports(path.join(scratchDir, config));
     for (const report of reports) {
@@ -291,6 +478,8 @@ function runConfigs(scratchDir) {
     for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {
       failures.push(`${config}: report ${missing} was not written`);
     }
+
+    failures.push(...validateReports(scratchDir, config, schemas));
   }
 
   return failures;

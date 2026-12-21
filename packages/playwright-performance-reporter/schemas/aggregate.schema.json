@@ -53,17 +53,7 @@
       "type": "object"
     },
     "Metric": {
-      "additionalProperties": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "number"
-          }
-        ]
-      },
-      "description": "Common metric type",
+      "description": "Metrics of one observation by name: numbers and strings, and arrays or objects of details for observers such as networkActivity and resourceTiming",
       "type": "object"
     },
     "ResultAccumulator": {
