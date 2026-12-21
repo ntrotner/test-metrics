@@ -10,7 +10,7 @@ export class Logger {
    * @param arguments_ values logged after the message, joined by commas
    */
   public static info(message: string, ...arguments_: unknown[]): void {
-    console.log(this.prefix, this.getDate(), this.logLevels.info, message, arguments_.join(', '));
+    this.write(this.prefix, this.getDate(), this.logLevels.info, message, arguments_.join(', '));
   }
 
   /**
@@ -20,7 +20,7 @@ export class Logger {
    * @param arguments_ values logged after the message, joined by commas
    */
   public static warning(message: string, ...arguments_: unknown[]): void {
-    console.log(this.prefix, this.getDate(), this.logLevels.warning, message, arguments_.join(', '));
+    this.write(this.prefix, this.getDate(), this.logLevels.warning, message, arguments_.join(', '));
   }
 
   /**
@@ -30,8 +30,20 @@ export class Logger {
    * @param arguments_ values logged after the message, joined by commas
    */
   public static error(message: string, ...arguments_: unknown[]): void {
-    console.log(this.prefix, this.getDate(), this.logLevels.error, message, arguments_.join(', '));
+    this.write(this.prefix, this.getDate(), this.logLevels.error, message, arguments_.join(', '));
   }
+
+  /**
+   * Send every later log to stderr instead of stdout, so a command line keeps stdout for its own output, e.g. JSON
+   */
+  public static writeToStandardError(): void {
+    this.standardError = true;
+  }
+
+  /**
+   * Whether logs go to stderr, set by `writeToStandardError`
+   */
+  private static standardError = false;
 
   /**
    * General prefix for every log
@@ -46,6 +58,20 @@ export class Logger {
     warning: '[warning]',
     error: '[error]',
   };
+
+  /**
+   * Prints one log line to stdout, or to stderr after `writeToStandardError`
+   *
+   * @param values parts of the line, separated by spaces
+   */
+  private static write(...values: string[]): void {
+    if (this.standardError) {
+      console.error(...values);
+      return;
+    }
+
+    console.log(...values);
+  }
 
   /**
    * Returns date for logging

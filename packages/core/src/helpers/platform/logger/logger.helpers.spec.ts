@@ -31,4 +31,12 @@ describe('Logger', () => {
 
     expect(log).toHaveBeenCalledWith('[PerformanceLogger]', expect.any(String), label, 'message', 'a, b');
   });
+
+  it('should log to stderr after writeToStandardError, keeping stdout for the output of a command line', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    Logger.writeToStandardError();
+    Logger.warning('message');
+
+    expect({log: log.mock.calls.length, error: error.mock.calls.length}).toStrictEqual({log: 0, error: 1});
+  });
 });

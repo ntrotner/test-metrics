@@ -18,6 +18,9 @@
     }
   },
   "types": "./lib/index.d.ts",
+  "bin": {
+    "playwright-performance-reporter": "./lib/cli.js"
+  },
   "files": [
     "lib/**/*",
     "skills/**/*"
