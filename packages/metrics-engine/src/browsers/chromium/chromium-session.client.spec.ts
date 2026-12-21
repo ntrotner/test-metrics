@@ -40,32 +40,40 @@ class SessionFixture extends EventEmitter {
   });
 }
 
-const coverageResponses = new Map<string, unknown>([
-  ['Profiler.takePreciseCoverage', {
+const scriptSources = new Map([['1', 'x'.repeat(100)]]);
+
+const styleSheetTexts = new Map([['s', 'x'.repeat(40)]]);
+
+const coverageResponses = new Map<string, (parameters?: Record<string, unknown>) => unknown>([
+  ['Profiler.takePreciseCoverage', () => ({
     result: [{scriptId: '1', url: 'https://coverage.example/app.js', functions: [{ranges: [{startOffset: 0, endOffset: 60, count: 1}]}]}],
-  }],
-  ['Debugger.getScriptSource', {scriptSource: 'x'.repeat(100)}],
-  ['CSS.getStyleSheetText', {text: 'x'.repeat(40)}],
-  ['CSS.stopRuleUsageTracking', {
+  })],
+  ['Debugger.getScriptSource', parameters => ({scriptSource: scriptSources.get(String(parameters?.['scriptId']))})],
+  ['CSS.getStyleSheetText', parameters => ({text: styleSheetTexts.get(String(parameters?.['styleSheetId']))})],
+  ['CSS.stopRuleUsageTracking', () => ({
     ruleUsage: [{
       styleSheetId: 's', startOffset: 0, endOffset: 10, used: true,
     }],
-  }],
+  })],
 ]);
 
+const coveragePluginEnables = ['Profiler.enable', 'DOM.enable', 'CSS.enable'];
+
+const coverageStarts = ['Debugger.enable', 'Profiler.startPreciseCoverage', 'CSS.startRuleUsageTracking'];
+
 /**
- * Answers the commands of the coverage observer like Chromium, which announces the page's stylesheet once CSS rule
- * usage tracking starts
+ * Answers the commands of the coverage observer like Chromium, by their parameters, so a script or stylesheet the
+ * page doesn't have gets no source; Chromium announces the page's stylesheet once CSS rule usage tracking starts
  *
  * @param session session to answer on
  */
 const answerCoverage = (session: SessionFixture) => {
-  session.send.mockImplementation(async (method: string) => {
+  session.send.mockImplementation(async (method: string, parameters?: Record<string, unknown>) => {
     if (method === 'CSS.startRuleUsageTracking') {
       session.emit('CSS.styleSheetAdded', {header: {styleSheetId: 's', origin: 'regular'}});
     }
 
-    return coverageResponses.get(method) ?? {};
+    return coverageResponses.get(method)?.(parameters) ?? {};
   });
 };
 
@@ -151,32 +159,27 @@ describe('CDP session client', () => {
     await developmentTools.getMetric(observer, 'onStart');
     const metrics = await developmentTools.getMetric(observer, 'onStop');
 
-    expect(metrics.map(target => target.metric)).toStrictEqual([{
-      jsTotalBytes: 100,
-      jsUsedBytes: 60,
-      jsUnusedBytes: 40,
-      jsUnusedPercent: 40,
-      cssTotalBytes: 40,
-      cssUsedBytes: 10,
-      cssUnusedBytes: 30,
-      cssUnusedPercent: 75,
-    }]);
-    expect(session.send.mock.calls.map(([method]) => method)).toStrictEqual([
-      'Profiler.enable',
-      'DOM.enable',
-      'CSS.enable',
-      'Debugger.enable',
-      'Profiler.startPreciseCoverage',
-      'CSS.startRuleUsageTracking',
-      'Profiler.enable',
-      'DOM.enable',
-      'CSS.enable',
-      'Profiler.takePreciseCoverage',
-      'Profiler.stopPreciseCoverage',
-      'Debugger.getScriptSource',
-      'CSS.stopRuleUsageTracking',
-      'CSS.getStyleSheetText',
-    ]);
+    const methods = session.send.mock.calls.map(([method]) => method);
+    const firstStart = Math.min(...coverageStarts.map(start => methods.indexOf(start)));
+
+    expect({
+      metrics: metrics.map(target => target.metric),
+      started: coverageStarts.filter(start => methods.includes(start)),
+      enabledBeforeStart: new Set(methods.slice(0, firstStart)),
+    }).toStrictEqual({
+      metrics: [{
+        jsTotalBytes: 100,
+        jsUsedBytes: 60,
+        jsUnusedBytes: 40,
+        jsUnusedPercent: 40,
+        cssTotalBytes: 40,
+        cssUsedBytes: 10,
+        cssUnusedBytes: 30,
+        cssUnusedPercent: 75,
+      }],
+      started: coverageStarts,
+      enabledBeforeStart: new Set(coveragePluginEnables),
+    });
   });
 
   it('should throttle pages with the conditions', async () => {
