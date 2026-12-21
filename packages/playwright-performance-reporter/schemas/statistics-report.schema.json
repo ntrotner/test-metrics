@@ -1,0 +1,126 @@
+{
+  "$defs": {
+    "MetricStatistics": {
+      "description": "Statistics of a metric across the executions of a test or step",
+      "properties": {
+        "count": {
+          "type": "number"
+        },
+        "mad": {
+          "description": "Scaled median absolute deviation, a robust estimate of the spread",
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "mean": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "count",
+        "mad",
+        "max",
+        "mean",
+        "min"
+      ],
+      "type": "object"
+    },
+    "StatisticsReport": {
+      "description": "Output of the statistics presenter",
+      "properties": {
+        "generatedAt": {
+          "type": "string"
+        },
+        "percentiles": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "schemaVersion": {
+          "const": 1,
+          "type": "number"
+        },
+        "tests": {
+          "items": {
+            "$ref": "#/$defs/TestStatistics"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "generatedAt",
+        "percentiles",
+        "tests"
+      ],
+      "type": "object"
+    },
+    "StepStatistics": {
+      "description": "Statistics of a test or step",
+      "properties": {
+        "executions": {
+          "description": "Amount of executions that contain the step",
+          "type": "number"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricStatistics"
+          },
+          "description": "Statistics per metric, including `entityDuration` (ms)",
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "occurrence": {
+          "description": "Index of the step, if the same step name occurs multiple times in a test",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "occurrence",
+        "executions",
+        "metrics"
+      ],
+      "type": "object"
+    },
+    "TestStatistics": {
+      "description": "Statistics of a test across its executions, e.g. with `repeatEach`",
+      "properties": {
+        "executions": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepStatistics"
+          },
+          "type": "array"
+        },
+        "test": {
+          "$ref": "#/$defs/StepStatistics",
+          "description": "The test itself"
+        }
+      },
+      "required": [
+        "name",
+        "executions",
+        "test",
+        "steps"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://unpkg.com/playwright-performance-reporter/schemas/statistics-report.schema.json",
+  "$ref": "#/$defs/StatisticsReport",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "File of statisticsPresenter: the statistics of every test and step across its executions, versioned by schemaVersion"
+}

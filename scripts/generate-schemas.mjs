@@ -29,10 +29,12 @@ const idBase = 'https://unpkg.com/playwright-performance-reporter/schemas/';
 const indentSize = 2;
 
 const resultAccumulator = {path: 'packages/core/src/types/results.interfaces.ts', type: 'ResultAccumulator'};
+const comparisonTypes = 'packages/presenters/src/comparison/comparison.interfaces.ts';
 
 /**
  * Published schemas. A file without a version key in its documents carries `formatVersion`; a breaking change of such
- * a format adds a `<name>.v2.schema.json` instead of changing the existing file.
+ * a format adds a `<name>.v2.schema.json` instead of changing the existing file. The other documents state their
+ * version themselves, `schemaVersion` or, in the run record, `version`.
  */
 const schemaFiles = [
   {
@@ -55,6 +57,24 @@ const schemaFiles = [
     isArray: true,
     formatVersion: 1,
     description: 'File of timelineDataPresenter, format version 1: an array of data points, each with the numeric metrics of one measurement and the execution it belongs to',
+  },
+  {
+    name: 'comparison-report',
+    source: {path: comparisonTypes, type: 'ComparisonReport'},
+    isArray: false,
+    description: 'File of comparisonPresenter: the latest runs compared against the baseline of the history, versioned by schemaVersion',
+  },
+  {
+    name: 'statistics-report',
+    source: {path: 'packages/presenters/src/statistics/statistics.interfaces.ts', type: 'StatisticsReport'},
+    isArray: false,
+    description: 'File of statisticsPresenter: the statistics of every test and step across its executions, versioned by schemaVersion',
+  },
+  {
+    name: 'run-record',
+    source: {path: comparisonTypes, type: 'RunRecord'},
+    isArray: false,
+    description: 'Compact record of a run in the history folder of comparisonPresenter, versioned by version',
   },
 ];
 
@@ -161,7 +181,7 @@ export function generateSchemas() {
       $schema: dialect,
       $id: `${idBase}${fileName}`,
       description,
-      'x-format-version': formatVersion,
+      ...(formatVersion === undefined ? {} : {'x-format-version': formatVersion}),
       ...(isArray ? {type: 'array', items: reference} : reference),
       $defs: definitionsByType.get(source.type),
     });

@@ -61,6 +61,53 @@ const chunk = {
   },
 };
 
+const publishedSchemas = [
+  'aggregate.schema.json',
+  'chunk.schema.json',
+  'comparison-report.schema.json',
+  'run-record.schema.json',
+  'statistics-report.schema.json',
+  'timeline-data.schema.json',
+];
+
+const runReference = {id: 'run-1', file: 'run-1.json', startedAt: '2026-01-01T00:00:00.000Z'};
+
+const comparisonReport = {
+  schemaVersion: 1,
+  generatedAt: '2026-01-01T00:00:00.000Z',
+  status: 'no-baseline',
+  message: 'No baseline yet',
+  recentRuns: [runReference],
+  baselineRuns: [],
+  excludedRuns: [],
+  settings: {
+    requiredMetrics: [],
+    bandPercentile: 0.95,
+    recentRuns: 1,
+    baselineWindow: 10,
+    relativeThreshold: 0.1,
+    zScoreThreshold: 3,
+    minBaselineRuns: 3,
+  },
+  steps: [],
+  futureField: true,
+};
+
+const statisticsReport = {
+  schemaVersion: 1,
+  generatedAt: '2026-01-01T00:00:00.000Z',
+  percentiles: [0.5],
+  tests: [],
+};
+
+const runRecord = {
+  version: 1,
+  id: 'run-1',
+  file: 'run-1.json',
+  startedAt: 0,
+  entities: {},
+};
+
 const timelinePoint = {
   labels: ['JSHeapUsedSize'],
   name: 'test',
@@ -75,6 +122,10 @@ describe('generate-schemas', () => {
   before(() => {
     generated = generateSchemas();
   }, {timeout: generationTimeout});
+
+  it('generates the published schema files', () => {
+    assert.deepEqual(Object.keys(generated).toSorted(), publishedSchemas);
+  });
 
   it('commits exactly the generated schema files', () => {
     assert.deepEqual(readdirSync(schemasDirectory).toSorted(), Object.keys(generated).toSorted());
@@ -133,5 +184,48 @@ describe('generate-schemas', () => {
   it('rejects a timeline data file that is no array and a point with a string number', () => {
     const validate = createValidator().compile(generated['timeline-data.schema.json']);
     assert.deepEqual([validate(timelinePoint), validate([{...timelinePoint, values: ['1']}])], [false, false]);
+  });
+
+  it('requires schemaVersion 1 in the comparison and the statistics report and version 1 in the run record', () => {
+    const versions = [
+      generated['comparison-report.schema.json'].$defs.ComparisonReport.properties.schemaVersion.const,
+      generated['statistics-report.schema.json'].$defs.StatisticsReport.properties.schemaVersion.const,
+      generated['run-record.schema.json'].$defs.RunRecord.properties.version.const,
+    ];
+    assert.deepEqual(versions, [1, 1, 1]);
+  });
+
+  it('marks no format version on the documents that carry their own version key', () => {
+    const versions = ['comparison-report.schema.json', 'statistics-report.schema.json', 'run-record.schema.json']
+      .map(fileName => 'x-format-version' in generated[fileName]);
+    assert.deepEqual(versions, [false, false, false]);
+  });
+
+  it('accepts a comparison report with unknown fields and rejects one without schemaVersion or with an unknown status', () => {
+    const validate = createValidator().compile(generated['comparison-report.schema.json']);
+    const {schemaVersion: _schemaVersion, ...unversioned} = comparisonReport;
+    const results = [validate(comparisonReport), validate(unversioned), validate({...comparisonReport, status: 'failed'})];
+    assert.deepEqual(results, [true, false, false]);
+  });
+
+  it('accepts a statistics report with percentile keys and rejects one with schemaVersion 2', () => {
+    const validate = createValidator().compile(generated['statistics-report.schema.json']);
+    const statistics = {
+      count: 2, min: 1, max: 3, mean: 2, mad: 1, p50: 2,
+    };
+    const step = {
+      name: 'test', occurrence: 0, executions: 2, metrics: {entityDuration: statistics},
+    };
+    const report = {
+      ...statisticsReport, tests: [{
+        name: 'test', executions: 2, test: step, steps: [step],
+      }],
+    };
+    assert.deepEqual([validate(report), validate({...statisticsReport, schemaVersion: 2})], [true, false]);
+  });
+
+  it('accepts a version 1 run record and rejects version 2', () => {
+    const validate = createValidator().compile(generated['run-record.schema.json']);
+    assert.deepEqual([validate(runRecord), validate({...runRecord, version: 2})], [true, false]);
   });
 });
