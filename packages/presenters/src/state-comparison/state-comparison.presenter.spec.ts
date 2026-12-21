@@ -279,9 +279,20 @@ describe('State comparison presenter', () => {
 
   it('should close only once', async () => {
     const presenter = await run([stepChunk({'appState:count': '1'})]);
+    const baseline = fs.readFileSync(baselineFile, 'utf8');
     fs.rmSync(reportFile);
-    expect(await presenter.close()).toBe(true);
-    expect(fs.existsSync(reportFile)).toBe(false);
+    const written = await presenter.write(stepChunk({'appState:count': '2'}));
+    presenter['states'].push({
+      caseId: 'case-1', stepId: 'step-1', name: 'add item', snapshot: {count: '3'},
+    });
+    expect({
+      written,
+      closed: await presenter.close(),
+      baselineUnchanged: fs.readFileSync(baselineFile, 'utf8') === baseline,
+      reports: [reportFile, markdownFile].map(file => fs.existsSync(file)),
+    }).toStrictEqual({
+      written: false, closed: true, baselineUnchanged: true, reports: [false, true],
+    });
   });
 
   it('should be registered as stateComparisonPresenter', () => {
