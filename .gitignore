@@ -23,8 +23,7 @@ pids
 lib-cov
 
 # Coverage directory used by tools like istanbul
-coverage
-!packages/*/src/browsers/*/observers/coverage/
+/coverage
 *.lcov
 
 # nyc test coverage
