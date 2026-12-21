@@ -1,4 +1,7 @@
 import {
+  isRecord,
+} from '@test-metrics/core';
+import {
   type CoverageRange,
   type FunctionCoverage,
   type OffsetRange,
@@ -11,15 +14,6 @@ import {
   type StyleSheetRemovedEvent,
   type StyleSheetTextResult,
 } from './coverage-summary.interfaces';
-
-/**
- * Whether a protocol value is an object of named fields, but no array
- *
- * @param value protocol value
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * Whether a protocol value is a list whose every element passes the guard, so one malformed element rejects the list
