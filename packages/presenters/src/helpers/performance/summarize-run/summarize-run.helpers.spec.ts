@@ -276,6 +276,21 @@ describe('Summarize run', () => {
       expect(summary?.snapshots).toStrictEqual({page: {cart: 1}, default: {cart: 2}});
     });
 
+    it('should keep snapshots and targets named like members of Object.prototype', () => {
+      const {case: summary} = summarizeEntities([{
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0,
+            endMeasurement: 1000,
+            startMetrics: snapshotted('toString', {toString: 'start', valueOf: 1}),
+            stopMetrics: snapshotted('toString', {toString: 'stop', hasOwnProperty: true}),
+          }),
+        },
+      }], 0.05);
+
+      expect(summary?.snapshots).toStrictEqual({toString: {toString: 'stop', valueOf: 1, hasOwnProperty: true}});
+    });
+
     it('should leave out the snapshots without any', () => {
       expect(summarizeEntities(checkoutRun, 0.05)['case']).not.toHaveProperty('snapshots');
     });

@@ -77,14 +77,14 @@ function isNotEarlier(moment: MeasurementMoment, recorded: TimedSnapshot | undef
 function addSnapshots(entity: RawEntity, metrics: TargetMetric[], moment: MeasurementMoment): void {
   for (const targetMetric of metrics) {
     const target = targetMetric.id ?? 'default';
-    const snapshots: Record<string, TimedSnapshot> = {...entity.snapshots[target]};
+    const snapshots = entity.snapshots.get(target) ?? new Map<string, TimedSnapshot>();
     for (const [name, value] of Object.entries(targetMetric.snapshots ?? {})) {
-      if (isNotEarlier(moment, snapshots[name])) {
-        snapshots[name] = {...moment, value};
+      if (isNotEarlier(moment, snapshots.get(name))) {
+        snapshots.set(name, {...moment, value});
       }
     }
 
-    entity.snapshots[target] = snapshots;
+    entity.snapshots.set(target, snapshots);
   }
 }
 
@@ -94,9 +94,9 @@ function addSnapshots(entity: RawEntity, metrics: TargetMetric[], moment: Measur
  * @param raw merged test or step
  */
 function summarizeSnapshots(raw: RawEntity): Record<string, SnapshotMap> | undefined {
-  const snapshots = Object.entries(raw.snapshots)
-    .filter(([, timedSnapshots]) => Object.keys(timedSnapshots).length > 0)
-    .map(([target, timedSnapshots]) => [target, Object.fromEntries(Object.entries(timedSnapshots).map(([name, {value}]) => [name, value]))] as const);
+  const snapshots = [...raw.snapshots]
+    .filter(([, timedSnapshots]) => timedSnapshots.size > 0)
+    .map(([target, timedSnapshots]) => [target, Object.fromEntries([...timedSnapshots].map(([name, {value}]) => [name, value]))] as const);
   return snapshots.length > 0 ? Object.fromEntries(snapshots) : undefined;
 }
 
@@ -161,7 +161,7 @@ function mergeChunks(chunks: ResultAccumulator[]): RawEntity[] {
       firstSeen: performance.startMeasurement,
       observations: [],
       finalMetrics: {},
-      snapshots: {},
+      snapshots: new Map(),
     };
 
     addPerformance(entity, performance);

@@ -24,9 +24,10 @@ export type RawEntity = {
   finalMetrics: Record<string, number[]>;
 
   /**
-   * Latest snapshot per target and name with the time it was measured at
+   * Latest snapshot per target and name with the time it was measured at, in maps as names come from observers
+   * and may match members of Object.prototype
    */
-  snapshots: Record<string, Record<string, TimedSnapshot>>;
+  snapshots: Map<string, Map<string, TimedSnapshot>>;
 };
 
 /**
