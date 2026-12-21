@@ -81,6 +81,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: 1,
   reporter: [
+    ['list'],
     ['playwright-performance-reporter', PlaywrightPerformanceReporterOptions]
   ],
   use: {
