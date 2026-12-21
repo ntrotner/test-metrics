@@ -12,6 +12,7 @@
     "lint": "turbo run lint:root",
     "lint:root": "oxlint && xo ./packages/ ./scripts/ --fix",
     "prepare": "husky",
+    "schemas": "node scripts/generate-schemas.mjs",
     "test": "pnpm run test:unit && pnpm run test:e2e",
     "test:e2e": "turbo run test:e2e:root",
     "test:e2e:root": "node scripts/e2e.mjs",
@@ -43,6 +44,7 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
+    "ajv": "^8.20.0",
     "commitizen": "~5.0.1",
     "cz-conventional-changelog": "4.0.0",
     "eslint-plugin-check-file": "^3.3.2",
@@ -53,6 +55,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
     "oxlint": "~1.97.0",
+    "ts-json-schema-generator": "^3.0.0",
     "turbo": "^2.11.14",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
@@ -70,7 +73,8 @@
     "overrides": {
       "minimatch@^9": "^11.0.10",
       "eslint-plugin-unicorn>@eslint/plugin-kit": "^0.3.4",
-      "commitizen>cz-conventional-changelog": "4.0.0"
+      "commitizen>cz-conventional-changelog": "4.0.0",
+      "tsdown>typescript": "^6.0.3"
     }
   }
 }
