@@ -103,7 +103,7 @@ export class BudgetLedger {
       const shouldFail = (this.budgets.onViolation ?? 'fail') === 'fail';
       const {rules} = this.budgets;
       const evaluation = evaluateBudgetRules(this.samples, rules, await this.resolveBudgetRules(rules, presenters));
-      logBudgetEvaluation(evaluation, shouldFail);
+      logBudgetEvaluation(evaluation, shouldFail, false);
       return {evaluation, failsRun: shouldFail && evaluation.violations.length > 0};
     } catch (error) {
       Logger.error('Error evaluating budgets', String(error));
