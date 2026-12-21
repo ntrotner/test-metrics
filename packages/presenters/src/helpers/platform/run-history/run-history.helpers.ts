@@ -15,9 +15,11 @@ import {
   type RunSummary,
 } from '../../../comparison/comparison.interfaces';
 import {
-  isObject,
   isRunRecord,
 } from '../../../comparison/comparison.guards';
+import {
+  isObject,
+} from '../plain-object';
 import {
   summarizeRun,
 } from '../../performance/summarize-run';

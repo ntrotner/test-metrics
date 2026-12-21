@@ -1,6 +1,6 @@
 import {
   isObject,
-} from '../../../comparison/comparison.guards';
+} from '../plain-object';
 import {
   type StateSnapshot,
 } from '../../performance/diff-state/diff-state.interfaces';
