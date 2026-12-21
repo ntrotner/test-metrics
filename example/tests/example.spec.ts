@@ -27,8 +27,8 @@ const coverageFiles: Record<string, {contentType: string; body: string}> = {
   },
 };
 
-// Runs first: the reporter waits 30 s on the stop of the GitHub test's last step, which comes after its page closed,
-// so a coverage step after it is measured once its page is gone and reports no coverage keys
+// Runs first. Measured 2026-12-21 with this test moved after the GitHub test: its step had no coverage keys,
+// as the reporter still waited 30 s on the stop of the GitHub test's last step, which came after that page closed
 test('Coverage of a page with unused code', async ({ page }) => {
   await page.route(`${coverageOrigin}/**`, async route => {
     const file = coverageFiles[new URL(route.request().url()).pathname];
@@ -51,8 +51,8 @@ test('Coverage of a page with unused code', async ({ page }) => {
 });
 
 test('Navigate GitHub profile tabs', async ({ page }) => {
-  // The coverage observer's CSS rule tracking takes about 2 s to start and 4 s to stop on this live page at every step,
-  // which takes the test to about 32-39 s, past the default 30 s
+  // Measured 2026-12-21 without this timeout: 17.3 s without the coverage observer, 17.6 s with `coverage({css: false})`,
+  // but 33.5 s and a timeout with `coverage()`, whose CSS rule usage tracking of this live page slows every step
   test.setTimeout(120_000);
 
   await test.step('Open profile', async () => {
