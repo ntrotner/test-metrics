@@ -16,6 +16,7 @@ import {
   defaultDebuggingPort,
   type AppliedConditions,
   type RunMetadata,
+  type SnapshotOptions,
   Logger,
   collectRunMetadata,
 } from '@test-metrics/core';
@@ -25,6 +26,7 @@ import {
   type BrowserMetricObserver,
   type ProjectSettings,
   MetricsEngine,
+  defaultSnapshotOptions,
 } from '@test-metrics/metrics-engine';
 import {
   measurementsAttachmentName,
@@ -63,6 +65,11 @@ import {
  * Playwright reporter that measures the configured metrics on every test and step and hands the chunks to the presenters
  */
 export class PerformanceReporter implements Reporter {
+  /**
+   * Snapshot options of the user, merged per key over the defaults
+   */
+  protected readonly snapshotOptions: SnapshotOptions;
+
   /*
    * Metrics engine to retrieve metrics from the browser of the first worker
    */
@@ -128,6 +135,7 @@ export class PerformanceReporter implements Reporter {
     }
 
     this.metadata = collectRunMetadata(options.metadata);
+    this.snapshotOptions = {...defaultSnapshotOptions, ...options.snapshots};
     this.metricsEngine = new MetricsEngine();
     this.presenters = presentersOf(options.presenters);
   }

@@ -4,6 +4,7 @@ import {
   type HookOrder,
   type TargetMetric,
   type AppliedConditions,
+  type SnapshotRecorder,
   Lock,
   Logger,
 } from '@test-metrics/core';
@@ -24,6 +25,13 @@ import {
  * Targets that load content and therefore can be throttled
  */
 const throttledTargetTypes = new Set(['page', 'iframe']);
+
+/**
+ * Recorder of the hooks until snapshots are collected, ignoring every snapshot
+ */
+const ignoredSnapshots: SnapshotRecorder = {
+  recordSnapshot: () => undefined,
+};
 
 /**
  * Measures Chromium through its remote debugging port, with one CDP connection per page or iframe
@@ -200,7 +208,7 @@ export class ChromiumClient implements BrowserClient {
     }
 
     await this.runPlugins(targetId, metric);
-    await metric[hookOrder](newTargetMetric.metric, client);
+    await metric[hookOrder](newTargetMetric.metric, client, ignoredSnapshots);
     return newTargetMetric;
   }
 
