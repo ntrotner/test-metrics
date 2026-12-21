@@ -22,6 +22,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | A DevTools trace to inspect by hand | `traceCapture({outputDir})` | One trace file per step and target, loadable in the Performance panel |
 | Memory leaks | `heapGrowth()`, `heapDiff({writeSnapshots: true})` with `repeatEach` | Heap kept alive after GC, surviving classes, detached DOM nodes, `.heapsnapshot` files |
 | Application milestones | `userTiming({namePattern: 'app:*'})` | `performance.mark/measure` and `elementtiming` as metrics, usable in budgets and the comparison |
+| Which store actions a step dispatches | `storeActions({ignoreTypes})` in `onTest` (NgRx, NGXS, Zustand via the Redux DevTools API) | Count per action type, the ordered types and a payload digest; the comparison lists added, removed, reordered or payload-changed actions per step, informational only |
 | API tests without a page | `requestTiming({endpoints})` in fixture mode | Request counts, failures, p50/p95/max durations per endpoint |
 | A single score per page | `scoring: {device: 'mobile' \| 'desktop'}` (on by default) | Lighthouse-like `performanceScore` 0 to 100 from LCP, CLS, FCP, TBT |
 | Mobile-like conditions | `browsers.chromium.conditions: {cpuSlowdown, network, disableCache}` | Throttled measurements, labelled with their conditions |

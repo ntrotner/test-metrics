@@ -35,6 +35,7 @@ Match the metric to the evidence the run already has, and to the observer that w
 | `JSHeapUsedSize`, `usedJsHeapSize`, `Nodes`, `JSEventListeners` | Heap over time in `samplingMetrics`, growth between steps | `heapGrowth()`, `heapDiff({topClasses: 20, writeSnapshots: true})` with `repeatEach` |
 | `requestDuration:<endpoint>`, `requestFailedCount` | `slowestRequests` of `requestTiming` | `requestTiming({endpoints})` in fixture mode |
 | `userTiming:measure:<name>` | The marks around the measure | `userTiming()` with the marks of the app |
+| `storeActions:count`, `storeActions:count:<type>` | `signatureChanges` of the step in the comparison report (`added loadUser (+1)`, `reordered`, `payload changed`); the dispatching code is in the suspect commits | `storeActions()` in `onTest` |
 | `performanceScore` | `performanceScoreMissing` and the component metrics above | `webVitals()`, `longTasks()` |
 | `entityDuration` only | The test itself got slower, e.g. waits; compare the Playwright trace | — |
 
