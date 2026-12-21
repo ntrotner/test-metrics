@@ -331,7 +331,7 @@ function splitShard(metadata: Record<string, string>): Pick<RunSummary, 'metadat
  *
  * @param chunks json chunks of a run
  */
-function metadataOf(chunks: ResultAccumulator[]): Pick<RunSummary, 'metadata' | 'shard'> {
+export function metadataOf(chunks: ResultAccumulator[]): Pick<RunSummary, 'metadata' | 'shard'> {
   for (const chunk of chunks) {
     for (const steps of Object.values(chunk)) {
       const metadata = steps[testCaseParent]?.metadata;

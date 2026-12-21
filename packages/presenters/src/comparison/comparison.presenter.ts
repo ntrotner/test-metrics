@@ -23,8 +23,13 @@ import {
   resolveBudgetBaselines,
 } from '../helpers/performance/comparison-baseline';
 import {
+  metadataOf,
   missingMetricsOf,
 } from '../helpers/performance/summarize-run';
+import {
+  type ShardGroups,
+  shardGroupFileOf,
+} from '../helpers/performance/merge-runs';
 import {
   toRunRecord,
 } from '../helpers/performance/run-record';
@@ -88,7 +93,12 @@ export class ComparisonPresenter implements PresenterWriter {
   /**
    * Previous runs, loaded while the tests are running
    */
-  private history: Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> | undefined;
+  private history: Promise<ShardGroups> | undefined;
+
+  /**
+   * Merged shard group the current run belongs to, known once a test with the metadata of its shard was written
+   */
+  private shardGroupFile: string | undefined;
 
   /**
    * Result of closing, to generate the reports only once
@@ -167,6 +177,7 @@ export class ComparisonPresenter implements PresenterWriter {
    * @inheritdoc
    */
   public async write(content: ResultAccumulator): Promise<boolean> {
+    this.shardGroupFile ??= shardGroupFileOf(metadataOf([content]));
     return this.initialize().write(content);
   }
 
@@ -186,7 +197,7 @@ export class ComparisonPresenter implements PresenterWriter {
    */
   public async resolveBudgetRules(input: BudgetResolutionInput): Promise<Array<BudgetRuleResolution | undefined>> {
     const {runs} = await this.loadHistory();
-    return resolveBudgetBaselines(runs.filter(run => run.file !== this.runFile), input, this.settings);
+    return resolveBudgetBaselines(this.baselineCandidates(runs).runs, input, this.settings);
   }
 
   /**
@@ -221,9 +232,38 @@ export class ComparisonPresenter implements PresenterWriter {
   /**
    * Read the compact records of previous runs once, while the tests are running
    */
-  private async loadHistory(): Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> {
+  private async loadHistory(): Promise<ShardGroups> {
     this.history ??= loadHistory(this.options.historyDir, [this.getRunPath(), this.getVisualReportPath(), this.getJsonReportPath()]);
     return this.history;
+  }
+
+  /**
+   * Split the history into the runs that can be a baseline of the current run and the excluded ones with their reason.
+   * A partial run lacks the tests of its missing shards, and the shard group of the current run contains the current run.
+   *
+   * @param runs runs of the history
+   */
+  private baselineCandidates(runs: RunSummary[]): {runs: RunSummary[]; excluded: ExcludedRun[]} {
+    return {
+      runs: runs.filter(run => run.file !== this.runFile && this.exclusionReason(run) === undefined),
+      excluded: runs.flatMap(run => {
+        const reason = this.exclusionReason(run);
+        return reason === undefined ? [] : [{file: run.file, reason}];
+      }),
+    };
+  }
+
+  /**
+   * Why a run of the history is never a baseline of the current run, undefined if it can be one
+   *
+   * @param run run of the history
+   */
+  private exclusionReason(run: RunSummary): string | undefined {
+    if (run.partial === true) {
+      return 'Partial run with missing shards';
+    }
+
+    return run.file === this.shardGroupFile ? 'Shard group of the current run' : undefined;
   }
 
   /**
@@ -272,7 +312,8 @@ export class ComparisonPresenter implements PresenterWriter {
 
   /**
    * Delete the oldest compact records of this presenter beyond `maxHistoryRuns`, once the current run was written.
-   * Records of other prefixes, legacy json chunks and unreadable files are never deleted.
+   * The shard records of a merged group count as one run and are deleted together. Records of other prefixes,
+   * legacy json chunks, unreadable files and shard groups that could not be merged are never deleted.
    * Failures are ignored, as the next run cleans up again.
    *
    * @param current summary of the current run
@@ -280,11 +321,13 @@ export class ComparisonPresenter implements PresenterWriter {
   private async pruneHistory(current: RunSummary): Promise<void> {
     try {
       const pattern = new RegExp(`^${escapeRegExp(this.options.runFilePrefix)}-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}\\.\\d{3}Z\\.json$`);
-      const {runs} = await this.loadHistory();
+      const {runs, members} = await this.loadHistory();
+      const filesOf = (run: RunSummary) => members.get(run.file) ?? [run.file];
       const previous = runs
-        .filter(run => run.file !== current.file && pattern.test(run.file))
+        .filter(run => run.file !== current.file && filesOf(run).every(file => pattern.test(file)))
         .toSorted((a, b) => b.startedAt - a.startedAt);
-      await Promise.all(previous.slice(this.options.maxHistoryRuns - 1).map(async run => fs.promises.rm(path.join(this.options.historyDir, run.file), {force: true})));
+      await Promise.all(previous.slice(this.options.maxHistoryRuns - 1).flatMap(run => filesOf(run))
+        .map(async file => fs.promises.rm(path.join(this.options.historyDir, file), {force: true})));
     } catch (error) {
       Logger.warning(`Failed to prune the comparison history: ${String(error)}`);
     }
@@ -296,7 +339,7 @@ export class ComparisonPresenter implements PresenterWriter {
    * @param loaded current run, condensed from its staged json chunks
    */
   private async compare(loaded: LoadedRun): Promise<{report: ComparisonReport; runs: RunSummary[]}> {
-    const history = await this.loadHistory();
+    const {excluded, ...history} = await this.loadHistory();
 
     const report: ComparisonReport = {
       schemaVersion: 1,
@@ -305,7 +348,7 @@ export class ComparisonPresenter implements PresenterWriter {
       message: '',
       recentRuns: [],
       baselineRuns: [],
-      excludedRuns: history.excluded,
+      excludedRuns: excluded,
       settings: this.settings,
       steps: [],
     };
@@ -320,13 +363,15 @@ export class ComparisonPresenter implements PresenterWriter {
 
     const current = loaded.run;
     report.conditions = conditionsOf(current);
+    const candidates = this.baselineCandidates(history.runs);
     // Budgets use every previous run, the comparison only the ones with the required metrics
-    const completeRuns = history.runs.filter(run => missingMetricsOf(run, this.settings.requiredMetrics).length === 0);
+    const completeRuns = candidates.runs.filter(run => missingMetricsOf(run, this.settings.requiredMetrics).length === 0);
     // Runs under other throttling are not comparable, e.g. a CPU slowdown would look like a regression
     const comparableRuns = completeRuns.filter(run => conditionsOf(run) === report.conditions);
     report.excludedRuns = [
-      ...history.excluded,
-      ...history.runs
+      ...excluded,
+      ...candidates.excluded,
+      ...candidates.runs
         .map(run => ({run, missing: missingMetricsOf(run, this.settings.requiredMetrics)}))
         .filter(({missing}) => missing.length > 0)
         .map(({run, missing}) => ({file: run.file, reason: 'Missing required metrics', missingMetrics: missing})),

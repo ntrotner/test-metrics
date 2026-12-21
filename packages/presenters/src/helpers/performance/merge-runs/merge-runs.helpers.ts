@@ -35,7 +35,7 @@ function byShardIndex(shards: readonly RunSummary[]): RunSummary[] {
  *
  * @param run record of a run
  */
-function ciRunIdOf(run: RunSummary): string {
+function ciRunIdOf(run: Pick<RunSummary, 'metadata'>): string {
   return run.metadata?.[ciRunIdMetadataKey] ?? '';
 }
 
@@ -203,6 +203,17 @@ export function mergeRuns(shards: readonly RunSummary[], settings: MergeRunsSett
  */
 export function mergedRunFile(ciRunId: string, total: number): string {
   return `${mergedRunFilePrefix}-${ciRunId.replaceAll(unsafeFileNameCharacters, '_')}-shards-${total}.json`;
+}
+
+/**
+ * File name of the merged shard group a run belongs to, so a shard is never compared against the other shards of its CI run.
+ * Undefined for a run without a shard or without `ciRunId`, which belongs to no group.
+ *
+ * @param run metadata and shard of a run
+ */
+export function shardGroupFileOf(run: Pick<RunSummary, 'metadata' | 'shard'>): string | undefined {
+  const ciRunId = ciRunIdOf(run);
+  return run.shard === undefined || ciRunId === '' ? undefined : mergedRunFile(ciRunId, run.shard.total);
 }
 
 /**

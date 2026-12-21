@@ -62,6 +62,13 @@ function chunksOf(lcp: number, conditions?: string): ResultAccumulator[] {
   ];
 }
 
+/**
+ * Test chunk of `chunksOf` with the metadata of a shard, as written by the reporter under `--shard`
+ */
+function shardChunk(chunk: ResultAccumulator, metadata: Record<string, string>): ResultAccumulator {
+  return {case: {TEST_CASE_PARENT: {...chunk['case']!['TEST_CASE_PARENT']!, metadata}}};
+}
+
 describe('Comparison presenter baselines', () => {
   let root: string;
   let historyDir: string;
@@ -225,6 +232,52 @@ describe('Comparison presenter baselines', () => {
 
       expect(resolution?.baselines).toStrictEqual([{value: undefined, runs: 0}]);
     });
+
+    it('should not use partial runs as baseline', async () => {
+      writeRecord(0, [entity('suite > test', 'open', {lcp: [100]})]);
+      writeRecord(1, [entity('suite > test', 'open', {lcp: [900]})], {partial: true});
+
+      const [resolution] = await createPresenter({minBaselineRuns: 1}).resolveBudgetRules(input([{metric: 'lcp', relative: {max: 0.1}, aggregate: 'max'}]));
+
+      expect(resolution?.baselines).toStrictEqual([{value: 100, runs: 1}]);
+    });
+
+    it('should not use the shard group of the current run as its baseline', async () => {
+      const ciRunId = {ciRunId: 'ci-1'};
+      writeRecord(0, [entity('suite > first', 'open', {largestContentfulPaint: [900]})], {shard: {current: 1, total: 2}, metadata: ciRunId});
+      writeRecord(1, [entity('suite > second', 'open', {largestContentfulPaint: [900]})], {shard: {current: 2, total: 2}, metadata: ciRunId});
+      const unsharded = writeRecord(2, [entity('suite > test', 'open', {largestContentfulPaint: [100]})]);
+      const rules = [{metric: 'largestContentfulPaint', relative: {max: 0.1}, aggregate: 'max' as const}];
+      const presenter = createPresenter({minBaselineRuns: 1, requiredMetrics: []});
+      const [step, test] = chunksOf(1500);
+      await presenter.write(step!);
+      await presenter.write(shardChunk(test!, {...ciRunId, shardCurrent: '1', shardTotal: '2'}));
+
+      const [resolution] = await presenter.resolveBudgetRules(input(rules));
+      await closeRun(presenter, []);
+      const report = await presenter.getReport();
+
+      expect(resolution?.baselines).toStrictEqual([{value: 100, runs: 1}]);
+      expect({
+        baseline: report?.baselineRuns.map(run => run.file),
+        excluded: report?.excludedRuns,
+      }).toStrictEqual({
+        baseline: [unsharded],
+        excluded: [{file: 'performance-run-ci-1-shards-2.json', reason: 'Shard group of the current run'}],
+      });
+    });
+
+    it('should report partial runs as excluded from the comparison', async () => {
+      const partial = writeRecord(0, [entity('suite > test', 'open', {largestContentfulPaint: [100]})], {partial: true});
+      const presenter = createPresenter({requiredMetrics: []});
+      await closeRun(presenter, chunksOf(1500));
+      const report = await presenter.getReport();
+
+      expect({status: report?.status, excluded: report?.excludedRuns}).toStrictEqual({
+        status: 'no-baseline',
+        excluded: [{file: partial, reason: 'Partial run with missing shards'}],
+      });
+    });
   });
 
   describe('compact history', () => {
@@ -292,6 +345,26 @@ describe('Comparison presenter baselines', () => {
       expect(files).toContain(foreign);
       expect(files).toContain('performance-run-2026-01-01T00-00-02.000Z.json');
       expect(files).not.toContain('performance-run-2026-01-01T00-00-01.000Z.json');
+    });
+
+    it('should count and delete a shard group as one run, but never an incomplete group', async () => {
+      const shardRecord = (index: number, ciRunId: string, current: number) => writeRecord(
+        index,
+        [entity(`suite > test ${current}`, 'open', {lcp: [100]})],
+        {shard: {current, total: 2}, metadata: {ciRunId}},
+      );
+      const incomplete = shardRecord(0, 'ci-0', 1);
+      const oldest = new Set([shardRecord(1, 'ci-a', 1), shardRecord(2, 'ci-a', 2)]);
+      const kept = [shardRecord(3, 'ci-b', 1), shardRecord(4, 'ci-b', 2)];
+      const sibling = shardRecord(5, 'ci-c', 1);
+      const [step, test] = chunksOf(1500);
+
+      await closeRun(createPresenter({maxHistoryRuns: 2}), [step!, shardChunk(test!, {ciRunId: 'ci-c', shardCurrent: '2', shardTotal: '2'})]);
+      const files = readRecords().map(({file}) => file);
+
+      expect(files.filter(file => !/T00-00-\d\d\.000Z/.test(file))).toHaveLength(1);
+      expect(files.filter(file => /T00-00-\d\d\.000Z/.test(file))).toStrictEqual([incomplete, ...kept, sibling]);
+      expect(files.filter(file => oldest.has(file))).toStrictEqual([]);
     });
 
     it('should ignore failures to prune the history', async () => {
