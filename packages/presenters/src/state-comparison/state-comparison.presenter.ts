@@ -21,6 +21,7 @@ import {
 import {
   isUpdateRequested,
   readStateBaseline,
+  stateBaselineVersion,
   writeStateBaseline,
 } from '../helpers/platform/state-baseline';
 import {
@@ -235,14 +236,14 @@ export class StateComparisonPresenter implements PresenterWriter {
     }
 
     if (isUpdateRequested(this.options.update, process.env)) {
-      await writeStateBaseline(baselineFile, {version: stateReportVersion, entries: Object.fromEntries(current)});
+      await writeStateBaseline(baselineFile, {version: stateBaselineVersion, entries: Object.fromEntries(current)});
       return buildReport({baselineUpdated: true});
     }
 
     const result = await readStateBaseline(baselineFile);
     switch (result.status) {
       case 'missing': {
-        await writeStateBaseline(baselineFile, {version: stateReportVersion, entries: Object.fromEntries(current)});
+        await writeStateBaseline(baselineFile, {version: stateBaselineVersion, entries: Object.fromEntries(current)});
         return buildReport({baselineCreated: true});
       }
 
