@@ -34,12 +34,13 @@ export class Logger {
   }
 
   /**
-   * Write a line exactly as given, without prefix or timestamp, as a CI system only reads a command (e.g. a GitHub Actions workflow command) at the start of a line
+   * Write a line exactly as given, without prefix or timestamp, as a CI system only reads a command (e.g. a GitHub Actions workflow command) at the start of a line.
+   * It follows `writeToStandardError` like every log, as GitHub Actions reads commands on stderr as well.
    *
    * @param line complete line, without a trailing newline
    */
   public static raw(line: string): void {
-    console.log(line);
+    this.write(line);
   }
 
   /**
