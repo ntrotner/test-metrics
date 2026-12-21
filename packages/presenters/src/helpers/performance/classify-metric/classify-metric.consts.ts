@@ -23,3 +23,10 @@ export const memoryGrowthMetrics = new Set([
   'heapDiffAddedBytes',
   'heapDiffDetachedNodes',
 ]);
+
+/**
+ * Counters an observer resets to zero on start, so their growth within a test or step is the count
+ */
+export const cumulativeCountMetrics = new Set([
+  'storeActions:count',
+]);

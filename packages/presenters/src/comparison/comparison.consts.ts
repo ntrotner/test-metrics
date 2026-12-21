@@ -23,4 +23,6 @@ export const ignoredMetrics = new Set([
   'loafSupported',
   // Bound of the output of the user timing observer, not a measurement
   'userTimingDroppedNames',
+  // Bound of the output of the store actions observer, not a measurement
+  'storeActions:dropped',
 ]);
