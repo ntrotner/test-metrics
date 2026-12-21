@@ -372,6 +372,7 @@ test('Open the profile', async ({page, captureState}) => {
 - Marks are measured whatever `steps.categories` selects, but `steps.titlePattern` applies to their name, like to a `test.step()`.
 - Only the fixture mode with Chromium measures marks. In Firefox and WebKit `captureState` resolves without measuring, and in port mode the reporter doesn't read what it measures.
 - Its type is `CaptureState` of `playwright-performance-reporter/worker`.
+- The fixture name `captureState` is reserved: `withPerformance` replaces a fixture of that name from an earlier `extend`.
 
 #### API tests and request timing
 
