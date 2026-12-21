@@ -121,12 +121,13 @@ function unusedPercent(unused: number, total: number): number {
 }
 
 /**
- * Whether a script was shipped by the page, not by a browser extension or an internal page
+ * The scripts the page shipped, without those of browser extensions and internal pages, which count on neither side;
+ * the observer reads the lengths of these scripts only
  *
- * @param script coverage of one script
+ * @param scripts coverage of every script V8 ran
  */
-function isPageScript(script: ScriptCoverage): boolean {
-  return !skippedScriptUrlPrefixes.some(prefix => script.url.startsWith(prefix));
+export function pageScripts(scripts: readonly ScriptCoverage[]): ScriptCoverage[] {
+  return scripts.filter(script => !skippedScriptUrlPrefixes.some(prefix => script.url.startsWith(prefix)));
 }
 
 /**
@@ -137,7 +138,7 @@ function isPageScript(script: ScriptCoverage): boolean {
 function summarizeScripts(input: CoverageSummaryInput): Pick<CoverageSummary, 'jsTotalBytes' | 'jsUsedBytes' | 'jsUnusedBytes' | 'jsUnusedPercent'> {
   let total = 0;
   let used = 0;
-  for (const script of input.scripts.filter(coverage => isPageScript(coverage))) {
+  for (const script of pageScripts(input.scripts)) {
     const length = input.scriptLengths.get(script.scriptId);
     if (length !== undefined) {
       total += length;

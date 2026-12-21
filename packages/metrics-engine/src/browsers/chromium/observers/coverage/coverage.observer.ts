@@ -14,6 +14,11 @@ import {
   nativeChromiumPlugins,
 } from '../../plugins';
 import {
+  runObserverCommand,
+  startLocked,
+} from '../../../../helpers/performance/observer-command';
+import {
+  type CoverageSummaryInput,
   type RuleUsage,
   type ScriptCoverage,
   isPreciseCoverageResult,
@@ -22,8 +27,8 @@ import {
   isStyleSheetAddedEvent,
   isStyleSheetRemovedEvent,
   isStyleSheetTextResult,
+  pageScripts,
   pageStyleSheetOrigin,
-  skippedScriptUrlPrefixes,
   summarizeCoverage,
 } from '../../../../helpers/performance/coverage-summary';
 import {
@@ -59,12 +64,7 @@ export class CoverageObserver implements ChromiumMetricObserver {
    * @inheritdoc
    */
   public async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    const unlock = this.startLock.lock();
-    if (unlock === false) {
-      throw new Error('CoverageObserver.onStart command failed: Start already running');
-    }
-
-    try {
+    await startLocked('CoverageObserver', this.startLock, async () => {
       if (this.options.js) {
         await developmentTools.Debugger.enable({});
         await developmentTools.Profiler.startPreciseCoverage({callCount: false, detailed: this.options.detailed});
@@ -74,11 +74,7 @@ export class CoverageObserver implements ChromiumMetricObserver {
         this.trackStyleSheets(developmentTools);
         await developmentTools.CSS.startRuleUsageTracking();
       }
-    } catch (error: unknown) {
-      throw new Error(`CoverageObserver.onStart command failed: ${String(error)}`, {cause: error});
-    } finally {
-      unlock();
-    }
+    });
   }
 
   /**
@@ -90,18 +86,63 @@ export class CoverageObserver implements ChromiumMetricObserver {
    * @inheritdoc
    */
   public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    try {
-      const scripts = this.options.js ? await this.takeScriptCoverage(developmentTools) : [];
-      const scriptLengths = await this.readLengths(scripts.map(script => script.scriptId), async scriptId => this.readScriptLength(scriptId, developmentTools));
-      const styleSheetIds = this.options.css ? [...this.styleSheets.get(developmentTools) ?? []] : [];
-      const rules = this.options.css ? await this.takeRuleUsage(developmentTools) : [];
-      const styleSheetLengths = await this.readLengths(styleSheetIds, async styleSheetId => this.readStyleSheetLength(styleSheetId, developmentTools));
+    await runObserverCommand('CoverageObserver', 'onStop', async () => {
+      const javascript = await this.takeJavaScriptAndStopStyles(developmentTools);
+      const styles = this.options.css ? await this.takeStyles(developmentTools) : {rules: [], styleSheetLengths: new Map<string, number>()};
       Object.assign(accumulator, summarizeCoverage({
-        js: this.options.js, css: this.options.css, scripts, scriptLengths, rules, styleSheetLengths,
+        js: this.options.js, css: this.options.css, ...javascript, ...styles,
       }));
-    } catch (error: unknown) {
-      throw new Error(`CoverageObserver.onStop command failed: ${String(error)}`, {cause: error});
+    });
+  }
+
+  /**
+   * Takes the JS coverage; when that fails, it still stops the CSS rule usage tracking, so the page doesn't keep
+   * tracking after the step, and rethrows the failure of the JS coverage
+   *
+   * @param developmentTools CDP client of the page
+   */
+  private async takeJavaScriptAndStopStyles(developmentTools: CDP.Client): Promise<Pick<CoverageSummaryInput, 'scripts' | 'scriptLengths'>> {
+    if (!this.options.js) {
+      return {scripts: [], scriptLengths: new Map()};
     }
+
+    try {
+      const scripts = await this.takeScriptCoverage(developmentTools);
+      const scriptLengths = await this.readLengths(pageScripts(scripts).map(script => script.scriptId), async scriptId => this.readScriptLength(scriptId, developmentTools));
+      return {scripts, scriptLengths};
+    } catch (error: unknown) {
+      if (this.options.css) {
+        await this.stopRuleUsageAfterFailure(developmentTools);
+      }
+
+      throw error;
+    }
+  }
+
+  /**
+   * Stops the CSS rule usage tracking after the JS coverage failed; a failure here is only logged, as the failure of
+   * the JS coverage is the one the step reports
+   *
+   * @param developmentTools CDP client of the page
+   */
+  private async stopRuleUsageAfterFailure(developmentTools: CDP.Client): Promise<void> {
+    try {
+      await developmentTools.CSS.stopRuleUsageTracking();
+    } catch (error: unknown) {
+      Logger.warning('CoverageObserver could not stop the CSS rule usage tracking after the JS coverage failed', String(error));
+    }
+  }
+
+  /**
+   * Stops the CSS rule usage tracking and reads the lengths of the page's stylesheets
+   *
+   * @param developmentTools CDP client of the page
+   */
+  private async takeStyles(developmentTools: CDP.Client): Promise<Pick<CoverageSummaryInput, 'rules' | 'styleSheetLengths'>> {
+    const styleSheetIds = [...this.styleSheets.get(developmentTools) ?? []];
+    const rules = await this.takeRuleUsage(developmentTools);
+    const styleSheetLengths = await this.readLengths(styleSheetIds, async styleSheetId => this.readStyleSheetLength(styleSheetId, developmentTools));
+    return {rules, styleSheetLengths};
   }
 
   /**
@@ -121,7 +162,7 @@ export class CoverageObserver implements ChromiumMetricObserver {
       throw new Error('Profiler.takePreciseCoverage returned an unexpected payload');
     }
 
-    return response.result.filter(script => !skippedScriptUrlPrefixes.some(prefix => script.url.startsWith(prefix)));
+    return response.result;
   }
 
   /**

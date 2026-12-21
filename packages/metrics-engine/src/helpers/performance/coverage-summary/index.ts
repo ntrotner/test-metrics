@@ -1,4 +1,5 @@
 export {
+  pageScripts,
   summarizeCoverage,
 } from './coverage-summary.helpers';
 export {
@@ -11,9 +12,9 @@ export {
 } from './coverage-summary.guards';
 export {
   pageStyleSheetOrigin,
-  skippedScriptUrlPrefixes,
 } from './coverage-summary.consts';
 export type {
+  CoverageSummaryInput,
   RuleUsage,
   ScriptCoverage,
 } from './coverage-summary.interfaces';

@@ -15,6 +15,10 @@ import {
 import {
   CoverageObserver,
 } from './coverage.observer';
+import {
+  rejectionOf,
+  sourceOrMissing,
+} from './coverage.observer.fixture';
 
 const appScript = {
   scriptId: '1',
@@ -76,24 +80,6 @@ const coveredPage = () => {
     ],
   });
   return cdp;
-};
-
-const rejectionOf = async (promise: Promise<unknown>): Promise<unknown> => {
-  try {
-    await promise;
-  } catch (error: unknown) {
-    return error;
-  }
-
-  return undefined;
-};
-
-const sourceOrMissing = async ({scriptId}: {scriptId: string}) => {
-  if (scriptId === '5') {
-    throw new Error('No script for id: 5');
-  }
-
-  return {scriptSource: 'x'.repeat(100)};
 };
 
 describe('CoverageObserver', () => {
@@ -290,6 +276,41 @@ describe('CoverageObserver', () => {
       stopCalls: 1,
       accumulator: {},
     });
+  });
+
+  it('should stop the CSS rule usage tracking when taking the JS coverage fails and rethrow the first error', async () => {
+    const cdp = coveredPage();
+    const cause = new Error('Target closed');
+    cdp.Profiler.takePreciseCoverage.mockRejectedValueOnce(cause);
+    cdp.CSS.stopRuleUsageTracking.mockRejectedValueOnce(new Error('CSS agent is not enabled'));
+    const observer = new nativeChromiumObservers.coverage();
+    const accumulator = {};
+
+    await observer.onStart({}, cdp.client);
+    const error = await rejectionOf(observer.onStop(accumulator, cdp.client));
+
+    expect({
+      error,
+      cssStopCalls: cdp.CSS.stopRuleUsageTracking.mock.calls.length,
+      accumulator,
+    }).toStrictEqual({
+      error: new Error('CoverageObserver.onStop command failed: Error: Target closed', {cause}),
+      cssStopCalls: 1,
+      accumulator: {},
+    });
+  });
+
+  it('should stop the CSS rule usage tracking when a script source has an unexpected payload', async () => {
+    const cdp = coveredPage();
+    cdp.Debugger.getScriptSource.mockResolvedValueOnce({scriptSource: 1});
+    const accumulator = {};
+
+    await expect(new nativeChromiumObservers.coverage().onStop(accumulator, cdp.client))
+      .rejects.toThrow('CoverageObserver.onStop command failed: Error: Debugger.getScriptSource returned an unexpected payload for script 1');
+    expect({
+      cssStopCalls: cdp.CSS.stopRuleUsageTracking.mock.calls.length,
+      accumulator,
+    }).toStrictEqual({cssStopCalls: 1, accumulator: {}});
   });
 
   it('should reject a malformed rule usage payload without writing any key', async () => {
