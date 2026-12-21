@@ -34,6 +34,7 @@ const configs = [
   'playwright.multi-worker.config.ts',
   'playwright.fixture-mode.config.ts',
   'playwright.budget-failure.config.ts',
+  'playwright.app-state.config.ts',
 ];
 
 /**
@@ -49,6 +50,16 @@ export const expectedFailures = {
       /Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)/,
     ],
     results: 'example-budget-failure-results.json',
+  },
+};
+
+/**
+ * Configs whose JSON report has to show a changed path, as their committed baseline holds a seeded difference
+ */
+export const expectedChanges = {
+  'playwright.app-state.config.ts': {
+    report: 'example-state-comparison.json',
+    paths: ['features.newCheckout'],
   },
 };
 
@@ -155,6 +166,25 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
 }
 
 /**
+ * @typedef {{entries?: Record<string, {changed?: Record<string, unknown>}>}} StateComparisonReport report of the state comparison presenter
+ */
+
+/**
+ * Failures of a config whose report has to show a change: every expected path is changed in at least one entry
+ *
+ * @param {string} config file name of the config
+ * @param {{report: string, paths: string[]}} expectation entry of `expectedChanges`
+ * @param {StateComparisonReport | undefined} report parsed JSON report, undefined if it is missing or invalid
+ * @returns {string[]} failures
+ */
+export function checkExpectedChanges(config, {report: file, paths}, report) {
+  const changedPaths = new Set(Object.values(report?.entries ?? {}).flatMap(entry => Object.keys(entry.changed ?? {})));
+  return paths
+    .filter(changedPath => !changedPaths.has(changedPath))
+    .map(changedPath => `${config}: ${file} has no changed path ${changedPath}`);
+}
+
+/**
  * Run a command with the output of the terminal, its exit code
  *
  * @param {string} command executable
@@ -182,12 +212,12 @@ function runAndCapture(command, args, cwd) {
 }
 
 /**
- * Results of Playwright's JSON reporter, or undefined if the file is missing or invalid
+ * A JSON file written by the run, or undefined if the file is missing or invalid
  *
  * @param {string} file path of the file
- * @returns {PlaywrightResults | undefined} parsed results
+ * @returns {any} parsed content
  */
-function readResults(file) {
+function readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -279,13 +309,18 @@ function runConfigs(scratchDir) {
     const expectation = expectedFailures[config];
     if (expectation) {
       const {status, output} = runAndCapture('npx', args, scratchDir);
-      const results = readResults(path.join(scratchDir, expectation.results));
+      const results = readJson(path.join(scratchDir, expectation.results));
       failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
     } else {
       const status = run('npx', args, scratchDir);
       if (status !== 0) {
         failures.push(`${config}: Playwright exited with ${status}`);
       }
+    }
+
+    const changeExpectation = expectedChanges[config];
+    if (changeExpectation) {
+      failures.push(...checkExpectedChanges(config, changeExpectation, readJson(path.join(scratchDir, changeExpectation.report))));
     }
 
     for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {

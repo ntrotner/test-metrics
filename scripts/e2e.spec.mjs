@@ -8,7 +8,9 @@ import {
   it,
 } from 'node:test';
 import {
+  checkExpectedChanges,
   checkExpectedFailure,
+  expectedChanges,
   expectedFailures,
   expectedReports,
   latestVersion,
@@ -74,6 +76,31 @@ describe('e2e', () => {
         'example-budget-failure-comparison.json',
         'example-budget-failure-results.json',
         'example-budget-failure.json',
+      ]);
+    });
+
+    it('follows the local import of the options of the app state config, without its committed baseline', () => {
+      assert.deepEqual(expectedReports(path.join(exampleDir, 'playwright.app-state.config.ts')), ['example-state-comparison.json']);
+    });
+  });
+
+  describe('checkExpectedChanges', () => {
+    const config = 'playwright.app-state.config.ts';
+    const expectation = expectedChanges[config];
+    const changed = {'features.newCheckout': {before: 'false', after: 'true'}};
+
+    it('passes a report that holds the seeded change', () => {
+      const report = {entries: {'chromium > Check out :: Enable the new checkout': {added: {}, removed: {}, changed}}};
+      assert.deepEqual(checkExpectedChanges(config, expectation, report), []);
+    });
+
+    it('fails a report without the seeded change or without a report', () => {
+      const report = {entries: {'chromium > Check out': {added: {}, removed: {}, changed: {}}}};
+      assert.deepEqual(checkExpectedChanges(config, expectation, report), [
+        `${config}: ${expectation.report} has no changed path features.newCheckout`,
+      ]);
+      assert.deepEqual(checkExpectedChanges(config, expectation, undefined), [
+        `${config}: ${expectation.report} has no changed path features.newCheckout`,
       ]);
     });
   });
