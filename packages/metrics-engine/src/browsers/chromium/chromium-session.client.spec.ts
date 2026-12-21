@@ -40,6 +40,35 @@ class SessionFixture extends EventEmitter {
   });
 }
 
+const coverageResponses = new Map<string, unknown>([
+  ['Profiler.takePreciseCoverage', {
+    result: [{scriptId: '1', url: 'https://coverage.example/app.js', functions: [{ranges: [{startOffset: 0, endOffset: 60, count: 1}]}]}],
+  }],
+  ['Debugger.getScriptSource', {scriptSource: 'x'.repeat(100)}],
+  ['CSS.getStyleSheetText', {text: 'x'.repeat(40)}],
+  ['CSS.stopRuleUsageTracking', {
+    ruleUsage: [{
+      styleSheetId: 's', startOffset: 0, endOffset: 10, used: true,
+    }],
+  }],
+]);
+
+/**
+ * Answers the commands of the coverage observer like Chromium, which announces the page's stylesheet once CSS rule
+ * usage tracking starts
+ *
+ * @param session session to answer on
+ */
+const answerCoverage = (session: SessionFixture) => {
+  session.send.mockImplementation(async (method: string) => {
+    if (method === 'CSS.startRuleUsageTracking') {
+      session.emit('CSS.styleSheetAdded', {header: {styleSheetId: 's', origin: 'regular'}});
+    }
+
+    return coverageResponses.get(method) ?? {};
+  });
+};
+
 describe('CDP session client', () => {
   let session: SessionFixture;
 
@@ -111,6 +140,43 @@ describe('CDP session client', () => {
     expect(metrics).toStrictEqual([{
       metric: {usedJsHeapSize: 10}, id: 'page-1', type: 'page', url: 'https://example.com',
     }]);
+  });
+
+  it('should measure JS and CSS coverage over a session in fixture mode', async () => {
+    const developmentTools = new ChromiumSessionClient();
+    answerCoverage(session);
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://coverage.example'}, createCdpSessionClient(session));
+    const observer = new nativeChromiumObservers.coverage();
+
+    await developmentTools.getMetric(observer, 'onStart');
+    const metrics = await developmentTools.getMetric(observer, 'onStop');
+
+    expect(metrics.map(target => target.metric)).toStrictEqual([{
+      jsTotalBytes: 100,
+      jsUsedBytes: 60,
+      jsUnusedBytes: 40,
+      jsUnusedPercent: 40,
+      cssTotalBytes: 40,
+      cssUsedBytes: 10,
+      cssUnusedBytes: 30,
+      cssUnusedPercent: 75,
+    }]);
+    expect(session.send.mock.calls.map(([method]) => method)).toStrictEqual([
+      'Profiler.enable',
+      'DOM.enable',
+      'CSS.enable',
+      'Debugger.enable',
+      'Profiler.startPreciseCoverage',
+      'CSS.startRuleUsageTracking',
+      'Profiler.enable',
+      'DOM.enable',
+      'CSS.enable',
+      'Profiler.takePreciseCoverage',
+      'Profiler.stopPreciseCoverage',
+      'Debugger.getScriptSource',
+      'CSS.stopRuleUsageTracking',
+      'CSS.getStyleSheetText',
+    ]);
   });
 
   it('should throttle pages with the conditions', async () => {
