@@ -136,7 +136,7 @@ export class PerformanceReporter implements Reporter {
 
     this.metadata = collectRunMetadata(options.metadata);
     this.snapshotOptions = {...defaultSnapshotOptions, ...options.snapshots};
-    this.metricsEngine = new MetricsEngine();
+    this.metricsEngine = new MetricsEngine(this.snapshotOptions);
     this.presenters = presentersOf(options.presenters);
   }
 
@@ -475,7 +475,7 @@ export class PerformanceReporter implements Reporter {
     const index = this.options.debuggingPort?.perWorker ? result.parallelIndex : 0;
     let worker = this.workers.get(index);
     if (!worker) {
-      worker = {metricsEngine: index === 0 ? this.metricsEngine : new MetricsEngine(), hookQueue: Promise.resolve()};
+      worker = {metricsEngine: index === 0 ? this.metricsEngine : new MetricsEngine(this.snapshotOptions), hookQueue: Promise.resolve()};
       this.workers.set(index, worker);
     }
 

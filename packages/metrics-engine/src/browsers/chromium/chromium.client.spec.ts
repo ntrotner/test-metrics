@@ -8,8 +8,15 @@ import {
 } from 'vitest';
 import type CDP from 'chrome-remote-interface';
 import {
+  Logger,
+  type SnapshotOptions,
+} from '@test-metrics/core';
+import {
   LockFixture,
 } from '@test-metrics/core/fixtures';
+import {
+  type ChromiumMetricObserver,
+} from '../../types/observers.interfaces';
 import {
   nativeChromiumObservers,
 } from './observers';
@@ -48,6 +55,38 @@ function answering(responses: Array<[string, ...Parameters<SendCallback>]>, exec
       callback(...callbackArguments);
     }
   };
+}
+
+/**
+ * Observer that sets one metric and records the snapshots its target is given in `onStop`
+ *
+ * @param snapshotsOfTarget snapshots to record, by the CDP client of the target
+ */
+function recordingObserver(snapshotsOfTarget: Map<CDP.Client, Array<[string, unknown]>>): ChromiumMetricObserver {
+  return {
+    name: 'recording',
+    plugins: [],
+    onStart: async () => undefined,
+    onSampling: async () => undefined,
+    async onStop(accumulator, client, snapshots) {
+      accumulator['value'] = 1;
+      for (const [name, value] of snapshotsOfTarget.get(client) ?? []) {
+        snapshots.recordSnapshot(name, value);
+      }
+    },
+  };
+}
+
+/**
+ * Chromium client on the given targets that never connects to a browser
+ *
+ * @param clients CDP clients by target id
+ * @param snapshotOptions snapshot options of the client
+ */
+function clientOn(clients: Record<string, CDP.Client>, snapshotOptions?: SnapshotOptions): ChromiumClient {
+  const client = new ChromiumClient({}, undefined, snapshotOptions);
+  Object.assign(client, {connect: vi.fn().mockResolvedValue(undefined), connectLock: new LockFixture(), clients});
+  return client;
 }
 
 describe('Chromium client', () => {
@@ -490,5 +529,48 @@ describe('Chromium client', () => {
     const response = await chromiumClient.getMetric(testObserver, 'onSampling');
 
     expect(response[0]?.metric['networkActivities']).toStrictEqual([]);
+  });
+
+  it('should attach the snapshots an observer records while snapshots are enabled', async () => {
+    const page = new ChromiumCDPFixture().client;
+    const observer = recordingObserver(new Map([[page, [['store', {todos: ['a', 'b']}], ['count', 1], ['count', 2]]]]));
+
+    const response = await clientOn({page}, {enabled: true, maxBytes: 65_536}).getMetric(observer, 'onStop');
+
+    expect(response).toStrictEqual([{metric: {value: 1}, snapshots: {store: {todos: ['a', 'b']}, count: 2}}]);
+  });
+
+  it('should attach no snapshots key while snapshots are disabled', async () => {
+    const page = new ChromiumCDPFixture().client;
+    const observer = recordingObserver(new Map([[page, [['store', {todos: []}]]]]));
+
+    const disabled = await clientOn({page}, {enabled: false, maxBytes: 65_536}).getMetric(observer, 'onStop');
+    const withoutOptions = await clientOn({page}).getMetric(observer, 'onStop');
+
+    expect({disabled, withoutOptions}).toStrictEqual({disabled: [{metric: {value: 1}}], withoutOptions: [{metric: {value: 1}}]});
+  });
+
+  it('should drop oversize and invalid snapshots with a warning and keep the metric', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => undefined);
+    const page = new ChromiumCDPFixture().client;
+    const observer = recordingObserver(new Map([[page, [['oversize', 'x'.repeat(20)], ['invalid', () => 1]]]]));
+
+    const response = await clientOn({page}, {enabled: true, maxBytes: 10}).getMetric(observer, 'onStop');
+
+    expect({response, warnings: warning.mock.calls.length}).toStrictEqual({response: [{metric: {value: 1}}], warnings: 2});
+    warning.mockRestore();
+  });
+
+  it('should keep the snapshots of two targets apart', async () => {
+    const first = new ChromiumCDPFixture().client;
+    const second = new ChromiumCDPFixture().client;
+    const observer = recordingObserver(new Map([[first, [['page', {id: 1}]]], [second, [['page', {id: 2}], ['only', true]]]]));
+
+    const response = await clientOn({first, second}, {enabled: true, maxBytes: 65_536}).getMetric(observer, 'onStop');
+
+    expect(response).toStrictEqual([
+      {metric: {value: 1}, snapshots: {page: {id: 1}}},
+      {metric: {value: 1}, snapshots: {page: {id: 2}, only: true}},
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import type CDP from 'chrome-remote-interface';
 import {
   type AppliedConditions,
+  type SnapshotOptions,
   type MetricObserver,
 } from '@test-metrics/core';
 import {
@@ -93,9 +94,10 @@ export function createCdpSessionClient(session: CdpSessionLike): CDP.Client {
 export class ChromiumSessionClient extends ChromiumClient {
   /**
    * @param conditions throttling to apply to every page that is added
+   * @param snapshotOptions whether observers may record snapshots, disabled by default
    */
-  constructor(conditions?: AppliedConditions) {
-    super({}, conditions);
+  constructor(conditions?: AppliedConditions, snapshotOptions?: SnapshotOptions) {
+    super({}, conditions, snapshotOptions);
   }
 
   /**

@@ -4,7 +4,7 @@ import {
   type HookOrder,
   type TargetMetric,
   type AppliedConditions,
-  type SnapshotRecorder,
+  type SnapshotOptions,
   Lock,
   Logger,
 } from '@test-metrics/core';
@@ -18,6 +18,12 @@ import {
   type ChromiumMetricObserver,
 } from '../../types/observers.interfaces';
 import {
+  defaultSnapshotOptions,
+} from '../../types/options.consts';
+import {
+  createSnapshotRecorder,
+} from '../../helpers/performance/snapshot';
+import {
   createThrottlingPlugin,
 } from './plugins/throttling/throttling.plugin';
 
@@ -25,13 +31,6 @@ import {
  * Targets that load content and therefore can be throttled
  */
 const throttledTargetTypes = new Set(['page', 'iframe']);
-
-/**
- * Recorder of the hooks until snapshots are collected, ignoring every snapshot
- */
-const ignoredSnapshots: SnapshotRecorder = {
-  recordSnapshot: () => undefined,
-};
 
 /**
  * Measures Chromium through its remote debugging port, with one CDP connection per page or iframe
@@ -58,9 +57,15 @@ export class ChromiumClient implements BrowserClient {
   private areClientOptionsValid = false;
 
   /**
-   * @inheritdoc
+   * @param options project settings, e.g. the launch arguments with the debugging port
+   * @param conditions throttling to apply to every target
+   * @param snapshotOptions whether observers may record snapshots, disabled by default
    */
-  constructor(private readonly options: ProjectSettings, private readonly conditions?: AppliedConditions) {}
+  constructor(
+    private readonly options: ProjectSettings,
+    private readonly conditions?: AppliedConditions,
+    private readonly snapshotOptions: SnapshotOptions = defaultSnapshotOptions,
+  ) {}
 
   /**
    * @inheritdoc
@@ -208,7 +213,13 @@ export class ChromiumClient implements BrowserClient {
     }
 
     await this.runPlugins(targetId, metric);
-    await metric[hookOrder](newTargetMetric.metric, client, ignoredSnapshots);
+    const recorder = createSnapshotRecorder({options: this.snapshotOptions, target: targetId});
+    await metric[hookOrder](newTargetMetric.metric, client, recorder);
+    const snapshots = recorder.collected();
+    if (snapshots !== undefined) {
+      newTargetMetric.snapshots = snapshots;
+    }
+
     return newTargetMetric;
   }
 
