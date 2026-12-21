@@ -1,4 +1,5 @@
 export * from './performance/budget';
+export * from './performance/event-log';
 export * from './network/conditions';
 export * from './platform/config';
 export * from './network/har';
