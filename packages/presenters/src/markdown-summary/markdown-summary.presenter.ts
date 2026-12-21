@@ -17,6 +17,7 @@ import {
 import {
   type OrderedSummaryRow,
   type SummaryRow,
+  defaultSummaryMetrics,
   repeatLabel,
   SummaryRows,
   testTitle,
@@ -168,7 +169,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    * @param report comparison of the run
    */
   private render(report: ComparisonReport | undefined): string {
-    const metrics = this.options.metrics ?? ['largestContentfulPaint', 'totalBlockingTime', 'JSHeapUsedSize', 'totalNetworkTransferSize'];
+    const metrics = this.options.metrics ?? defaultSummaryMetrics;
     const rows = this.rows.ordered();
     const verdictOf = new Map(report?.steps.map(step => [step.key, step]) ?? []);
 

@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@test-metrics/core';
 import {
+  defaultSummaryMetrics,
   SummaryRows,
 } from '../helpers/performance/summary-rows';
 import {
@@ -16,7 +17,6 @@ import {
   renderJunit,
 } from './junit.template';
 import {
-  defaultJunitMetrics,
   defaultJunitTitle,
   defaultViolationsAs,
 } from './junit.consts';
@@ -89,7 +89,7 @@ export class JunitPresenter implements PresenterWriter {
       const cases = buildJunitCases({
         rows: this.rows.ordered(),
         violations: this.violations,
-        metrics: this.options.metrics ?? defaultJunitMetrics,
+        metrics: this.options.metrics ?? defaultSummaryMetrics,
         violationsAs: this.options.violationsAs ?? defaultViolationsAs,
       });
       await fs.promises.mkdir(this.options.outputDir, {recursive: true});

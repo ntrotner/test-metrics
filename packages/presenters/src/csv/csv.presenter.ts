@@ -6,14 +6,12 @@ import {
   Logger,
 } from '@test-metrics/core';
 import {
+  defaultSummaryMetrics,
   SummaryRows,
 } from '../helpers/performance/summary-rows';
 import {
   renderCsv,
 } from './csv.template';
-import {
-  defaultCsvMetrics,
-} from './csv.consts';
 import {
   type CsvPresenterOptions,
 } from './csv.interfaces';
@@ -68,7 +66,7 @@ export class CsvPresenter implements PresenterWriter {
    */
   private async finish(): Promise<boolean> {
     try {
-      const csv = renderCsv({rows: this.rows.ordered(), metrics: this.options.metrics ?? defaultCsvMetrics});
+      const csv = renderCsv({rows: this.rows.ordered(), metrics: this.options.metrics ?? defaultSummaryMetrics});
       await fs.promises.mkdir(this.options.outputDir, {recursive: true});
       await fs.promises.writeFile(this.filePath, csv);
       return true;
