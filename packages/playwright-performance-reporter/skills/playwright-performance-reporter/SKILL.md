@@ -105,7 +105,7 @@ export default defineConfig({
 
 | File | Read it for |
 |---|---|
-| Console / CI log | `Budget violation: ...` and `Budget rule skipped: ...` lines |
+| Console / CI log | `Budget violation: ...` and `Budget rule skipped: ...` lines; on GitHub Actions also `::error`/`::warning`/`::notice` annotations of the run |
 | Markdown summary (`markdownSummaryPresenter`) | Overview: duration, key metrics and verdict per test and step, budget violations, skipped rules |
 | Comparison JSON (`performance-comparison.json`) | Every changed metric of every step against the baseline, with the series of runs |
 | `historyDir/<prefix>-<time>.json` | One compact record per run: condensed and final values, Web Vitals attribution, top scripts, `metadata.commit` |

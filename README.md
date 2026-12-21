@@ -226,7 +226,7 @@ The options are the second element of the reporter tuple: `['playwright-performa
 | `browsers`        | `BrowserOptions`    | yes      | none                                                             | Observers per browser and hook. See below.                                                                                                                                                  |
 | `deleteOnFailure` | `boolean`           | yes      | none                                                             | If the Playwright run status is not `passed`, call `delete()` on every presenter. This removes the generated files.                                                                         |
 | `presenters`      | `PresenterWriter[]` | no       | one `jsonChunkPresenter` writing `./performance-report-<epochMs>.json` | Output writers. Every chunk is sent to every presenter.                                                                                                                                     |
-| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics. A violation fails the run by default. See [Budgets](#budgets).                                                           |
+| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics. A violation fails the run by default, and on GitHub Actions it's also written as an annotation (`annotate`). See [Budgets](#budgets).                                                           |
 | `maxListeners`    | `number`            | no       | Node default (`10`)                                              | Sets `EventEmitter.setMaxListeners()` globally. Raise it if many presenters cause a `MaxListenersExceededWarning`. `0` removes the limit.                                                  |
 | `debuggingPort`   | `{perWorker: boolean; base?: number}` | no | one port from `launchOptions.args` | With `perWorker: true`, each test is measured on port `base + parallelIndex` of its worker. `base` defaults to the port in `launchOptions.args`, or `9222`. See [Multiple workers](#multiple-workers). |
 | `mode`            | `'port' \| 'fixture'` | no | `'port'` | `fixture`: tests are measured inside their worker by `withPerformance` of `playwright-performance-reporter/worker`, and the reporter only writes the attached measurements. See [Fixture mode](#fixture-mode). |
@@ -509,6 +509,7 @@ const PlaywrightPerformanceReporterOptions: Options = {
   ...
   budgets: {
     onViolation: 'fail', // default, use 'warn' to only log violations
+    annotate: 'auto', // default, use false to write no GitHub Actions annotations
     rules: [
       {metric: 'largestContentfulPaint', max: 2500},
       {metric: 'totalNetworkDuration', max: 3000},
@@ -569,6 +570,27 @@ Values are compared in the native unit of the metric:
 | `*Size`, `*Bytes`, e.g. `JSHeapUsedSize`, `usedJsHeapSize`, `totalNetworkTransferSize` | bytes |
 | Other `*Duration` / `*Time` of `allPerformanceMetrics`, e.g. `ScriptDuration`, `TaskDuration` | seconds |
 | Everything else, e.g. `Nodes`, `totalNetworkRequests` | count |
+
+##### Annotations on GitHub Actions
+
+On GitHub Actions, budget violations and skipped rules also show up as annotations of the run, next to Playwright's own failures. With `annotate: 'auto'` (the default), the reporter writes them when the environment variable `GITHUB_ACTIONS` is exactly `'true'`, which GitHub Actions sets on every run. `annotate: false` turns them off. Outside GitHub Actions nothing changes.
+
+At the end of the run, after the `Budget violation` and `Budget rule skipped` log lines, the reporter prints one workflow command per violation and per skipped rule to stdout, without the log prefix. The message is the text of the log line:
+
+| Event | Workflow command |
+|---|---|
+| Violation, `onViolation: 'fail'` (default) | `::error title=Budget violation::<message>` |
+| Violation, `onViolation: 'warn'` | `::warning title=Budget violation::<message>` |
+| Skipped rule | `::notice title=Budget skipped::<message>` |
+
+```text
+::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")
+```
+
+- The message escapes `%` as `%25`, a carriage return as `%0D` and a line feed as `%0A`, in that order, so a test name with a line break can't start a second command. In the log, a relative violation therefore reads `50%25 allowed`, and GitHub shows `50% allowed`. The title additionally escapes `:` as `%3A` and `,` as `%2C`; a `:` in the message stays as it is.
+- Annotations don't change the result of the run, the log lines or the Markdown summary. Without budgets, without violations and skips, or when the evaluation fails, no annotation is written.
+- GitHub shows at most 10 annotations of each level per step and 50 per job, and drops the rest without a notice (limits as documented in the [problem matchers of actions/toolkit](https://github.com/actions/toolkit/blob/main/docs/problem-matchers.md#limitations), not in GitHub's own docs). The log lines and [`markdownSummaryPresenter`](#markdownsummarypresenter) remain the full record.
+- Budgets are evaluated once after all tests, so the annotations belong to the run, not to a file or line of a spec.
 
 ### Chromium observers
 
@@ -783,6 +805,8 @@ jobs:
 ```
 
 Run the same runner type for every run, as the comparison is only meaningful on similar machines. The `metadata` of every run records the machine.
+
+Budget violations and skipped budget rules of this job also appear as annotations of the run, see [Annotations on GitHub Actions](#annotations-on-github-actions); `budgets: {annotate: false}` turns them off.
 
 ### Output format
 
