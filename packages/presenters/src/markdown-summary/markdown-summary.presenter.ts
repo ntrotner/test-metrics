@@ -7,12 +7,14 @@ import {
   type PresenterWriter,
   type ResultAccumulator,
   type TargetMetric,
-  testCaseParent,
   formatBudgetSkip,
   formatBudgetViolation,
   Logger,
   percent,
 } from '@test-metrics/core';
+import {
+  mergeChunk,
+} from '../helpers/performance/result-rows';
 import {
   formatMetricValue,
 } from '../helpers/performance/format-metric-value';
@@ -102,21 +104,12 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    * @inheritdoc
    */
   public async write(content: ResultAccumulator): Promise<boolean> {
-    for (const [caseId, steps] of Object.entries(content)) {
-      for (const [stepId, performance] of Object.entries(steps)) {
-        const key = `${caseId}|${stepId}`;
-        const row = this.rows.get(key) ?? {
-          caseId, stepId, name: performance.name, isTest: stepId === testCaseParent, start: performance.startMeasurement, end: performance.endMeasurement, values: {},
-        };
-        row.start = Math.min(row.start, performance.startMeasurement);
-        row.end = Math.max(row.end, performance.endMeasurement);
-        row.metadata ??= performance.metadata;
-        row.repeatEachIndex ??= performance.execution?.repeatEachIndex;
-
-        this.collectValues(row, performance.stopMetrics);
-        this.rows.set(key, row);
-      }
-    }
+    mergeChunk(this.rows, content, {
+      createRow: row => row,
+      collectValues: (row, stopMetrics) => {
+        this.collectValues(row, stopMetrics);
+      },
+    });
 
     return true;
   }

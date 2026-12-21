@@ -58,6 +58,7 @@ describe('e2e', () => {
         'example-comparison.json',
         'example-json-aggregate.json',
         'example-json-writer.json',
+        'example-otlp.json',
         'example-summary.md',
         'example-waterfall.html',
       ]);

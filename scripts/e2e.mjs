@@ -105,7 +105,7 @@ const exportListPattern = /^export\s*{([^}]*)}/gm;
 /**
  * Options of the presenters that name a written report file
  */
-const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile):\s*'([^']+)'/g;
+const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile|\bfile):\s*'([^']+)'/g;
 
 /**
  * Relative imports of a config, e.g. its shared reporter options

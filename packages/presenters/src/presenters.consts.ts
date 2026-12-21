@@ -22,6 +22,9 @@ import {
 import {
   WaterfallPresenter,
 } from './waterfall';
+import {
+  OtlpPresenter,
+} from './otlp';
 
 export const nativePresenters = {
   jsonChunkPresenter: JsonChunkPresenter,
@@ -32,4 +35,5 @@ export const nativePresenters = {
   statisticsPresenter: StatisticsPresenter,
   markdownSummaryPresenter: MarkdownSummaryPresenter,
   waterfallPresenter: WaterfallPresenter,
+  otlpPresenter: OtlpPresenter,
 } as const;

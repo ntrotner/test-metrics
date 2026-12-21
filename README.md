@@ -197,7 +197,7 @@ test('open profile', async ({page}) => {
 
 Run `npx playwright test`. You get `performance.json` and `performance.html` in the working directory.
 
-A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures six presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity with HAR files.
+A more complete setup is in [`example/playwright.config.ts`](example/playwright.config.ts). It configures seven presenters, sampling, CPU profiling, Web Vitals, long tasks and network activity with HAR files.
 
 ### How it works
 
@@ -681,8 +681,9 @@ The presenters are available as `nativePresenters.<name>`. The sources are in [`
 | `statisticsPresenter`   | JSON with count, min, max, mean, MAD and percentiles of every metric of every test and step across its executions, e.g. of `repeatEach` | `{outputDir: string; outputFile: string; percentiles?: number[] /* [0.5, 0.75, 0.95] */; includeRetries?: boolean /* false */; pretty?: boolean}` |
 | `markdownSummaryPresenter` | Markdown table of every test and step with duration, selected metrics, the verdict of a `comparisonPresenter` and the budget violations. Also appended to the GitHub Actions job summary | `MarkdownSummaryPresenterOptions`, see below |
 | `waterfallPresenter`    | Self-contained HTML with a network waterfall and the transfer per domain of every HAR file of `networkActivity({har})`, linked to the HAR file | `{outputDir: string; outputFile: string; maxRequests?: number /* 200 */}` |
+| `otlpPresenter`         | The final metric values of every test and step as OTLP gauges, sent to an OTLP/HTTP collector, written to a JSON file, or both | `OtlpPresenterOptions`, see below |
 
-`jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file in the constructor. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `comparisonPresenter` creates its folders itself.
+`jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file in the constructor. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `otlpPresenter` builds its request on `close()` as well and writes `file` without creating its folder. `comparisonPresenter` creates its folders itself.
 
 #### `comparisonPresenter`
 
@@ -889,6 +890,46 @@ jobs:
 Run the same runner type for every run, as the comparison is only meaningful on similar machines. The `metadata` of every run records the machine. Jobs that push at the same time rebase their records onto each other, see [History store](#history-store); with `concurrency` on the workflow they run one after another instead.
 
 Budget violations and skipped budget rules of this job also appear as annotations of the run, see [Annotations on GitHub Actions](#annotations-on-github-actions); `budgets: {annotate: false}` turns them off.
+
+#### `otlpPresenter`
+
+```ts
+new nativePresenters.otlpPresenter({
+  endpoint: 'http://localhost:4318',                      // OTLP/HTTP collector, the request goes to /v1/metrics
+  headers: {Authorization: `Bearer ${process.env.OTLP_TOKEN}`},
+  file: './performance-otlp.json',                        // and/or a copy of the request as a file
+});
+```
+
+On `close()` the presenter builds one OTLP/HTTP JSON `ExportMetricsServiceRequest` of the final values of every test and step and sends it to `endpoint`, writes it to `file`, or both.
+
+| Option               | Type                     | Default                  | Description                                                                                                  |
+|----------------------|--------------------------|--------------------------|--------------------------------------------------------------------------------------------------------------|
+| `endpoint`           | `string`                 | none                     | URL of the collector. A trailing `/` is stripped and `/v1/metrics` appended unless the path already ends with it. `http:` is allowed for local collectors. |
+| `file`               | `string`                 | none                     | Path of the JSON file, the same body as the request. Its folder must exist.                                  |
+| `headers`            | `Record<string, string>` | none                     | Headers of the request, e.g. `Authorization`. `Content-Type` is always `application/json`, a `content-type` of your own is dropped. |
+| `timeoutMs`          | `number`                 | `10000`                  | Milliseconds to wait for the collector before the export fails.                                             |
+| `metrics`            | `string[]`               | every numeric metric     | Metrics to export; names that no test or step has are ignored.                                               |
+| `resourceAttributes` | `Record<string, string>` | none                     | Attributes of the resource, replacing the defaults below.                                                    |
+
+The request contains:
+
+- **Resource**: `service.name` `'playwright-performance-reporter'`, then the [`metadata`](#options) of the run (`commit`, `branch`, `platform`, ...), then `resourceAttributes`; later keys replace earlier ones. The scope is named `'playwright-performance-reporter'`.
+- **Metrics**: one gauge per metric, named by the metric key without a prefix (`JSHeapUsedSize`, `largestContentfulPaint`, ...), with the UCUM unit of the metric: bytes `'By'`, milliseconds `'ms'`, seconds `'s'`, counts and scores `'1'`. Bytes and counts are `asInt` when they are safe integers, everything else `asDouble`.
+- **Data points**: one per test and step that has the metric, its latest `stopMetrics` value with pages preferred over other targets, timestamped with the end of the test or step. Values that aren't finite numbers are left out, as are tests and steps without an end time.
+- **Attributes of a data point**: `test.name` and `test.case.id` (the Playwright test id); a step adds `test.step.id` and `test.step.name`. With `repeatEach`, every repeat is its own data point with the integer attribute `repeatEachIndex`.
+
+The export never fails the run:
+
+- A failure is logged and `close()` returns `false`. Only the origin and path of the endpoint and the HTTP status or the name and code of the error are logged; header values, the query and credentials in the URL are never logged.
+- There is one attempt and no retries. Only a 2xx response counts as success, and redirects are not followed, so `Authorization` is never sent to another host.
+- With both `endpoint` and `file`, each is exported on its own: a failed request still writes the file and vice versa.
+- Without data points nothing is sent, but the file is still written.
+- With neither `endpoint` nor `file`, the constructor logs an error and `close()` exports nothing and returns `false`.
+- Credentials in the URL (`https://user:pass@host`) are rejected by Node's `fetch`; pass them in the `Authorization` header.
+- With `deleteOnFailure`, `delete()` removes the file it wrote. Metrics already sent to the collector cannot be recalled.
+
+The request is JSON without compression. Protobuf, gzip, the `OTEL_*` environment variables and metric types other than gauges are not supported.
 
 ### Output format
 
