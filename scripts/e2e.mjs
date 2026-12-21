@@ -37,6 +37,26 @@ const configs = [
 ];
 
 /**
+ * Config of the sharded run, which runs once per shard and is merged by the command line of the packed reporter
+ */
+const shardConfig = 'playwright.shard.config.ts';
+
+/**
+ * Amount of shards of the sharded run
+ */
+const shardTotal = 2;
+
+/**
+ * Folder of the run records in the output of a shard, and file names of its outputs, as in the shard config
+ */
+const shardFiles = {
+  historyFolder: 'performance-history-shard',
+  aggregate: 'example-shard-aggregate.json',
+  summary: 'example-shard-summary.md',
+  results: 'example-shard-results.json',
+};
+
+/**
  * Configs whose run has to fail although their tests pass, with the output of every reason and the results of
  * Playwright's JSON reporter that tell it from a failing test
  */
@@ -155,15 +175,98 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
 }
 
 /**
+ * @typedef {{title?: string, specs?: Array<{title?: string}>, suites?: PlaywrightSuite[]}} PlaywrightSuite suite of Playwright's JSON reporter
+ */
+
+/**
+ * Titles of the tests of Playwright's JSON results, of nested suites as well
+ *
+ * @param {{suites?: PlaywrightSuite[]} | undefined} results parsed results
+ * @returns {string[]} titles
+ */
+function testTitles(results) {
+  const titles = [];
+  const pending = [...(results?.suites ?? [])];
+  for (const suite of pending) {
+    titles.push(...(suite.specs ?? []).map(spec => spec.title ?? ''));
+    pending.push(...(suite.suites ?? []));
+  }
+
+  return titles;
+}
+
+/**
+ * Failures of the record of one shard: the shard has to reach the record, one-based and with the amount of shards as total
+ *
+ * @param {unknown} record parsed run record of the shard
+ * @param {number} current one-based index of the shard
+ * @param {number} total amount of shards
+ * @returns {string[]} failures
+ */
+function shardRecordFailures(record, current, total) {
+  const shard = record?.shard;
+  if (shard === undefined) {
+    return [`shards: the record of shard ${current} has no shard, so FullConfig.shard did not reach the reporter`];
+  }
+
+  const failures = record.version === 2 ? [] : [`shards: the record of shard ${current} has version ${record.version}, expected 2`];
+  if (shard?.current !== current || shard?.total !== total) {
+    failures.push(`shards: the record of shard ${current} has the shard ${JSON.stringify(shard)}, expected ${current}/${total}`);
+  }
+
+  return failures;
+}
+
+/**
+ * Failures of the merged record: of this version, complete and without a shard
+ *
+ * @param {unknown} record parsed merged run record
+ * @returns {string[]} failures
+ */
+function mergedRecordFailures(record) {
+  const failures = record?.version === 2 ? [] : [`shards: the merged record has version ${record?.version}, expected 2`];
+  if (record?.partial === true) {
+    failures.push('shards: the merged record is marked partial');
+  }
+
+  return failures;
+}
+
+/**
+ * Failures of the merge of a sharded run: every test of the shards is in the merged aggregate, each shard record carries its
+ * shard, the merged record is complete, and the comparison against a history with only shard 1 excludes that incomplete group
+ *
+ * @param {{results: Array<{suites?: PlaywrightSuite[]} | undefined>, shardRecords: unknown[], mergedRecord: unknown, aggregate: unknown, comparison: unknown}} merge
+ *   Playwright's JSON results and run record of each shard in shard order, the merged record, aggregate and comparison
+ * @returns {string[]} failures
+ */
+export function checkMergedShards({results, shardRecords, mergedRecord, aggregate, comparison}) {
+  const names = Object.values(aggregate ?? {}).map(steps => steps?.TEST_CASE_PARENT?.name ?? '');
+  const failures = results.flatMap(result => testTitles(result))
+    .filter(title => !names.some(name => name.endsWith(` > ${title}`)))
+    .map(title => `shards: the merged aggregate misses the test "${title}"`);
+  failures.push(
+    ...shardRecords.flatMap((record, index) => shardRecordFailures(record, index + 1, shardRecords.length)),
+    ...mergedRecordFailures(mergedRecord),
+  );
+  if (!(comparison?.excludedRuns ?? []).some(excludedRun => /^Shard group 1\/\d+ incomplete/.test(excludedRun.reason))) {
+    failures.push('shards: the comparison does not exclude the incomplete shard group of the history');
+  }
+
+  return failures;
+}
+
+/**
  * Run a command with the output of the terminal, its exit code
  *
  * @param {string} command executable
  * @param {string[]} args arguments
  * @param {string} cwd working directory
+ * @param {NodeJS.ProcessEnv} [environment] environment variables of the command
  */
-function run(command, args, cwd) {
+function run(command, args, cwd, environment = process.env) {
   console.log(`\n$ ${command} ${args.join(' ')}  (in ${path.relative(rootDir, cwd) || '.'})`);
-  return spawnSync(command, args, {cwd, stdio: 'inherit'}).status ?? 1;
+  return spawnSync(command, args, {cwd, stdio: 'inherit', env: environment}).status ?? 1;
 }
 
 /**
@@ -182,12 +285,12 @@ function runAndCapture(command, args, cwd) {
 }
 
 /**
- * Results of Playwright's JSON reporter, or undefined if the file is missing or invalid
+ * Parsed JSON file, e.g. the results of Playwright's JSON reporter, or undefined if the file is missing or invalid
  *
  * @param {string} file path of the file
- * @returns {PlaywrightResults | undefined} parsed results
+ * @returns {any} parsed content
  */
-function readResults(file) {
+function readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -279,7 +382,7 @@ function runConfigs(scratchDir) {
     const expectation = expectedFailures[config];
     if (expectation) {
       const {status, output} = runAndCapture('npx', args, scratchDir);
-      const results = readResults(path.join(scratchDir, expectation.results));
+      const results = readJson(path.join(scratchDir, expectation.results));
       failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
     } else {
       const status = run('npx', args, scratchDir);
@@ -296,12 +399,88 @@ function runConfigs(scratchDir) {
   return failures;
 }
 
+/**
+ * Newest run record in a history folder, undefined if there is none
+ *
+ * @param {string} folder history folder
+ * @returns {string | undefined} path of the record
+ */
+function newestRecord(folder) {
+  const files = fs.existsSync(folder) ? fs.readdirSync(folder).filter(file => file.endsWith('.json')).toSorted() : [];
+  return files.length === 0 ? undefined : path.join(folder, files.at(-1));
+}
+
+/**
+ * Run the shard config once per shard, each into its own output folder as on its own CI machine
+ *
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @param {string} shardsDir folder of the outputs of the shards
+ * @returns {{dirs: string[], failures: string[]}} output folder of each shard and failures
+ */
+function runShards(scratchDir, shardsDir) {
+  const ciRunId = `e2e-${Date.now()}`;
+  const dirs = Array.from({length: shardTotal}, (_, index) => path.join(shardsDir, `shard-${index + 1}`));
+  const failures = dirs.flatMap((dir, index) => {
+    const args = ['--no-install', 'playwright', 'test', '--config', shardConfig, `--shard=${index + 1}/${shardTotal}`];
+    const status = run('npx', args, scratchDir, {...process.env, SHARD_OUTPUT_DIR: dir, SHARD_RUN_ID: ciRunId});
+    return status === 0 ? [] : [`${shardConfig} --shard=${index + 1}/${shardTotal}: Playwright exited with ${status}`];
+  });
+  return {dirs, failures};
+}
+
+/**
+ * Run both shards, merge them with the command line of the packed reporter against a history with only the record of
+ * shard 1, and check that every test, the shard of each record and the incomplete group of that history reach the merge
+ *
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runShardConfig(scratchDir) {
+  const shardsDir = path.join(scratchDir, 'shard-output');
+  fs.rmSync(shardsDir, {recursive: true, force: true});
+  const {dirs, failures} = runShards(scratchDir, shardsDir);
+  if (failures.length > 0) {
+    return failures;
+  }
+
+  const shardRecords = dirs.map(dir => newestRecord(path.join(dir, shardFiles.historyFolder)));
+  const unrecorded = shardRecords.flatMap((record, index) => record === undefined ? [`shards: shard ${index + 1} wrote no run record`] : []);
+  if (unrecorded.length > 0) {
+    return unrecorded;
+  }
+
+  const historyDir = path.join(shardsDir, 'history');
+  const outDir = path.join(shardsDir, 'merged');
+  fs.mkdirSync(historyDir, {recursive: true});
+  fs.copyFileSync(shardRecords[0], path.join(historyDir, path.basename(shardRecords[0])));
+  const flags = {
+    '--history-folder': shardFiles.historyFolder,
+    '--aggregate-file': shardFiles.aggregate,
+    '--summary-file': shardFiles.summary,
+    '--out': outDir,
+    '--history': historyDir,
+  };
+  const cli = path.join(scratchDir, 'node_modules', '.bin', 'playwright-performance-reporter');
+  const status = run(cli, ['merge', ...dirs, ...Object.entries(flags).flat()], scratchDir);
+  if (status !== 0) {
+    return [`shards: the merge exited with ${status}`];
+  }
+
+  return checkMergedShards({
+    results: dirs.map(dir => readJson(path.join(dir, shardFiles.results))),
+    shardRecords: shardRecords.map(record => readJson(record)),
+    mergedRecord: readJson(path.join(historyDir, fs.readdirSync(historyDir).find(file => file.includes(`-shards-${shardTotal}`)) ?? 'missing')),
+    aggregate: readJson(path.join(outDir, shardFiles.aggregate)),
+    comparison: readJson(path.join(outDir, 'performance-comparison.json')),
+  });
+}
+
 function main(args) {
   const {playwrightVersion, withDeps} = parseArguments(args);
   const version = resolvePlaywrightVersion(playwrightVersion);
   console.log(`E2e suite against @playwright/test@${version}`);
   const scratchDir = prepareScratch(version, withDeps);
-  const failures = runConfigs(scratchDir);
+  const failures = [...runConfigs(scratchDir), ...runShardConfig(scratchDir)];
   if (failures.length > 0) {
     console.error(`\nE2e suite failed against @playwright/test@${version}:\n${failures.map(failure => `- ${failure}`).join('\n')}`);
     return 1;

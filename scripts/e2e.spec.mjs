@@ -9,6 +9,7 @@ import {
 } from 'node:test';
 import {
   checkExpectedFailure,
+  checkMergedShards,
   expectedFailures,
   expectedReports,
   latestVersion,
@@ -16,6 +17,12 @@ import {
 } from './e2e.mjs';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
+const results = titles => ({suites: [{title: 'shard.spec.ts', specs: titles.map(title => ({title})), suites: []}]});
+const aggregateOf = titles => Object.fromEntries(titles.map((title, index) => [
+  `case-${index}`,
+  {TEST_CASE_PARENT: {name: `  > chromium > shard.spec.ts > ${title}`}},
+]));
+const shardRecord = (current, total = 2) => ({version: 2, shard: {current, total}});
 
 describe('e2e', () => {
   describe('parseArguments', () => {
@@ -117,6 +124,52 @@ describe('e2e', () => {
       ]);
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: undefined}), [
         `${config}: the JSON results of Playwright are missing`,
+      ]);
+    });
+  });
+  describe('checkMergedShards', () => {
+    const incomplete = {excludedRuns: [{file: 'performance-run-1.json', reason: 'Shard group 1/2 incomplete (ciRunId e2e, 1 of 2 shards)'}]};
+    const merge = (overrides = {}) => ({
+      results: [results(['Shard A']), results(['Shard B'])],
+      shardRecords: [shardRecord(1), shardRecord(2)],
+      mergedRecord: {version: 2},
+      aggregate: aggregateOf(['Shard A', 'Shard B']),
+      comparison: incomplete,
+      ...overrides,
+    });
+
+    it('passes a merge that has every test of both shards', () => {
+      assert.deepEqual(checkMergedShards(merge()), []);
+    });
+
+    it('names a test of a shard that is missing in the merged aggregate', () => {
+      assert.deepEqual(checkMergedShards(merge({aggregate: aggregateOf(['Shard A'])})), [
+        'shards: the merged aggregate misses the test "Shard B"',
+      ]);
+    });
+
+    it('fails shard records whose total differs from the amount of shards', () => {
+      assert.deepEqual(checkMergedShards(merge({shardRecords: [shardRecord(1, 3), shardRecord(2)]})), [
+        'shards: the record of shard 1 has the shard {"current":1,"total":3}, expected 1/2',
+      ]);
+    });
+
+    it('fails loudly if the shard did not reach the record', () => {
+      assert.deepEqual(checkMergedShards(merge({shardRecords: [{version: 2}, shardRecord(2)]})), [
+        'shards: the record of shard 1 has no shard, so FullConfig.shard did not reach the reporter',
+      ]);
+    });
+
+    it('fails a merged record of another version or marked partial', () => {
+      assert.deepEqual(checkMergedShards(merge({mergedRecord: {version: 1, partial: true}})), [
+        'shards: the merged record has version 1, expected 2',
+        'shards: the merged record is marked partial',
+      ]);
+    });
+
+    it('fails a history with only shard 1 that is not reported as an incomplete group', () => {
+      assert.deepEqual(checkMergedShards(merge({comparison: {excludedRuns: []}})), [
+        'shards: the comparison does not exclude the incomplete shard group of the history',
       ]);
     });
   });
