@@ -233,6 +233,7 @@ The options are the second element of the reporter tuple: `['playwright-performa
 | `steps`           | `{categories?: StepCategory[]; titlePattern?: string; nested?: boolean}` | no | every `test.step()` | Steps measured by `onTestStep` and sampling. See [Measuring without `test.step()`](#measuring-without-teststep). |
 | `metadata`        | `Record<string, string> \| () => Record<string, string>` | no | detected | Information about the run, written to the `metadata` field of every test entry. Merged over the detected values: `ci`, `commit`, `branch`, `ciRunId`, `ciRunUrl` (GitHub Actions, GitLab CI, else git), `platform`, `cpu`, `memory`, `node`. |
 | `scoring`         | `{device?: 'mobile' \| 'desktop'} \| false` | no | `{device: 'desktop'}` | Lighthouse-like `performanceScore` of every page at the stop of a test or step. See [Performance score](#performance-score). |
+| `snapshots`       | `{enabled?: boolean; maxBytes?: number}` | no | `{enabled: false, maxBytes: 65536}` | Named JSON snapshots that observers record next to their metrics, merged per key over the default. See [Snapshots](#snapshots). |
 
 `defaultOptions` is exported as a ready-made starting point. It runs `allPerformanceMetrics` on `onTest` and samples `usedJsHeapSize` every 1000 ms. It is **not** applied automatically, so you have to pass it yourself: `['playwright-performance-reporter', defaultOptions]`.
 
@@ -814,6 +815,7 @@ type TestPerformance = {
 
 type TargetMetric = {
   metric: Record<string, string | number>; // output keys of ONE observer
+  snapshots?: Record<string, Snapshot>;    // JSON snapshots of that observer, only if it recorded any
 } & Partial<CDP.Target>;                   // id, type ('page' | 'iframe' | 'worker' | ...), title, url, ...
 ```
 
@@ -826,6 +828,7 @@ Each `*Metrics` array holds one `TargetMetric` **per observer and per CDP target
 - `startMetrics`, `stopMetrics` and `samplingMetrics` are concatenated in arrival order. Chunks are not cumulative, so nothing is duplicated.
 - `startMeasurement` is the earliest and `endMeasurement` the latest measurement, each with its offset. A chunk sets the measurements it did not trigger to its creation time without an offset. These placeholders are only used if no chunk measured the value.
 - `name` is kept from the first chunk.
+- [`snapshots`](#snapshots) stay on their `TargetMetric`, so they appear under the test or step that recorded them.
 
 This example is trimmed from the example run. Only one entry per metrics array and a few metric keys are shown:
 
@@ -974,6 +977,7 @@ Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord`, a
 | `entities[key].metrics`       | Condensed value of every numeric metric within the test or step, as compared by the comparison report.             |
 | `entities[key].finalMetrics`  | Numeric values of the final (`onStop`) measurements, one per target and execution, which budgets check.            |
 | `entities[key].attribution` / `longAnimationFrameScripts` | Cause of the Web Vitals and the slowest scripts, if measured.                              |
+| `entities[key].snapshots`     | Latest [snapshot](#snapshots) per target id (`default` without one) and name: `{<target>: {<name>: <JSON>}}`. Missing if none were recorded, as in records written before snapshots existed. |
 
 The full type is `RunRecord` in [`packages/presenters/src/comparison/comparison.interfaces.ts`](packages/presenters/src/comparison/comparison.interfaces.ts).
 
@@ -1020,6 +1024,48 @@ export class DomElementCount implements ChromiumMetricObserver {
 ```
 
 Register it like a native observer: `onTestStep: {metrics: [new DomElementCount()]}`. If an observer throws, its measurement for that target is skipped. Use [`all-performance-metrics.observer.ts`](packages/metrics-engine/src/browsers/chromium/observers/all-performance-metrics/all-performance-metrics.observer.ts) and [`cpu-profiler.observer.ts`](packages/metrics-engine/src/browsers/chromium/observers/cpu-profiler/cpu-profiler.observer.ts) as references.
+
+#### Snapshots
+
+Metrics are numbers and strings. App data such as a store state, an action list or a DOM summary goes into a snapshot instead: a named JSON value of a test or step, recorded by an observer through the third argument of `onStart`, `onSampling` and `onStop`, a `SnapshotRecorder`. Snapshots are off by default, as app state may hold secrets, tokens or personal data. Turn them on with `snapshots: {enabled: true}` and record only what may end up in reports and the CI cache.
+
+```ts
+import type {CDP, ChromiumMeasurePlugin, ChromiumMetricObserver, Metric, SnapshotRecorder} from 'playwright-performance-reporter';
+
+export class PageSummary implements ChromiumMetricObserver {
+  public readonly name = 'pageSummary';
+  public readonly plugins: ChromiumMeasurePlugin[] = [];
+
+  async onStart(): Promise<void> {}
+
+  async onSampling(): Promise<void> {}
+
+  async onStop(accumulator: Metric, client: CDP.Client, snapshots: SnapshotRecorder): Promise<void> {
+    const {result} = await client.Runtime.evaluate({
+      expression: '({title: document.title, headings: [...document.querySelectorAll("h1, h2")].map(h => h.textContent)})',
+      returnByValue: true,
+    });
+    accumulator.pageTitleLength = String(result.value?.title ?? '').length; // numbers stay metrics
+    snapshots.recordSnapshot('pageSummary', result.value);                  // structure goes into a snapshot
+  }
+}
+```
+
+- **Values.** `recordSnapshot(name, value)` takes `unknown` and keeps it only if it is JSON (`Snapshot`): strings, finite numbers, booleans, `null`, arrays and plain objects, nested at most 64 levels. Functions, symbols, `bigint`, `undefined` (also nested), `NaN`, `Infinity`, cycles, `Map`, `Set`, `Date`, class instances and the keys `__proto__`, `constructor` and `prototype` are rejected. The value is copied, so changing it afterwards changes nothing.
+- **Size.** A snapshot larger than `maxBytes` (65536 by default), counted in UTF-8 bytes of its JSON, is dropped.
+- **Errors.** A dropped snapshot (no JSON, too large, an empty or reserved name) logs one warning with its name and target and never throws into the observer, so the metrics of the measurement stay.
+- **Last wins.** Recording a name twice in one hook keeps the last value. Two observers using the same name are not told apart: the run record keeps the latest by measurement time.
+- **Disabled.** The recorder is always passed, so observers call it without a check; while disabled it does nothing and no `snapshots` key appears anywhere. Observers with two parameters keep working.
+
+Where they appear:
+
+| Output | Content |
+|---|---|
+| [JSON chunk](#json-chunk-format) | `snapshots` of the `TargetMetric` of the observer, target and hook |
+| [JSON aggregate](#json-aggregate-format) | The same, under the test or step that recorded them |
+| [Compact run record](#compact-run-record-format) | `entities[key].snapshots`: the latest value per target and name across start, sampling and stop. Of `repeatEach` executions, the first one's snapshots are kept |
+
+Budgets, comparison, Markdown summary, statistics, timeline, chart and waterfall ignore snapshots: their output is the same with or without them, and a snapshot named like a metric is not a metric. Records without `snapshots` stay valid, and the record `version` is still 1. Only Chromium records snapshots, in port and fixture mode.
 
 #### Custom presenter
 
@@ -1154,7 +1200,7 @@ packages/
     browsers/chromium/observers/  # native observers, one folder each: <name>/<name>.observer.ts, its types in <name>.interfaces.ts, constants and spec next to it (register new ones in observers.consts.ts)
     browsers/chromium/plugins/    # CDP domain plugins, one folder each: <name>/<name>.plugin.ts with its constants and spec (register in plugins.consts.ts)
     browsers/{firefox,webkit}/    # stub clients, firefox.client.ts and webkit.client.ts
-    helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), page-evaluation (an object read from the page with Runtime.evaluate), request-source (recorded requests per recording target)
+    helpers/{performance,network}/<helper>/ # heap-snapshot (parse and diff heap snapshots), snapshot (check, size and record observer snapshots), page-evaluation (an object read from the page with Runtime.evaluate), request-source (recorded requests per recording target)
     engines/metrics.engine.ts     # selects the browser client
     fixtures.ts                   # test doubles of the engine, `@test-metrics/metrics-engine/fixtures`
   presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ..., each with its <name>.presenter.ts (register in presenters.consts.ts)

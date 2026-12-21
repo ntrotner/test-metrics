@@ -25,10 +25,10 @@ type TestPerformance = {
   startMeasurementOffset?: number; endMeasurementOffset?: number; // ms the measurement took; high = drift
   startMetrics: TargetMetric[]; stopMetrics: TargetMetric[]; samplingMetrics: TargetMetric[];
 };
-type TargetMetric = {metric: Record<string, string | number>} & {id?, type?, title?, url?}; // one per observer and CDP target
+type TargetMetric = {metric: Record<string, string | number>; snapshots?: Record<string, Snapshot>} & {id?, type?, title?, url?}; // one per observer and CDP target
 ```
 
-The `TEST_CASE_PARENT` entry also carries `conditions`, `metadata` (`commit`, `branch`, `ci`, `ciRunUrl`, `platform`, `cpu`, `memory`, `node`, plus `Options.metadata`) and `execution: {repeatEachIndex, retry}`. JSON-string metrics (`loafTopScripts`, `heapDiffTopClasses`, `slowestRequests`) need a second `JSON.parse`.
+The `TEST_CASE_PARENT` entry also carries `conditions`, `metadata` (`commit`, `branch`, `ci`, `ciRunUrl`, `platform`, `cpu`, `memory`, `node`, plus `Options.metadata`) and `execution: {repeatEachIndex, retry}`. JSON-string metrics (`loafTopScripts`, `heapDiffTopClasses`, `slowestRequests`) need a second `JSON.parse`. `snapshots` (with `Options.snapshots.enabled`) are already JSON, kept on the `TargetMetric` of the observer, target and hook that recorded them.
 
 Stop values of one step, per page, from the aggregate:
 
@@ -81,10 +81,11 @@ Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`
    metrics: {<metric>: {kind, value, lower, median, upper, observations}},   // what the comparison uses
    finalMetrics: {<metric>: number[]},                                       // onStop values, what budgets check
    attribution: {lcp: {element, url, ...}, cls: {...}, inp: {...}},          // with webVitals({attribution: true})
-   longAnimationFrameScripts: [{sourceURL, sourceFunctionName, invoker, duration, count, ...}]}}}
+   longAnimationFrameScripts: [{sourceURL, sourceFunctionName, invoker, duration, count, ...}],
+   snapshots: {<target id or 'default'>: {<name>: <JSON>}}}}}               // latest per name, only if recorded
 ```
 
-Records of other versions and the per-run chunk files of earlier reporter versions are not read. A metric of one step across the history, oldest first, with the commit of each run:
+`snapshots` is optional, so records without it are valid and the version stays 1; with `repeatEach` the first execution's snapshots are kept. Budgets, comparison, Markdown, statistics, timeline, chart and waterfall ignore snapshots. Records of other versions and the per-run chunk files of earlier reporter versions are not read. A metric of one step across the history, oldest first, with the commit of each run:
 
 ```bash
 node -e '

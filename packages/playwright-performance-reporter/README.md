@@ -95,6 +95,7 @@ The options are typed as `Options`, exported by the package.
 | `steps`           | `{categories?: StepCategory[]; titlePattern?: string; nested?: boolean}` | no | every `test.step()` | Steps measured by `onTestStep` and sampling. See [Measuring without `test.step()`](https://github.com/ntrotner/test-metrics#measuring-without-teststep). |
 | `metadata`        | `Record<string, string> \| () => Record<string, string>` | no | detected | Information about the run, written to the `metadata` field of every test entry. Merged over the detected values: `ci`, `commit`, `branch`, `ciRunId`, `ciRunUrl` (GitHub Actions, GitLab CI, else git), `platform`, `cpu`, `memory`, `node`. |
 | `scoring`         | `{device?: 'mobile' \| 'desktop'} \| false` | no | `{device: 'desktop'}` | Lighthouse-like `performanceScore` of every page at the stop of a test or step. See [Performance score](https://github.com/ntrotner/test-metrics#performance-score). |
+| `snapshots`       | `{enabled?: boolean; maxBytes?: number}` | no | `{enabled: false, maxBytes: 65536}` | Named JSON snapshots that observers record next to their metrics, merged per key over the default. Off by default, as app state may hold secrets. See [Snapshots](https://github.com/ntrotner/test-metrics#snapshots). |
 
 ### Relative budgets
 

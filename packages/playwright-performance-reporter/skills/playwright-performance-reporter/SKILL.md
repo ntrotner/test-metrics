@@ -33,6 +33,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
 | Parallel workers, sharding | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
 | Anything else over CDP | A class implementing `ChromiumMetricObserver` or `PresenterWriter` | Custom metrics and output formats |
+| App data next to the metrics (store state, action list) | `snapshots: {enabled: true}`, a custom observer calling `snapshots.recordSnapshot(name, value)` | Named JSON per target in chunks, aggregate and the compact history; see [references/observers.md](references/observers.md#snapshots) |
 
 Details of every observer (keys, units, options, cost): [references/observers.md](references/observers.md). Budgets, conditions and the score: [references/budgets.md](references/budgets.md). Presenters and how to read their files: [references/reports.md](references/reports.md). Finding the cause of a violation or regression: [references/investigating.md](references/investigating.md).
 
@@ -98,6 +99,7 @@ export default defineConfig({
 - Budgets check the final (`onStop`) values only, never sampling values. A metric no observer emits only logs a warning.
 - Heavy observers (`heapDump`, `heapObjectsTracking`, `heapDiff`, `traceCapture`, `cpuProfiler`) slow the page down. Use them to diagnose, not in every CI run, and never on frequent `pw:api` steps.
 - `jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file at construction: `outputDir` must exist.
+- Snapshots are off by default and land in reports and the history: record no secrets, tokens or personal data.
 - `deleteOnFailure: true` deletes every report of a failed run, including a budget failure and the compact history record. Keep it `false` when the reports are needed to investigate.
 - Comparison and relative budgets only use runs under the same `conditions` and need `minBaselineRuns` (3) earlier runs: keep `historyDir` between runs, e.g. in the CI cache, on the same runner type.
 
@@ -109,7 +111,7 @@ export default defineConfig({
 | Markdown summary (`markdownSummaryPresenter`) | Overview: duration, key metrics and verdict per test and step, budget violations, skipped rules |
 | Comparison JSON (`performance-comparison.json`) | Every changed metric of every step against the baseline, with the series of runs |
 | `historyDir/<prefix>-<time>.json` | One compact record per run: condensed and final values, Web Vitals attribution, top scripts, `metadata.commit` |
-| JSON aggregate / chunks | Raw values per target, e.g. `networkActivities`, `loafTopScripts`, `resourceTimings` |
+| JSON aggregate / chunks | Raw values per target, e.g. `networkActivities`, `loafTopScripts`, `resourceTimings`, and `snapshots` |
 | Statistics JSON | Spread of every metric across `repeatEach` executions |
 | HAR, traces, heap snapshots | Files written by observers, linked from `chartPresenter` and `waterfallPresenter` |
 
