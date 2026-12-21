@@ -53,6 +53,13 @@ export const expectedFailures = {
 };
 
 /**
+ * Configs whose JSON aggregate report has to hold a snapshot of the example's snapshot observer under a step
+ */
+export const expectedSnapshots = {
+  'playwright.config.ts': {report: 'example-json-aggregate.json', step: 'Open profile', snapshot: 'pageSummary'},
+};
+
+/**
  * Options of the presenters that name a written report file
  */
 const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile):\s*'([^']+)'/g;
@@ -152,6 +159,38 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
   }
 
   return failures;
+}
+
+/**
+ * Failures of a JSON aggregate report that has to hold a snapshot: one of the `TargetMetric`s of the step has to carry
+ * it as an object, so a dropped, renamed or flattened snapshot or one under another step fails
+ *
+ * @param {string} config file name of the config
+ * @param {{report: string, step: string, snapshot: string}} expectation entry of `expectedSnapshots`
+ * @param {string | undefined} json content of the report, undefined if it was not written
+ * @returns {string[]} failures
+ */
+export function checkSnapshots(config, {report, step, snapshot}, json) {
+  if (json === undefined) {
+    return [`${config}: ${report} was not written`];
+  }
+
+  let aggregate;
+  try {
+    aggregate = JSON.parse(json);
+  } catch {
+    return [`${config}: ${report} is no valid JSON`];
+  }
+
+  const targetMetrics = Object.values(aggregate ?? {})
+    .flatMap(testCase => Object.values(testCase ?? {}))
+    .filter(entry => entry?.name === step)
+    .flatMap(entry => [...(entry.startMetrics ?? []), ...(entry.samplingMetrics ?? []), ...(entry.stopMetrics ?? [])]);
+  const found = targetMetrics.some(targetMetric => {
+    const value = targetMetric?.snapshots?.[snapshot];
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  });
+  return found ? [] : [`${config}: ${report} holds no object snapshot "${snapshot}" under the step "${step}"`];
 }
 
 /**
@@ -290,6 +329,13 @@ function runConfigs(scratchDir) {
 
     for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {
       failures.push(`${config}: report ${missing} was not written`);
+    }
+
+    const snapshotExpectation = expectedSnapshots[config];
+    if (snapshotExpectation) {
+      const reportPath = path.join(scratchDir, snapshotExpectation.report);
+      const json = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : undefined;
+      failures.push(...checkSnapshots(config, snapshotExpectation, json));
     }
   }
 

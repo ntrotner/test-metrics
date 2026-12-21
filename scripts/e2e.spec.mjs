@@ -9,13 +9,31 @@ import {
 } from 'node:test';
 import {
   checkExpectedFailure,
+  checkSnapshots,
   expectedFailures,
   expectedReports,
+  expectedSnapshots,
   latestVersion,
   parseArguments,
 } from './e2e.mjs';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
+
+/**
+ * JSON aggregate report of the main config whose step "Open profile" carries the given snapshots on a stop metric
+ *
+ * @param {Record<string, unknown>} snapshots snapshots of the page target
+ */
+const aggregate = snapshots => JSON.stringify({
+  'test-id': {
+    TEST_CASE_PARENT: {
+      name: ' > chromium > example.spec.ts > Navigate GitHub profile tabs', startMetrics: [], stopMetrics: [{metric: {}}], samplingMetrics: [],
+    },
+    'step-id': {
+      name: 'Open profile', startMetrics: [{metric: {}}], stopMetrics: [{metric: {}}, {id: 'page', metric: {}, snapshots}], samplingMetrics: [],
+    },
+  },
+});
 
 describe('e2e', () => {
   describe('parseArguments', () => {
@@ -118,6 +136,31 @@ describe('e2e', () => {
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: undefined}), [
         `${config}: the JSON results of Playwright are missing`,
       ]);
+    });
+  });
+
+  describe('checkSnapshots', () => {
+    const config = 'playwright.config.ts';
+    const expectation = expectedSnapshots[config];
+    const pageSummary = {title: 'ntrotner (Nikita Trotner) · GitHub', headings: ['Overview']};
+
+    it('expects pageSummary under the first step of the aggregate report of the main config', () => {
+      assert.deepEqual(expectation, {report: 'example-json-aggregate.json', step: 'Open profile', snapshot: 'pageSummary'});
+    });
+
+    it('passes a report that holds the snapshot as an object under the step', () => {
+      assert.deepEqual(checkSnapshots(config, expectation, aggregate({pageSummary})), []);
+    });
+
+    it('fails a report without the snapshot under the step', () => {
+      const failure = `${config}: example-json-aggregate.json holds no object snapshot "pageSummary" under the step "Open profile"`;
+      assert.deepEqual(checkSnapshots(config, expectation, aggregate({other: pageSummary})), [failure]);
+      assert.deepEqual(checkSnapshots(config, expectation, aggregate({pageSummary: 'text'})), [failure]);
+    });
+
+    it('fails a missing report or one that is no JSON', () => {
+      assert.deepEqual(checkSnapshots(config, expectation, undefined), [`${config}: example-json-aggregate.json was not written`]);
+      assert.deepEqual(checkSnapshots(config, expectation, '{"test-id":'), [`${config}: example-json-aggregate.json is no valid JSON`]);
     });
   });
 });
