@@ -30,7 +30,7 @@ const entry = (stepId: string, name: string, end: number, metric: Record<string,
 });
 
 const chunks: ResultAccumulator[] = [
-  {case: entry('id-open', 'Open, then wait', 1250, {JSHeapUsedSize: 2048})},
+  {case: entry('id-open', 'Open, then wait', 1250, {JSHeapUsedSize: 2048, totalNetworkTransferSize: 4096})},
   {case: entry('TEST_CASE_PARENT', ' > chromium > Profile', 2500, {largestContentfulPaint: 640})},
 ];
 
@@ -68,6 +68,7 @@ describe('CSV presenter', () => {
         'chromium > Profile,,largestContentfulPaint,640,ms',
         'chromium > Profile,"Open, then wait",duration,250,ms',
         'chromium > Profile,"Open, then wait",JSHeapUsedSize,2048,bytes',
+        'chromium > Profile,"Open, then wait",totalNetworkTransferSize,4096,bytes',
         '',
       ].join('\r\n'),
     });

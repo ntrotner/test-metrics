@@ -31,7 +31,7 @@ const entry = (stepId: string, name: string, end: number, metric: Record<string,
 });
 
 const chunks: ResultAccumulator[] = [
-  {case: entry('id-open', 'Open', 1250, {JSHeapUsedSize: 2048})},
+  {case: entry('id-open', 'Open', 1250, {JSHeapUsedSize: 2048, totalNetworkTransferSize: 4096})},
   {case: entry('TEST_CASE_PARENT', ' > chromium > Profile', 2500, {largestContentfulPaint: 640})},
 ];
 
@@ -87,9 +87,11 @@ describe('JUnit presenter', () => {
         '      <properties>',
         '        <property name="duration" value="250"/>',
         '        <property name="JSHeapUsedSize" value="2048"/>',
+        '        <property name="totalNetworkTransferSize" value="4096"/>',
         '      </properties>',
         '      <system-out>duration: 250 ms',
-        'JSHeapUsedSize: 2.0 kB</system-out>',
+        'JSHeapUsedSize: 2.0 kB',
+        'totalNetworkTransferSize: 4.0 kB</system-out>',
         '    </testcase>',
         '  </testsuite>',
         '</testsuites>',
