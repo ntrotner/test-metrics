@@ -32,6 +32,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Summary for a pull request | `markdownSummaryPresenter({comparison})` | Markdown table with verdicts and budget violations, appended to the GitHub Actions job summary |
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
 | Parallel workers, sharding | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
+| Read the JSON files in another tool or language | The JSON Schemas in `playwright-performance-reporter/schemas/` | Validate a report or history record, notice a format change |
 | Anything else over CDP | A class implementing `ChromiumMetricObserver` or `PresenterWriter` | Custom metrics and output formats |
 
 Details of every observer (keys, units, options, cost): [references/observers.md](references/observers.md). Budgets, conditions and the score: [references/budgets.md](references/budgets.md). Presenters and how to read their files: [references/reports.md](references/reports.md). Finding the cause of a violation or regression: [references/investigating.md](references/investigating.md).
@@ -113,7 +114,7 @@ export default defineConfig({
 | Statistics JSON | Spread of every metric across `repeatEach` executions |
 | HAR, traces, heap snapshots | Files written by observers, linked from `chartPresenter` and `waterfallPresenter` |
 
-How to query them: [references/reports.md](references/reports.md). Step by step from a failing pipeline to the commit and the cause: [references/investigating.md](references/investigating.md).
+Every JSON file has a JSON Schema in the package (`playwright-performance-reporter/schemas/`: `chunk`, `aggregate`, `timeline-data`, `comparison-report`, `statistics-report`, `run-record`, each `<name>.schema.json`); validate a file against it before trusting a script that reads it. How to query and validate them: [references/reports.md](references/reports.md). Step by step from a failing pipeline to the commit and the cause: [references/investigating.md](references/investigating.md).
 
 ## Common problems
 

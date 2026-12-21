@@ -13,6 +13,36 @@ Presenters are classes of `nativePresenters`, passed in `Options.presenters`. Ev
 | `markdownSummaryPresenter` | Markdown table: duration, metrics and verdict per test and step, then *Budget violations* and *Skipped budget rules*; appended to `$GITHUB_STEP_SUMMARY` | `{outputDir, outputFile, metrics?, comparison?: <the comparisonPresenter instance>, githubStepSummary?: true, title?}` |
 | `waterfallPresenter` | Self-contained HTML with a waterfall and transfer per domain of every HAR of `networkActivity({har})` | `{outputDir, outputFile, maxRequests?: 200}` |
 
+## Schemas
+
+Every JSON file has a draft 2020-12 JSON Schema in the package, `playwright-performance-reporter/schemas/<file>` (on disk `node_modules/playwright-performance-reporter/schemas/`), generated from the types of the installed version. They are the full reference of the shapes below:
+
+| Schema file | Validates | Version |
+|---|---|---|
+| `chunk.schema.json` | `jsonChunkPresenter`: `ResultAccumulator[]` | format version 1 (`x-format-version`, no key in the file) |
+| `aggregate.schema.json` | `jsonAggregatePresenter`: one `ResultAccumulator` | format version 1 (`x-format-version`, no key in the file) |
+| `timeline-data.schema.json` | `timelineDataPresenter`: `TimelineDataPoint[]` | format version 1 (`x-format-version`, no key in the file) |
+| `comparison-report.schema.json` | `performance-comparison.json` of `comparisonPresenter` | `schemaVersion: 1` |
+| `statistics-report.schema.json` | `statisticsPresenter` | `schemaVersion: 1` |
+| `run-record.schema.json` | `historyDir/<runFilePrefix>-<ISO time>.json` | `version: 1` (the one record that says `version`, not `schemaVersion`) |
+
+Objects are open: unknown keys (custom observer metrics, fields of newer minor versions) are valid and to be ignored. A breaking change adds `<name>.v2.schema.json` next to the old file. With Ajv, `ajv/dist/2020.js` and `ajv.addKeyword('x-format-version')`, as strict mode rejects unknown keywords:
+
+```bash
+node --input-type=module -e '
+import {readFileSync} from "node:fs";
+import {createRequire} from "node:module";
+import Ajv2020 from "ajv/dist/2020.js";
+const require = createRequire(process.cwd() + "/");
+const ajv = new Ajv2020({allErrors: true});
+ajv.addKeyword("x-format-version");
+const validate = ajv.compile(require(`playwright-performance-reporter/schemas/${process.argv[1]}`));
+console.log(validate(JSON.parse(readFileSync(process.argv[2], "utf8"))) || validate.errors);
+' comparison-report.schema.json performance-comparison.json
+```
+
+A file that fails its schema comes from another reporter version, or was cut off by a crashed run.
+
 A custom presenter implements `PresenterWriter`: `write(chunk)`, `close()`, `delete()`, and optionally `onBudgetViolations`, `onBudgetSkipped` and `resolveBudgetRules` (how `comparisonPresenter` provides relative baselines).
 
 ## Raw measurements: chunks and aggregate
@@ -102,4 +132,4 @@ for (const run of runs)
 
 ## Statistics report
 
-`{schemaVersion: 1, generatedAt, percentiles, tests: [{name, executions, test: StepStatistics, steps: StepStatistics[]}]}` with `StepStatistics = {name, occurrence, executions, metrics: {<metric>: {count, min, max, mean, mad, p50, p75, p95}}}`. `entityDuration` (ms) is always included. A large `mad` relative to the median means the metric is too noisy for a tight budget.
+`statistics-report.schema.json`: `{schemaVersion: 1, generatedAt, percentiles, tests: [{name, executions, test: StepStatistics, steps: StepStatistics[]}]}` with `StepStatistics = {name, occurrence, executions, metrics: {<metric>: {count, min, max, mean, mad, p50, p75, p95}}}`. `entityDuration` (ms) is always included. A large `mad` relative to the median means the metric is too noisy for a tight budget.

@@ -32,7 +32,7 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
 
 | Package | Published | Description |
 |---------|-----------|-------------|
-| [`playwright-performance-reporter`](packages/playwright-performance-reporter/) | [npm](https://www.npmjs.com/package/playwright-performance-reporter) | The Playwright reporter, the `./worker` entry point for multiple workers and the fixture mode, and the public API. Documented [below](#playwright-performance-reporter). |
+| [`playwright-performance-reporter`](packages/playwright-performance-reporter/) | [npm](https://www.npmjs.com/package/playwright-performance-reporter) | The Playwright reporter, the `./worker` entry point for multiple workers and the fixture mode, the public API and the [JSON Schemas](#json-schemas) of its JSON outputs. Documented [below](#playwright-performance-reporter). |
 | [`@test-metrics/core`](packages/core/) | private | Types and helpers shared by all packages. Imports neither Playwright nor the DevTools protocol. |
 | [`@test-metrics/metrics-engine`](packages/metrics-engine/) | private | Browser clients, metric observers and plugins that measure via the Chrome DevTools Protocol, and the `Options` of the reporter. |
 | [`@test-metrics/presenters`](packages/presenters/) | private | Presenters that write the collected metrics as JSON, Markdown and HTML reports. |
@@ -656,7 +656,7 @@ The presenters are available as `nativePresenters.<name>`. The sources are in [`
 | `timelineDataPresenter` | JSON array of numeric data points, timestamps relative to each execution ([format](#timeline-data-format)) | `{outputDir: string; outputFile: string}` |
 | `chartPresenter`        | Self-contained HTML report (Chart.js) with summary cards and a timeline per test and metric. Files written by observers, i.e. metrics ending with `File` such as `traceFile`, are linked in an "Artifacts" section | `{outputDir: string; outputFile: string; inlineAssets?: boolean /* true */}` |
 | `comparisonPresenter`   | Stores each run in a history folder and compares the latest runs against a baseline. Writes HTML and JSON ([format](#comparison-report-format)) | `ComparisonPresenterOptions`, see below |
-| `statisticsPresenter`   | JSON with count, min, max, mean, MAD and percentiles of every metric of every test and step across its executions, e.g. of `repeatEach` | `{outputDir: string; outputFile: string; percentiles?: number[] /* [0.5, 0.75, 0.95] */; includeRetries?: boolean /* false */; pretty?: boolean}` |
+| `statisticsPresenter`   | JSON with count, min, max, mean, MAD and percentiles of every metric of every test and step across its executions, e.g. of `repeatEach` ([format](#statistics-report-format)) | `{outputDir: string; outputFile: string; percentiles?: number[] /* [0.5, 0.75, 0.95] */; includeRetries?: boolean /* false */; pretty?: boolean}` |
 | `markdownSummaryPresenter` | Markdown table of every test and step with duration, selected metrics, the verdict of a `comparisonPresenter` and the budget violations. Also appended to the GitHub Actions job summary | `MarkdownSummaryPresenterOptions`, see below |
 | `waterfallPresenter`    | Self-contained HTML with a network waterfall and the transfer per domain of every HAR file of `networkActivity({har})`, linked to the HAR file | `{outputDir: string; outputFile: string; maxRequests?: number /* 200 */}` |
 
@@ -786,42 +786,56 @@ Run the same runner type for every run, as the comparison is only meaningful on 
 
 ### Output format
 
-All types are exported from the package root and live in [`packages/core/src/types/`](packages/core/src/types/) and [`packages/metrics-engine/src/types/options.interfaces.ts`](packages/metrics-engine/src/types/options.interfaces.ts).
+All types are exported from the package root and live in [`packages/core/src/types/`](packages/core/src/types/), [`packages/metrics-engine/src/types/options.interfaces.ts`](packages/metrics-engine/src/types/options.interfaces.ts) and the `*.interfaces.ts` of the presenters in [`packages/presenters/src/`](packages/presenters/src/).
+
+#### JSON Schemas
+
+The package ships a [JSON Schema](https://json-schema.org/) (draft 2020-12) for every JSON file it writes, generated from these types. They are the full reference of the formats below, which only show trimmed examples. Each is exported as `playwright-performance-reporter/schemas/<file>` and has a stable `$id` (`https://unpkg.com/playwright-performance-reporter/schemas/<file>`):
+
+| Schema file                       | Validates                                                                              | Version                       |
+|-----------------------------------|----------------------------------------------------------------------------------------|-------------------------------|
+| `chunk.schema.json`               | The file of `jsonChunkPresenter`, an array of chunks ([format](#json-chunk-format))    | format version 1 (`x-format-version`) |
+| `aggregate.schema.json`           | The file of `jsonAggregatePresenter` ([format](#json-aggregate-format))                | format version 1 (`x-format-version`) |
+| `timeline-data.schema.json`       | The file of `timelineDataPresenter` ([format](#timeline-data-format))                  | format version 1 (`x-format-version`) |
+| `comparison-report.schema.json`   | The JSON report of `comparisonPresenter` ([format](#comparison-report-format))         | `schemaVersion: 1`            |
+| `statistics-report.schema.json`   | The file of `statisticsPresenter` ([format](#statistics-report-format))                | `schemaVersion: 1`            |
+| `run-record.schema.json`          | A compact run record in `historyDir` of `comparisonPresenter` ([format](#compact-run-record-format)) | `version: 1`  |
+
+Validate a file with any draft 2020-12 validator, e.g. [Ajv](https://ajv.js.org/). Ajv rejects unknown keywords in its default strict mode, so register `x-format-version`:
+
+```js
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import Ajv2020 from 'ajv/dist/2020.js';
+
+const require = createRequire(import.meta.url);
+const schema = require('playwright-performance-reporter/schemas/comparison-report.schema.json');
+const ajv = new Ajv2020({allErrors: true});
+ajv.addKeyword('x-format-version');
+const validate = ajv.compile(schema);
+
+const report = JSON.parse(readFileSync('performance-comparison.json', 'utf8'));
+if (!validate(report)) {
+  console.error(validate.errors);
+  process.exit(1);
+}
+```
+
+Every object of the schemas is open, as custom observers add their own metric keys and new reporter versions add fields: ignore keys you do not know. A new optional field is a minor release and keeps the schema file. A breaking change of a format publishes a new file next to the old one, e.g. `chunk.v2.schema.json`, so a schema you pinned keeps describing the files it was written for. The chunk, aggregate and timeline files carry no version key of their own; their schemas state the format version in `description` and `x-format-version`.
 
 #### JSON chunk format
 
-`jsonChunkPresenter` writes `ResultAccumulator[]`. Every chunk holds one measurement. To get the full picture of a test, merge all chunks with the same keys, or use [`jsonAggregatePresenter`](#json-aggregate-format).
+`jsonChunkPresenter` writes `ResultAccumulator[]` ([`chunk.schema.json`](packages/playwright-performance-reporter/schemas/chunk.schema.json)). Every chunk holds one measurement. To get the full picture of a test, merge all chunks with the same keys, or use [`jsonAggregatePresenter`](#json-aggregate-format).
 
-```ts
-type ResultAccumulator = Record<
-  string,                       // test case id (Playwright test.id)
-  Record<
-    string,                     // 'TEST_CASE_PARENT' for the test itself, otherwise md5(step title path + start time)
-    TestPerformance
-  >
->;
+- A chunk is keyed by the test case id (Playwright `test.id`), then by `TEST_CASE_PARENT` for the test itself or by the md5 of the step title path and start time for a step.
+- `name` is the title path of the test joined by ` > `, or the title path of the step. `startMeasurement` and `endMeasurement` are Unix ms, the optional `startMeasurementOffset` and `endMeasurementOffset` the ms the observers took.
+- Each of `startMetrics`, `stopMetrics` and `samplingMetrics` holds one `TargetMetric` **per observer and per CDP target**: `metric` with the output keys of that observer, plus the `id`, `type` (`page`, `iframe`, `worker`, ...), `title` and `url` of the target. A `TargetMetric` can have an empty `metric` (`{}`), for example the `onStart` entry of `cpuProfiler`.
 
-type TestPerformance = {
-  name: string;                 // test: title path joined by ' > ', step: step title path (nested steps joined by ' > ')
-  startMeasurement: number;     // Unix ms
-  startMeasurementOffset?: number; // ms the onStart observers took
-  endMeasurement: number;       // Unix ms
-  endMeasurementOffset?: number;   // ms the onStop / onSampling observers took
-  startMetrics: TargetMetric[];
-  stopMetrics: TargetMetric[];
-  samplingMetrics: TargetMetric[];
-};
-
-type TargetMetric = {
-  metric: Record<string, string | number>; // output keys of ONE observer
-} & Partial<CDP.Target>;                   // id, type ('page' | 'iframe' | 'worker' | ...), title, url, ...
-```
-
-Each `*Metrics` array holds one `TargetMetric` **per observer and per CDP target**. A `TargetMetric` can have an empty `metric` (`{}`), for example the `onStart` entry of `cpuProfiler`. See the trimmed real example in the [Showcase](#jsonchunkpresenter-raw-data-export).
+See the trimmed real example in the [Showcase](#jsonchunkpresenter-raw-data-export).
 
 #### JSON aggregate format
 
-`jsonAggregatePresenter` writes a single `ResultAccumulator` (same types as above, but one object instead of an array). All chunks of the same test case id and step id are merged:
+`jsonAggregatePresenter` writes a single `ResultAccumulator` ([`aggregate.schema.json`](packages/playwright-performance-reporter/schemas/aggregate.schema.json), the same shape as a chunk, but one object instead of an array). All chunks of the same test case id and step id are merged:
 
 - `startMetrics`, `stopMetrics` and `samplingMetrics` are concatenated in arrival order. Chunks are not cumulative, so nothing is duplicated.
 - `startMeasurement` is the earliest and `endMeasurement` the latest measurement, each with its offset. A chunk sets the measurements it did not trigger to its creation time without an offset. These placeholders are only used if no chunk measured the value.
@@ -866,7 +880,7 @@ The output is compact JSON unless `pretty: true` is set.
 
 #### Timeline data format
 
-`timelineDataPresenter` writes `TimelineDataPoint[]`. There is one point per test or step entry of each chunk that has numeric values. Strings and arrays are dropped. This example is trimmed from the example run:
+`timelineDataPresenter` writes `TimelineDataPoint[]` ([`timeline-data.schema.json`](packages/playwright-performance-reporter/schemas/timeline-data.schema.json)). There is one point per test or step entry of each chunk that has numeric values. Strings and arrays are dropped. This example is trimmed from the example run:
 
 ```json
 [
@@ -884,7 +898,7 @@ The output is compact JSON unless `pretty: true` is set.
 
 #### Comparison report format
 
-`comparisonPresenter` writes a `ComparisonReport` (`schemaVersion: 1`). Trimmed from the example run:
+`comparisonPresenter` writes a `ComparisonReport` (`schemaVersion: 1`, [`comparison-report.schema.json`](packages/playwright-performance-reporter/schemas/comparison-report.schema.json)). Trimmed from the example run:
 
 ```json
 {
@@ -936,9 +950,46 @@ The output is compact JSON unless `pretty: true` is set.
 
 The full type is `ComparisonReport` in [`packages/presenters/src/comparison/comparison.interfaces.ts`](packages/presenters/src/comparison/comparison.interfaces.ts).
 
+#### Statistics report format
+
+`statisticsPresenter` writes a `StatisticsReport` (`schemaVersion: 1`, [`statistics-report.schema.json`](packages/playwright-performance-reporter/schemas/statistics-report.schema.json)) with the spread of every metric of every test and step across its executions, e.g. of `repeatEach`. Trimmed:
+
+```json
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-13T14:44:00.000Z",
+  "percentiles": [0.5, 0.75, 0.95],
+  "tests": [
+    {
+      "name": " > chromium > example.spec.ts > Navigate GitHub profile tabs",
+      "executions": 3,
+      "test": {"name": " > chromium > example.spec.ts > Navigate GitHub profile tabs", "occurrence": 0, "executions": 3, "metrics": {"entityDuration": {"count": 3, "min": 18904, "max": 19611, "mean": 19248, "mad": 312.8, "p50": 19229, "p75": 19420, "p95": 19573}}},
+      "steps": [
+        {
+          "name": "Open profile",
+          "occurrence": 0,
+          "executions": 3,
+          "metrics": {
+            "entityDuration": {"count": 3, "min": 1712, "max": 1930, "mean": 1801, "mad": 95.4, "p50": 1761, "p75": 1845.5, "p95": 1913}
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Field                         | Description                                                                                                       |
+|-------------------------------|-------------------------------------------------------------------------------------------------------------------|
+| `percentiles`                 | The `percentiles` option. Each becomes a key `p<percentile × 100>` of every metric, e.g. `p50`.                    |
+| `tests[].test` / `steps[]`    | The test itself and each of its steps. `occurrence` counts steps of the same name within a test, from 0.           |
+| `metrics[name]`               | `count`, `min`, `max`, `mean`, `mad` (scaled median absolute deviation) and the percentiles. `entityDuration` (ms) is always included. |
+
+The full type is `StatisticsReport` in [`packages/presenters/src/statistics/statistics.interfaces.ts`](packages/presenters/src/statistics/statistics.interfaces.ts).
+
 #### Compact run record format
 
-Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord`, a `RunSummary` with `version: 1`. It holds the condensed values of every test and step, but no raw samples, sampling arrays or trace payloads. Trimmed:
+Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` ([`run-record.schema.json`](packages/playwright-performance-reporter/schemas/run-record.schema.json)), a `RunSummary` with `version: 1`. Unlike the reports, a record names its version `version` instead of `schemaVersion`; the key stays, so the records already in a history keep validating and being read. It holds the condensed values of every test and step, but no raw samples, sampling arrays or trace payloads. Trimmed:
 
 ```json
 {
@@ -1170,8 +1221,10 @@ packages/
     src/worker/<extension>/       # `playwright-performance-reporter/worker` (worker/index.ts): per-worker-debugging-port/, with-performance/, each with its <extension>.extension.ts
     src/collectors/<collector>/   # `mode: 'fixture'`: performance/performance.collector.ts measures a test inside its worker via a worker local reporter, request/request.collector.ts records its requests
     src/types/                    # attachments.consts.ts: the attachment that carries the measurements of a worker
+    src/schemas/schemas.spec.ts   # validates the real output of the presenters against the committed schemas
+    schemas/                      # the JSON Schemas of the JSON outputs, generated by `pnpm run schemas`, published with lib/
     lib/                          # build output (tsdown): index, worker/ and the shared chunks/
-scripts/                          # plain Node scripts: the version check of the release, the e2e suite
+scripts/                          # plain Node scripts: the version check of the release, the schema generator (generate-schemas.mjs), the e2e suite
 example/                          # runnable Playwright projects using the built reporter (a workspace member), also the e2e suite
 docs/images/                      # README screenshots
 ```
@@ -1184,10 +1237,11 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 |--------------------------------|-----------------------------------------------------------------|
 | `pnpm install`                 | Install dependencies and link the workspace packages and `example/` (CI: `--frozen-lockfile`) |
 | `pnpm run build`               | Bundle the reporter into `packages/playwright-performance-reporter/lib/` (tsdown) |
+| `pnpm run schemas`             | Regenerate the JSON Schemas in `packages/playwright-performance-reporter/schemas/` from the output types (`scripts/generate-schemas.mjs`, ts-json-schema-generator). Run it after changing an output type, or `pnpm run test:unit` fails on the stale schema; a breaking change gets a new `<name>.v2.schema.json` next to the old file |
 | `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (`tsconfig.json`) |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
-| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |
+| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). It validates the JSON reports and history records of every config against the schemas of the packed tarball. `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |
 | `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
 | `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint, then Fallow on the staged files |
 | `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |
