@@ -97,3 +97,11 @@ export type CoverageSummary = {
    */
   cssUnusedPercent?: number;
 };
+
+/**
+ * Open range of the sweep over a script's ranges, with the offset up to which its characters are already decided
+ */
+export type SweepFrame = {
+  range: CoverageRange;
+  cursor: number;
+};
