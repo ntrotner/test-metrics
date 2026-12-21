@@ -1,5 +1,6 @@
 import {
   type BudgetEvaluation,
+  type BudgetOptions,
   Logger,
   formatBudgetSkip,
   formatBudgetViolation,
@@ -8,7 +9,23 @@ import {
 import {
   budgetSkipAnnotationTitle,
   budgetViolationAnnotationTitle,
+  githubActionsValue,
+  githubActionsVariable,
 } from './budget-log.consts';
+
+/**
+ * Whether to annotate the budgets for GitHub Actions: 'auto', the default, only on a GitHub Actions run
+ *
+ * @param annotate the annotate option of the budgets
+ * @param environment the environment variables of the process, read for GITHUB_ACTIONS
+ */
+export function resolveBudgetAnnotation(annotate: BudgetOptions['annotate'], environment: Readonly<Record<string, string | undefined>>): boolean {
+  if (annotate === false) {
+    return false;
+  }
+
+  return environment[githubActionsVariable] === githubActionsValue;
+}
 
 /**
  * Write each violation and skipped rule as a GitHub Actions annotation, at the level its log line has

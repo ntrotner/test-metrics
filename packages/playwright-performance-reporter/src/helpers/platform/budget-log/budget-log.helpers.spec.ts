@@ -10,7 +10,11 @@ import {
   vi,
 } from 'vitest';
 import {
+  githubActionsVariable,
+} from './budget-log.consts';
+import {
   logBudgetEvaluation,
+  resolveBudgetAnnotation,
 } from '.';
 
 describe('logBudgetEvaluation', () => {
@@ -90,5 +94,18 @@ describe('logBudgetEvaluation', () => {
 
     expect(raw).toHaveBeenCalledTimes(2);
     expect(Math.max(...error.mock.invocationCallOrder, ...warning.mock.invocationCallOrder)).toBeLessThan(Math.min(...raw.mock.invocationCallOrder));
+  });
+});
+
+describe('resolveBudgetAnnotation', () => {
+  it.each<[string, 'auto' | false | undefined, string | undefined, boolean]>([
+    ['the default on GitHub Actions', undefined, 'true', true],
+    ['auto on GitHub Actions', 'auto', 'true', true],
+    ['auto without GITHUB_ACTIONS', 'auto', undefined, false],
+    ['auto with GITHUB_ACTIONS false', 'auto', 'false', false],
+    ['auto with GITHUB_ACTIONS in upper case', 'auto', 'TRUE', false],
+    ['false on GitHub Actions', false, 'true', false],
+  ])('should resolve %s', (_, annotate, githubActions, expected) => {
+    expect(resolveBudgetAnnotation(annotate, {[githubActionsVariable]: githubActions})).toStrictEqual(expected);
   });
 });
