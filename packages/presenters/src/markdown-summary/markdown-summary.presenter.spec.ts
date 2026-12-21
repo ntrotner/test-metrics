@@ -207,6 +207,28 @@ describe('Markdown summary presenter', () => {
     expect(markdown).toContain('| **chromium > example.spec.ts > Profile (repeat 2)** | 1.60 s | – | 🟡 mixed |\n| Open tab | 100 ms | 5.64 s | 🟢 improved (-10 % TaskDuration) |');
   });
 
+  it('should label the coverage metrics in the header and in the changes of a verdict', async () => {
+    const comparison = new ComparisonPresenterFixture();
+    comparison.getReport.mockResolvedValue({
+      status: 'ok',
+      message: 'Compared 1 step(s): 1 regressed',
+      steps: [{
+        key: 'case|Load page|0', kind: 'step', status: 'regressed', changes: [{metric: 'jsUnusedBytes', relativeChange: 0.5}],
+      }],
+    });
+    const presenter = new nativePresenters.markdownSummaryPresenter({
+      outputDir, outputFile: 'summary.md', metrics: ['jsUnusedPercent', 'cssUnusedPercent', 'cssUnusedBytes'], comparison: comparison.presenter,
+    });
+    await presenter.write({case: entry('Load page', 1000, 1100, [{metric: {jsUnusedPercent: 33.33, cssUnusedPercent: 50, cssUnusedBytes: 2048}}])});
+    await presenter.close();
+    const markdown = fs.readFileSync(path.join(outputDir, 'summary.md'), 'utf8');
+
+    expect([
+      '| Test / step | Duration | JS unused % | CSS unused % | CSS unused | Verdict |',
+      '| Load page | 100 ms | 33.33 | 50 | 2.0 kB | 🔴 regressed (+50 % JS unused) |',
+    ].filter(part => !markdown.includes(part))).toStrictEqual([]);
+  });
+
   it('should append to the GitHub Actions job summary and write only once', async () => {
     const summaryFile = path.join(outputDir, 'step-summary.md');
     process.env['GITHUB_STEP_SUMMARY'] = summaryFile;
