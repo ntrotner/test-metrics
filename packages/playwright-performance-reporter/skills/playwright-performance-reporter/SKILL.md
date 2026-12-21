@@ -18,6 +18,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Web Vitals and what caused them | `webVitals({attribution: true})` | LCP, FCP, CLS, INP, plus the LCP element and url, the shifted element, the slow interaction and its phases |
 | Which script blocked the main thread | `longAnimationFrames()`, `longTasks()` | Top scripts by duration with url, function and invoker; TBT |
 | CPU time by category | `cpuProfiler()` | Script, GC, program, idle time of the step |
+| Unused JS and CSS | `coverage()` in `onTestStep` | Total, used and unused characters and the unused percent of the scripts and stylesheets per step, budgets like `{metric: 'jsUnusedPercent', max: 60}` |
 | Network cost, third parties, HAR | `networkActivity({har: {outputDir}, firstPartyHosts})`, `resourceTiming()`, `navigationTiming()` | Requests, bytes and durations per resource type, TTFB and load phases, one HAR per step, `waterfallPresenter` |
 | A DevTools trace to inspect by hand | `traceCapture({outputDir})` | One trace file per step and target, loadable in the Performance panel |
 | Memory leaks | `heapGrowth()`, `heapDiff({writeSnapshots: true})` with `repeatEach` | Heap kept alive after GC, surviving classes, detached DOM nodes, `.heapsnapshot` files |
@@ -30,6 +31,9 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Stable numbers | Playwright `repeatEach`, `aggregate: 'median'` or `'p75'` in budgets, `statisticsPresenter` | Budgets on the condensed value, count/min/max/mean/MAD/percentiles per metric |
 | Track every metric across runs | `comparisonPresenter({historyDir, outputDir})` | Verdict per test and step (`regressed`, `improved`, `noisy`, ...), HTML chart across runs, compact history |
 | Summary for a pull request | `markdownSummaryPresenter({comparison})` | Markdown table with verdicts and budget violations, appended to the GitHub Actions job summary |
+| Test reports of GitLab and other CI tools | `junitPresenter({outputDir, outputFile, violationsAs?})` | JUnit XML: a testcase per test and step with its metrics, a budget violation as `<failure type="BudgetViolation">` (shows a passed test as failed; `violationsAs: 'system-out'` avoids it) |
+| Metrics in a spreadsheet or BI tool | `csvPresenter({outputDir, outputFile, metrics?})` | CSV `test,step,metric,value,unit`, a row per test or step and metric, raw values in their native unit |
+| Metrics in an observability backend | `otlpPresenter({endpoint, headers, file})` | One OTLP gauge per metric with a data point per test and step, sent to an OTLP/HTTP collector or written as JSON |
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
 | Parallel workers | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
 | Sharding (`--shard=i/n`) | Port mode: every shard keeps `comparisonPresenter` and `jsonAggregatePresenter`, then `npx playwright-performance-reporter merge <dir...> --history <dir>` (or `mergeShards()`). Fixture mode: `--reporter=blob` + `npx playwright merge-reports` | One aggregate, comparison, summary and history record of the whole suite; see [Sharding](#sharding) |
@@ -108,20 +112,22 @@ export default defineConfig({
 
 - Measure in steps. Only `test.step()` blocks are measured by default; `onTest` start and stop entries are often empty in port mode, as the page doesn't exist yet or is closed.
 - One observer instance per hook and per sampling entry. Observers keep state (`cpuProfiler` holds a lock, `networkActivity` running counters).
-- Range observers (`cpuProfiler`, `traceCapture`, `heapProfilerSampling`, `heapObjectsTracking`, `heapGrowth`, `heapDiff`) belong in `onTest` or `onTestStep`, never in `sampling`, and `cpuProfiler` and `traceCapture` in one hook only.
+- Range observers (`cpuProfiler`, `coverage`, `traceCapture`, `heapProfilerSampling`, `heapObjectsTracking`, `heapGrowth`, `heapDiff`) belong in `onTest` or `onTestStep`, never in `sampling`, and `cpuProfiler`, `coverage` and `traceCapture` in one hook only.
 - Units differ: `allPerformanceMetrics` reports `*Duration`/`*Time` in **seconds**, the other observers in milliseconds, sizes in bytes. Budgets compare in the native unit.
 - Budgets check the final (`onStop`) values only, never sampling values. A metric no observer emits only logs a warning.
-- Heavy observers (`heapDump`, `heapObjectsTracking`, `heapDiff`, `traceCapture`, `cpuProfiler`) slow the page down. Use them to diagnose, not in every CI run, and never on frequent `pw:api` steps.
+- Heavy observers (`heapDump`, `heapObjectsTracking`, `heapDiff`, `traceCapture`, `cpuProfiler`, `coverage`) slow the page down. Use them to diagnose, not in every CI run, and never on frequent `pw:api` steps.
 - `jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file at construction: `outputDir` must exist.
 - `deleteOnFailure: true` deletes every report of a failed run, including a budget failure and the compact history record. Keep it `false` when the reports are needed to investigate.
-- Comparison and relative budgets only use runs under the same `conditions` and need `minBaselineRuns` (3) earlier runs: keep `historyDir` between runs, e.g. in the CI cache, on the same runner type.
+- Comparison and relative budgets only use runs under the same `conditions` and need `minBaselineRuns` (3) earlier runs: keep `historyDir` between runs on the same runner type; on CI runners that start empty, set `historyStore` (`gitBranchHistoryStore({branch})` or a custom `HistoryStore`, see [references/reports.md](references/reports.md)).
 
 ## After a run
 
 | File | Read it for |
 |---|---|
-| Console / CI log | `Budget violation: ...` and `Budget rule skipped: ...` lines |
+| Console / CI log | `Budget violation: ...` and `Budget rule skipped: ...` lines; on GitHub Actions also `::error`/`::warning`/`::notice` annotations of the run |
 | Markdown summary (`markdownSummaryPresenter`) | Overview: duration, key metrics and verdict per test and step, budget violations, skipped rules |
+| JUnit XML (`junitPresenter`) | Testcases per test and step with duration and metrics as `<property>`, budget violations as `<failure>` |
+| CSV (`csvPresenter`) | A row per test or step and metric with its raw value and unit, no budget violations |
 | Comparison JSON (`performance-comparison.json`) | Every changed metric of every step against the baseline, with the series of runs |
 | `historyDir/<prefix>-<time>.json` | One compact record per run (`version: 2`): condensed and final values, Web Vitals attribution, top scripts, `metadata.commit`, `shard` of a sharded run; merged shard runs are `performance-run-<ciRunId>-<hash>-shards-<total>.json` |
 | JSON aggregate / chunks | Raw values per target, e.g. `networkActivities`, `loafTopScripts`, `resourceTimings` |
@@ -139,6 +145,7 @@ How to query them: [references/reports.md](references/reports.md). Step by step 
 | No step entries | No `test.step()` in the specs; select other steps with `steps` |
 | `ENOENT` at start | `outputDir` of a presenter doesn't exist |
 | Comparison `invalid-current-run` | A `requiredMetrics` entry isn't collected |
-| Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept |
+| Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept (no `historyStore` on CI) |
 | Summary of a sharded run lacks tests, `Shard group ... incomplete` in `excludedRuns` | Shards not merged, or a shard missing; run `playwright-performance-reporter merge` over every shard folder |
+| `Failed to pull/push the comparison history` warning | `historyStore` failed; the run went on with the local `historyDir`. A rejected push of `gitBranchHistoryStore` usually lacks `contents: write` |
 | Heap values jump | Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers |

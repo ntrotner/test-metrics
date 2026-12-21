@@ -142,6 +142,7 @@ describe('mergeShards', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     fs.rmSync(root, {recursive: true, force: true});
   });
 
@@ -349,5 +350,22 @@ describe('mergeShards', () => {
       violations: result.budgets?.violations.map(violation => [violation.name, violation.actual]),
       skipped: result.budgets?.skipped.length,
     }).toStrictEqual({violations: [['test-2', 200]], skipped: 2});
+  });
+
+  it.each([
+    ['by default', {}, ['::warning title=Budget violation', '::notice title=Budget skipped', '::notice title=Budget skipped']],
+    ['not with annotate false', {annotate: false}, []],
+  ] as const)('should annotate the budgets of the merged run on GitHub Actions %s', async (_title, annotation, expected) => {
+    vi.stubEnv('GITHUB_ACTIONS', 'true');
+    const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
+    await mergeShards({
+      dirs: [validShard({current: 1, total: 2}), validShard({current: 2, total: 2})],
+      outDir: path.join(root, 'out'),
+      historyDir: path.join(root, 'history'),
+      githubStepSummary: false,
+      budgets: {rules: [{metric: 'JSHeapUsedSize', max: 150}, {metric: 'JSHeapUsedSize', relative: {max: 0.5}}], onViolation: 'warn', ...annotation},
+    });
+
+    expect(raw.mock.calls.map(([line]) => line.split('::', 2).join('::'))).toStrictEqual(expected);
   });
 });

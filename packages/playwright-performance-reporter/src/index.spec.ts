@@ -6,8 +6,8 @@ import {
 import * as publicApi from '.';
 
 describe('Public API', () => {
-  it('should export the values of before the workspace split and the shard merge', () => {
-    // Exports before the workspace split, which must not change, and the shard merge
+  it('should export the same values as before the workspace split', () => {
+    // Exports before the workspace split, which must not change, and the ones added since
     expect(Object.keys(publicApi).toSorted()).toStrictEqual([
       'HookOrderToMeasurementOffsetOrder',
       'HookOrderToMeasurementOrder',
@@ -16,6 +16,7 @@ describe('Public API', () => {
       'default',
       'defaultDebuggingPort',
       'defaultOptions',
+      'gitBranchHistoryStore',
       'hookOrder',
       'hooks',
       'mergeShards',

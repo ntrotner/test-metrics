@@ -1,5 +1,9 @@
 export {
+  gitBranchHistoryStore,
   nativePresenters,
+  type GitBranchHistoryStoreOptions,
+  type HistoryStore,
+  type HistoryStoreChange,
 } from '@test-metrics/presenters';
 export {
   HookOrderToMeasurementOffsetOrder,

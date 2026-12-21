@@ -25,6 +25,9 @@ import {
   BudgetLedger,
 } from '../../performance/budget-ledger';
 import {
+  resolveBudgetAnnotation,
+} from '../budget-log';
+import {
   MergeShardsError,
 } from '../merge-shards-error';
 import {
@@ -199,12 +202,12 @@ function mergeShardRecords(shards: ShardOutput[], allowPartial: boolean): RunSum
 /**
  * Evaluate the budgets on the merged aggregates, relative rules against the history of the comparison
  *
- * @param ledger budgets of the merge
+ * @param budgets budget options of the merge, whose `annotate` decides on the GitHub Actions annotations, and their ledger
  * @param shards outputs of the shards
  * @param presenters comparison that resolves the baselines and summary that lists the violations
  */
 async function evaluateBudgets(
-  ledger: BudgetLedger | undefined,
+  {budgets, ledger}: Pick<MergeShardsOptions, 'budgets'> & {ledger: BudgetLedger | undefined},
   shards: ShardOutput[],
   presenters: {comparison: ComparisonPresenter; summary: MarkdownSummaryPresenter},
 ): Promise<BudgetEvaluation | undefined> {
@@ -221,7 +224,7 @@ async function evaluateBudgets(
     ledger.record(aggregate);
   }
 
-  const verdict = await ledger.evaluate([presenters.comparison]);
+  const verdict = await ledger.evaluate([presenters.comparison], resolveBudgetAnnotation(budgets?.annotate, process.env));
   if (verdict !== undefined) {
     await notifyBudgetEvaluation([presenters.summary], verdict.evaluation);
   }
@@ -249,7 +252,7 @@ async function writeMerge(run: RunSummary, shards: ShardOutput[], options: Merge
     });
     const aggregate = new nativePresenters.jsonAggregatePresenter({outputDir, outputFile: aggregateFile});
     await Promise.all(shards.flatMap(shard => [aggregate.write(shard.aggregate), summary.write(shard.aggregate)]));
-    const budgets = await evaluateBudgets(options.ledger, shards, {comparison, summary});
+    const budgets = await evaluateBudgets(options, shards, {comparison, summary});
     if (!await closePresenters([comparison, aggregate, summary])) {
       throw new Error(`Failed to write the merged reports into ${outputDir}`);
     }

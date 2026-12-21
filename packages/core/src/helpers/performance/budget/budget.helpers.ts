@@ -21,6 +21,10 @@ import {
   percentile,
 } from '../statistics';
 import {
+  githubAnnotationDataEscapes,
+  githubAnnotationPropertyEscapes,
+} from './budget.consts';
+import {
   isNamedAggregate,
   isRelativeBudgetRule,
 } from './budget.guards';
@@ -28,6 +32,7 @@ import {
   type Bound,
   type BudgetGroup,
   type CheckedValue,
+  type GithubAnnotation,
   type NamedAggregate,
   type ResolvedBaseline,
 } from './budget.interfaces';
@@ -443,4 +448,30 @@ export function formatBudgetSkip(skip: BudgetSkip): string {
   const testName = skip.testName && skip.testName !== skip.name ? `${skip.testName} > ` : '';
   const scope = skip.name === undefined ? `tests: "${skip.namePattern}"` : `test: "${testName}${skip.name}"`;
   return `Budget rule skipped: metric "${skip.metric}"${aggregate} relative to the baseline ${runs} under "${skip.condition}"${reason} (${scope})`;
+}
+
+/**
+ * Text with each replacement applied in order, so a workflow command can't be split or forged by the text
+ *
+ * @param text untrusted text, e.g. with test or metric names
+ * @param escapes pairs of the text to replace and its replacement
+ */
+function escapeAnnotation(text: string, escapes: ReadonlyArray<readonly [string, string]>): string {
+  let escaped = text;
+  for (const [from, to] of escapes) {
+    escaped = escaped.replaceAll(from, to);
+  }
+
+  return escaped;
+}
+
+/**
+ * Workflow command that GitHub Actions shows as an annotation of the run, without a trailing newline
+ *
+ * @param annotation level, title and message of the annotation
+ */
+export function formatGithubAnnotation(annotation: GithubAnnotation): string {
+  const title = escapeAnnotation(annotation.title, githubAnnotationPropertyEscapes);
+  const message = escapeAnnotation(annotation.message, githubAnnotationDataEscapes);
+  return `::${annotation.level} title=${title}::${message}`;
 }
