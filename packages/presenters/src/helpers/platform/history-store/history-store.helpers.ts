@@ -9,6 +9,7 @@ import {
   promisify,
 } from 'node:util';
 import {
+  authorizationHeaderKeyPattern,
   defaultHistoryPath,
   defaultHistoryRemote,
   gitMaxBufferBytes,
@@ -17,6 +18,8 @@ import {
   historyBranchPattern,
   historyCommitIdentity,
   historyCommitMessage,
+  historyPushAttempts,
+  missingConfigExitCode,
   missingRefExitCode,
   stagedChangesExitCode,
   temporaryClonePrefix,
@@ -27,6 +30,7 @@ import {
   type GitCommandResult,
   type GitHistoryLocation,
   type HistoryClone,
+  type HistoryCloneLocation,
   type HistoryStore,
   type HistoryStoreChange,
 } from './history-store.interfaces';
@@ -156,6 +160,23 @@ async function resolveRemoteUrl(remote: string): Promise<string> {
 }
 
 /**
+ * Copy the `http.<url>.extraheader` entries of the checkout into the local config of the clone, as actions/checkout keeps
+ * its token there instead of in the remote URL. Best effort: without an entry the remote may still accept the clone.
+ * The values go to git as arguments only and never into a message.
+ *
+ * @param clone folder of the temporary clone
+ */
+async function copyAuthorizationHeaders(clone: string): Promise<void> {
+  const {stdout} = await runGit(['config', '--get-regexp', authorizationHeaderKeyPattern], {cwd: process.cwd(), allowedExitCodes: [missingConfigExitCode]});
+  const entries = stdout.split('\n').filter(line => line.includes(' '));
+  for (const entry of entries) {
+    const separator = entry.indexOf(' ');
+    // eslint-disable-next-line no-await-in-loop -- git locks the config file, so the entries are added one after another
+    await runGit(['config', '--local', '--add', entry.slice(0, separator), entry.slice(separator + 1)], {cwd: clone});
+  }
+}
+
+/**
  * Copy the plain files of `source` into `target`, without folders and symbolic links
  *
  * @param source folder of the history in the clone
@@ -171,6 +192,61 @@ async function copyPlainFiles(source: string, target: string): Promise<void> {
 }
 
 /**
+ * Fetch the history branch into `FETCH_HEAD` of the clone, if the remote has it
+ *
+ * @param clone temporary clone, its remote and branch
+ * @param fetchOptions extra options of the fetch, e.g. its depth
+ */
+async function fetchBranch(clone: HistoryCloneLocation, fetchOptions: string[]): Promise<boolean> {
+  const listing = await runGit(['ls-remote', '--exit-code', '--heads', '--', clone.remoteUrl, clone.reference], {cwd: clone.directory, allowedExitCodes: [missingRefExitCode]});
+  if (listing.exitCode === missingRefExitCode) {
+    return false;
+  }
+
+  await runGit(['fetch', '--quiet', '--no-tags', ...fetchOptions, '--', clone.remoteUrl, clone.reference], {cwd: clone.directory});
+  return true;
+}
+
+/**
+ * Replay the commit of the clone onto the branch as another writer left it. A conflict aborts the rebase and rejects.
+ * The fetch is not shallow, so it reaches the commit the clone started from and the rebase replays only the new one.
+ *
+ * @param clone temporary clone with the commit of this run
+ */
+async function rebaseOntoRemote(clone: HistoryCloneLocation): Promise<void> {
+  if (!await fetchBranch(clone, [])) {
+    return;
+  }
+
+  try {
+    await runGit([...historyCommitIdentity, 'rebase', '--quiet', 'FETCH_HEAD'], {cwd: clone.directory});
+  } catch (error) {
+    await runGit(['rebase', '--abort'], {cwd: clone.directory});
+    throw error;
+  }
+}
+
+/**
+ * Push the commit of the clone, never forced. A rejected push, e.g. by a writer that pushed first, is rebased onto the
+ * branch and tried again, up to `historyPushAttempts` times in all.
+ *
+ * @param clone temporary clone with the commit of this run
+ * @param attempt number of this attempt, starting at 1
+ */
+async function pushWithRetry(clone: HistoryCloneLocation, attempt: number): Promise<void> {
+  try {
+    await runGit(['push', '--quiet', '--no-verify', '--', clone.remoteUrl, `HEAD:${clone.reference}`], {cwd: clone.directory});
+  } catch (error) {
+    if (attempt >= historyPushAttempts) {
+      throw new Error(`${error instanceof Error ? error.message : String(error)} (gave up after ${attempt} attempts)`, {cause: error});
+    }
+
+    await rebaseOntoRemote(clone);
+    await pushWithRetry(clone, attempt + 1);
+  }
+}
+
+/**
  * Run `work` in a fresh temporary clone of the history branch, which is removed afterwards whether it succeeds or not.
  * The clone has no commit when the branch does not exist yet, so its first commit starts the branch as an orphan.
  *
@@ -182,20 +258,14 @@ async function withHistoryClone(target: GitHistoryLocation, work: (clone: Histor
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), temporaryClonePrefix));
   try {
     await runGit(['init', '--quiet'], {cwd: directory});
-    const reference = `refs/heads/${target.branch}`;
-    const listing = await runGit(['ls-remote', '--exit-code', '--heads', '--', remoteUrl, reference], {cwd: directory, allowedExitCodes: [missingRefExitCode]});
-    const exists = listing.exitCode !== missingRefExitCode;
+    await copyAuthorizationHeaders(directory);
+    const clone = {directory, remoteUrl, reference: `refs/heads/${target.branch}`};
+    const exists = await fetchBranch(clone, ['--depth=1']);
     if (exists) {
-      await runGit(['fetch', '--quiet', '--depth=1', '--no-tags', '--', remoteUrl, reference], {cwd: directory});
       await runGit(['checkout', '--quiet', '--detach', 'FETCH_HEAD'], {cwd: directory});
     }
 
-    await work({
-      directory,
-      exists,
-      remoteUrl,
-      reference,
-    });
+    await work({...clone, exists});
   } finally {
     await fs.promises.rm(directory, {recursive: true, force: true});
   }
@@ -260,7 +330,7 @@ async function pushHistory(target: GitHistoryLocation, change: HistoryStoreChang
     }
 
     await runGit([...historyCommitIdentity, 'commit', '--quiet', '--no-verify', '--message', historyCommitMessage], {cwd: clone.directory});
-    await runGit(['push', '--quiet', '--no-verify', '--', clone.remoteUrl, `HEAD:${clone.reference}`], {cwd: clone.directory});
+    await pushWithRetry(clone, 1);
   });
 }
 

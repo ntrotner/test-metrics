@@ -88,18 +88,13 @@ export type GitHistoryLocation = {
 };
 
 /**
- * Temporary clone of the history branch that a pull or push works in
+ * Temporary clone of the history branch and where it fetches from and pushes to
  */
-export type HistoryClone = {
+export type HistoryCloneLocation = {
   /**
    * Folder of the clone
    */
   directory: string;
-
-  /**
-   * Whether the branch exists on the remote; without it the clone has no commit yet
-   */
-  exists: boolean;
 
   /**
    * Resolved URL of the remote
@@ -110,4 +105,14 @@ export type HistoryClone = {
    * Full name of the branch, `refs/heads/<branch>`
    */
   reference: string;
+};
+
+/**
+ * Temporary clone of the history branch that a pull or push works in
+ */
+export type HistoryClone = HistoryCloneLocation & {
+  /**
+   * Whether the branch exists on the remote; without it the clone has no commit yet
+   */
+  exists: boolean;
 };

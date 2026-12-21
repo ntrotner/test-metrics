@@ -39,9 +39,24 @@ export const gitPromptlessEnvironment = {
 export const missingRefExitCode = 2;
 
 /**
+ * Exit code of `git config --get-regexp` when no key matches
+ */
+export const missingConfigExitCode = 1;
+
+/**
+ * Keys of the authorization headers git sends to a remote, e.g. `http.https://github.com/.extraheader` of actions/checkout
+ */
+export const authorizationHeaderKeyPattern = String.raw`^http\.(.+\.)?extraheader$`;
+
+/**
  * Exit code of `git diff --cached --quiet` when something is staged
  */
 export const stagedChangesExitCode = 1;
+
+/**
+ * Pushes of one change in all, each after rebasing onto the writer that pushed first, before the store gives up
+ */
+export const historyPushAttempts = 3;
 
 /**
  * Prefix of the temporary clone of every call

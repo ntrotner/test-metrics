@@ -4,6 +4,7 @@ import {
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import {
   afterEach,
   beforeEach,
@@ -72,6 +73,47 @@ function writeRecords(sandbox: string, records: Record<string, string>): string 
   return directory;
 }
 
+/**
+ * Checkout of the user, whose `origin` is the remote and which holds a token the way actions/checkout stores it
+ */
+function userCheckout(sandbox: string, remoteUrl: string): string {
+  const checkout = path.join(sandbox, 'checkout');
+  gitOutput(['init', '--quiet', checkout]);
+  gitOutput(['remote', 'add', 'origin', remoteUrl], checkout);
+  gitOutput(['config', '--local', 'http.https://github.com/.extraheader', 'AUTHORIZATION: basic c2VjcmV0LXRva2Vu'], checkout);
+  return checkout;
+}
+
+/**
+ * Make the bare remote run `script` before it accepts a push
+ */
+function installPreReceiveHook(sandbox: string, script: string): void {
+  fs.writeFileSync(path.join(sandbox, 'remote.git', 'hooks', 'pre-receive'), `#!/bin/sh\n${script}\n`, {mode: 0o755});
+}
+
+/**
+ * Let another writer win the race: a second clone commits `records` to the history folder, and the next push to the
+ * remote finds the branch moved to that commit after the pusher fetched it, as when the other push lands first
+ */
+function raceWithOtherWriter(sandbox: string, remoteUrl: string, records: Record<string, string>): void {
+  const otherWriter = path.join(sandbox, 'other-writer');
+  gitOutput(['clone', '--quiet', '--branch', 'performance-history', remoteUrl, otherWriter]);
+  for (const [name, content] of Object.entries(records)) {
+    fs.writeFileSync(path.join(otherWriter, 'performance-history', name), content);
+  }
+
+  gitOutput(['add', '-A'], otherWriter);
+  gitOutput(['-c', 'user.name=Spec', '-c', 'user.email=spec@example.com', 'commit', '--quiet', '-m', 'other writer'], otherWriter);
+  gitOutput(['push', '--quiet', 'origin', 'HEAD:refs/heads/other-writer'], otherWriter);
+  const marker = path.join(sandbox, 'raced');
+  installPreReceiveHook(sandbox, [
+    `if [ ! -e '${marker}' ]; then`,
+    `  touch '${marker}'`,
+    '  env -u GIT_QUARANTINE_PATH -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES git update-ref refs/heads/performance-history refs/heads/other-writer',
+    'fi',
+  ].join('\n'));
+}
+
 describe('Git branch history store', () => {
   let sandbox: string;
   let remoteUrl: string;
@@ -88,6 +130,8 @@ describe('Git branch history store', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    execFileSync('chmod', ['-R', 'u+w', sandbox]);
     fs.rmSync(sandbox, {recursive: true, force: true});
   });
 
@@ -267,5 +311,77 @@ describe('Git branch history store', () => {
 
     await expect(store.push({directory, written: ['run-2.json'], deleted: []})).rejects.toThrow('gitBranchHistoryStore: git push failed');
     expect({afterSuccess, afterFailure: fs.readdirSync(path.join(sandbox, 'tmp'))}).toStrictEqual({afterSuccess: [], afterFailure: []});
+  });
+
+  it('should rebase onto a writer that pushed first and keep the records of both', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{"run":1}', 'run-2.json': '{"run":2}'});
+    const store = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl});
+    await store.push({directory, written: ['run-1.json'], deleted: []});
+    raceWithOtherWriter(sandbox, remoteUrl, {'run-other.json': '{"run":"other"}'});
+
+    await store.push({directory, written: ['run-2.json'], deleted: []});
+
+    expect(remoteBranch(sandbox, 'performance-history')).toStrictEqual({
+      files: ['performance-history/run-1.json', 'performance-history/run-2.json', 'performance-history/run-other.json'],
+      commits: '3',
+    });
+  });
+
+  it('should abort the rebase and reject when the writer that pushed first wrote the same record differently', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{"run":1}', 'run-2.json': '{"run":2}'});
+    const store = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl});
+    await store.push({directory, written: ['run-1.json'], deleted: []});
+    raceWithOtherWriter(sandbox, remoteUrl, {'run-2.json': '{"run":"other"}'});
+
+    await expect(store.push({directory, written: ['run-2.json'], deleted: []})).rejects.toThrow('gitBranchHistoryStore: git rebase failed');
+    expect({
+      remote: remoteBranch(sandbox, 'performance-history'),
+      temporary: fs.readdirSync(path.join(sandbox, 'tmp')),
+    }).toStrictEqual({
+      remote: {files: ['performance-history/run-1.json', 'performance-history/run-2.json'], commits: '2'},
+      temporary: [],
+    });
+  });
+
+  it('should reject a push to a read-only remote without credentials in the error and still pull from it', async () => {
+    seedBranch(sandbox, remoteUrl, 'performance-history');
+    const checkout = userCheckout(sandbox, remoteUrl);
+    vi.spyOn(process, 'cwd').mockReturnValue(checkout);
+    execFileSync('chmod', ['-R', 'a-w', path.join(sandbox, 'remote.git')]);
+    const directory = writeRecords(sandbox, {'run-3.json': '{"run":3}'});
+    const store = gitBranchHistoryStore({branch: 'performance-history'});
+
+    const push = store.push({directory, written: ['run-3.json'], deleted: []});
+
+    await expect(push).rejects.toThrow('gave up after 3 attempts');
+    await expect(push).rejects.not.toThrow(/secret-token|c2VjcmV0LXRva2Vu/);
+    await store.pull(directory);
+    expect(fs.readdirSync(directory).toSorted()).toStrictEqual(['run-1.json', 'run-2.json', 'run-3.json']);
+  });
+
+  it('should give the temporary clone the authorization headers of the checkout', async () => {
+    const checkout = userCheckout(sandbox, remoteUrl);
+    vi.spyOn(process, 'cwd').mockReturnValue(checkout);
+    const headers = path.join(sandbox, 'clone-headers.txt');
+    const templates = path.join(sandbox, 'templates');
+    fs.mkdirSync(path.join(templates, 'hooks'), {recursive: true});
+    fs.writeFileSync(path.join(templates, 'hooks', 'post-commit'), `#!/bin/sh\ngit config --local --get-regexp extraheader > '${headers}'\n`, {mode: 0o755});
+    vi.stubEnv('GIT_TEMPLATE_DIR', templates);
+    const directory = writeRecords(sandbox, {'run-1.json': '{}'});
+
+    await gitBranchHistoryStore({branch: 'performance-history'}).push({directory, written: ['run-1.json'], deleted: []});
+
+    expect(fs.readFileSync(headers, 'utf8')).toBe('http.https://github.com/.extraheader AUTHORIZATION: basic c2VjcmV0LXRva2Vu\n');
+  });
+
+  it('should give up after exactly 3 push attempts when the remote always rejects', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{}'});
+    const attempts = path.join(sandbox, 'attempts.log');
+    installPreReceiveHook(sandbox, `echo attempt >> '${attempts}'\necho rejected by policy >&2\nexit 1`);
+
+    const push = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl}).push({directory, written: ['run-1.json'], deleted: []});
+
+    await expect(push).rejects.toThrow('gave up after 3 attempts');
+    expect({attempts: fs.readFileSync(attempts, 'utf8'), branches: remoteBranchNames(sandbox)}).toStrictEqual({attempts: 'attempt\nattempt\nattempt\n', branches: ''});
   });
 });
