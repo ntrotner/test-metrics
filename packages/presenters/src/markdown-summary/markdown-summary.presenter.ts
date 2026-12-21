@@ -6,8 +6,6 @@ import {
   type BudgetViolation,
   type PresenterWriter,
   type ResultAccumulator,
-  type TargetMetric,
-  testCaseParent,
   formatBudgetSkip,
   formatBudgetViolation,
   Logger,
@@ -17,12 +15,18 @@ import {
   formatMetricValue,
 } from '../helpers/performance/format-metric-value';
 import {
+  type OrderedSummaryRow,
+  type SummaryRow,
+  repeatLabel,
+  SummaryRows,
+  testTitle,
+} from '../helpers/performance/summary-rows';
+import {
   type ComparisonReport,
   type StepComparison,
 } from '../comparison/comparison.interfaces';
 import {
   type MarkdownSummaryPresenterOptions,
-  type SummaryRow,
 } from './markdown-summary.interfaces';
 import {
   shortCommitLength,
@@ -75,7 +79,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   /**
    * Merged measurements per test and step
    */
-  private readonly rows = new Map<string, SummaryRow>();
+  private readonly rows = new SummaryRows();
 
   /**
    * Budget violations of the run, if budgets are configured
@@ -102,22 +106,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    * @inheritdoc
    */
   public async write(content: ResultAccumulator): Promise<boolean> {
-    for (const [caseId, steps] of Object.entries(content)) {
-      for (const [stepId, performance] of Object.entries(steps)) {
-        const key = `${caseId}|${stepId}`;
-        const row = this.rows.get(key) ?? {
-          caseId, stepId, name: performance.name, isTest: stepId === testCaseParent, start: performance.startMeasurement, end: performance.endMeasurement, values: {},
-        };
-        row.start = Math.min(row.start, performance.startMeasurement);
-        row.end = Math.max(row.end, performance.endMeasurement);
-        row.metadata ??= performance.metadata;
-        row.repeatEachIndex ??= performance.execution?.repeatEachIndex;
-
-        this.collectValues(row, performance.stopMetrics);
-        this.rows.set(key, row);
-      }
-    }
-
+    this.rows.add(content);
     return true;
   }
 
@@ -153,23 +142,6 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   }
 
   /**
-   * Keep the latest stop value of every numeric metric
-   *
-   * @param row merged test or step
-   * @param stopMetrics stop measurements of a chunk
-   */
-  private collectValues(row: SummaryRow, stopMetrics: TargetMetric[]): void {
-    for (const targetMetric of stopMetrics) {
-      for (const [metric, value] of Object.entries(targetMetric.metric)) {
-        // Pages describe the test better than workers or frames
-        if (typeof value === 'number' && (targetMetric.type === 'page' || !(metric in row.values))) {
-          row.values[metric] = value;
-        }
-      }
-    }
-  }
-
-  /**
    * Render the summary and write it
    */
   private async finish(): Promise<boolean> {
@@ -197,7 +169,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    */
   private render(report: ComparisonReport | undefined): string {
     const metrics = this.options.metrics ?? ['largestContentfulPaint', 'totalBlockingTime', 'JSHeapUsedSize', 'totalNetworkTransferSize'];
-    const rows = this.orderedRows();
+    const rows = this.rows.ordered();
     const verdictOf = new Map(report?.steps.map(step => [step.key, step]) ?? []);
 
     const header = ['Test / step', 'Duration', ...metrics.map(metric => metricLabels[metric] ?? metric), ...(report ? ['Verdict'] : [])];
@@ -230,7 +202,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    * @param rows ordered tests and steps
    * @param report comparison of the run
    */
-  private renderHighlights(rows: Array<{row: SummaryRow}>, report: ComparisonReport | undefined): string {
+  private renderHighlights(rows: OrderedSummaryRow[], report: ComparisonReport | undefined): string {
     const highlights = [`${rows.filter(({row}) => !row.isTest).length} step(s)`];
     if (report && report.status !== 'invalid-current-run') {
       const count = (status: StepComparison['status']) => report.steps.filter(step => step.kind === 'step' && step.status === status).length;
@@ -261,7 +233,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    * @param repeat repeat index of the test, if it was repeated
    */
   private renderRow(row: SummaryRow, metrics: string[], repeat: number | undefined): string[] {
-    const testName = repeat === undefined ? row.name.replace(/^ > /, '') : `${row.name.replace(/^ > /, '')} (repeat ${repeat + 1})`;
+    const testName = repeatLabel(testTitle(row), repeat);
     const name = row.isTest ? `**${cell(testName)}**` : cell(row.name);
     const values = metrics.map(metric => formatMetricValue(metric, row.values[metric]));
     return [name, formatMetricValue('entityDuration', row.end - row.start), ...values];
@@ -298,63 +270,5 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
       ? ''
       : ` (${change.relativeChange > 0 ? '+' : ''}${Math.round(change.relativeChange * percent)} % ${metricLabels[change.metric] ?? change.metric})`;
     return `${verdicts[step.status]}${cell(detail)}`;
-  }
-
-  /**
-   * Tests with their steps in order of execution, keyed like the entities of the comparison presenter.
-   * The comparison merges the repeats of a test into its first repeat, so every repeat refers to that one.
-   */
-  private orderedRows(): Array<{row: SummaryRow; key: string; repeat?: number | undefined}> {
-    const occurrences = new Map<string, number>();
-    const rows = [...this.rows.values()].toSorted((a, b) => a.start - b.start);
-    const repeats = this.repeatsOf(rows);
-    const keyed = rows.map(row => {
-      const occurrenceKey = `${row.caseId}|${row.name}`;
-      const occurrence = occurrences.get(occurrenceKey) ?? 0;
-      occurrences.set(occurrenceKey, occurrence + 1);
-      const repeat = repeats.get(row.caseId);
-      const caseKey = repeat?.firstCaseId ?? row.caseId;
-      return {row, key: row.isTest ? caseKey : `${caseKey}|${row.name}|${occurrence}`, repeat: repeat?.index};
-    });
-
-    // Group the steps below their test, tests in order of their start
-    const tests = keyed.filter(({row}) => row.isTest);
-    const orphans = keyed.filter(({row}) => !row.isTest && !tests.some(test => test.row.caseId === row.caseId));
-    return [
-      ...tests.flatMap(test => [test, ...keyed.filter(({row}) => !row.isTest && row.caseId === test.row.caseId)]),
-      ...orphans,
-    ];
-  }
-
-  /**
-   * Repeat index and first repeat of every test that ran more than once with `repeatEach`
-   *
-   * @param rows merged tests and steps
-   */
-  private repeatsOf(rows: SummaryRow[]): Map<string, {index: number; firstCaseId: string}> {
-    const testsByName = new Map<string, SummaryRow[]>();
-    for (const row of rows) {
-      if (row.isTest && row.repeatEachIndex !== undefined) {
-        testsByName.set(row.name, [...(testsByName.get(row.name) ?? []), row]);
-      }
-    }
-
-    const repeats = new Map<string, {index: number; firstCaseId: string}>();
-    for (const tests of testsByName.values()) {
-      if (tests.length < 2) {
-        continue;
-      }
-
-      const [first] = [...tests].toSorted((a, b) => (a.repeatEachIndex ?? 0) - (b.repeatEachIndex ?? 0));
-      if (first === undefined) {
-        continue;
-      }
-
-      for (const test of tests) {
-        repeats.set(test.caseId, {index: test.repeatEachIndex ?? 0, firstCaseId: first.caseId});
-      }
-    }
-
-    return repeats;
   }
 }
