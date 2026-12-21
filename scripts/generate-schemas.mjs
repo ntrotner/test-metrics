@@ -49,6 +49,13 @@ const schemaFiles = [
     formatVersion: 1,
     description: 'File of jsonAggregatePresenter, format version 1: the chunks merged into one object, keyed by test name and then by test or step name',
   },
+  {
+    name: 'timeline-data',
+    source: {path: 'packages/presenters/src/timeline-data/timeline-data.interfaces.ts', type: 'TimelineDataPoint'},
+    isArray: true,
+    formatVersion: 1,
+    description: 'File of timelineDataPresenter, format version 1: an array of data points, each with the numeric metrics of one measurement and the execution it belongs to',
+  },
 ];
 
 /**

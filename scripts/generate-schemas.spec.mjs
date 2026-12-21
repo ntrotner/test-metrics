@@ -61,6 +61,14 @@ const chunk = {
   },
 };
 
+const timelinePoint = {
+  labels: ['JSHeapUsedSize'],
+  name: 'test',
+  execution: 'test-id',
+  timestamp: 0,
+  values: [1],
+};
+
 describe('generate-schemas', () => {
   let generated;
 
@@ -93,12 +101,12 @@ describe('generate-schemas', () => {
     }
   });
 
-  it('marks the chunk and the aggregate as format version 1', () => {
-    const versions = ['chunk.schema.json', 'aggregate.schema.json'].map(fileName => ({
+  it('marks the chunk, the aggregate and the timeline data as format version 1', () => {
+    const versions = ['chunk.schema.json', 'aggregate.schema.json', 'timeline-data.schema.json'].map(fileName => ({
       keyword: generated[fileName]['x-format-version'],
       described: generated[fileName].description.includes('format version 1'),
     }));
-    assert.deepEqual(versions, [{keyword: 1, described: true}, {keyword: 1, described: true}]);
+    assert.deepEqual(versions, [{keyword: 1, described: true}, {keyword: 1, described: true}, {keyword: 1, described: true}]);
   });
 
   it('accepts a chunk file with custom metric keys and unknown fields', () => {
@@ -115,5 +123,15 @@ describe('generate-schemas', () => {
     const validate = createValidator().compile(generated['chunk.schema.json']);
     const {name: _name, ...nameless} = chunk['test > step']['test > step'];
     assert.deepEqual([validate(chunk), validate([{test: {test: nameless}}])], [false, false]);
+  });
+
+  it('accepts a timeline data file with unknown fields', () => {
+    const validate = createValidator().compile(generated['timeline-data.schema.json']);
+    assert.equal(validate([timelinePoint, {...timelinePoint, futureField: true}]), true, JSON.stringify(validate.errors));
+  });
+
+  it('rejects a timeline data file that is no array and a point with a string number', () => {
+    const validate = createValidator().compile(generated['timeline-data.schema.json']);
+    assert.deepEqual([validate(timelinePoint), validate([{...timelinePoint, values: ['1']}])], [false, false]);
   });
 });
