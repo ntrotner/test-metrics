@@ -14,7 +14,6 @@ import {
 import {
   acceptSnapshot,
   createSnapshotRecorder,
-  snapshotByteSize,
 } from './snapshot.helpers';
 
 const enabled: SnapshotOptions = {enabled: true, maxBytes: 64};
@@ -28,10 +27,6 @@ describe('snapshot helpers', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  it('should count the size of a snapshot in UTF-8 bytes of its JSON, not in characters', () => {
-    expect([snapshotByteSize('abc'), snapshotByteSize('€'), snapshotByteSize({a: [1]})]).toStrictEqual([5, 5, 9]);
   });
 
   it('should accept a snapshot of exactly maxBytes without a warning', () => {

@@ -1,27 +1,15 @@
 import {
-  Logger,
-  type Snapshot,
-} from '@test-metrics/core';
-import {
-  reservedSnapshotKeys,
-} from './snapshot.consts';
-import {
   isJsonValue,
-} from './snapshot.guards';
+  Logger,
+  reservedSnapshotKeys,
+  type Snapshot,
+  snapshotByteSize,
+} from '@test-metrics/core';
 import {
   type CollectingSnapshotRecorder,
   type SnapshotCandidate,
   type SnapshotRecorderSettings,
 } from './snapshot.interfaces';
-
-/**
- * Size of a snapshot as it is written: the UTF-8 bytes of its JSON, so a multi-byte character counts more than once
- *
- * @param value snapshot that already passed `isJsonValue`
- */
-export function snapshotByteSize(value: Snapshot): number {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
-}
 
 function checkedCopy({name, value, maxBytes, target}: SnapshotCandidate): Snapshot | undefined {
   if (!isJsonValue(value)) {

@@ -1,4 +1,8 @@
 import {
+  isSnapshotMap,
+  reservedSnapshotKeys,
+} from '@test-metrics/core';
+import {
   runRecordVersion,
 } from './comparison.consts';
 import {
@@ -27,12 +31,13 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Whether parsed snapshots of an entity are an object per target, the values within were validated when they were recorded
+ * Whether parsed snapshots of an entity are the snapshots of each target, checked again as a run record from disk is
+ * untrusted: no reserved target, and every snapshot as the recorder accepts it
  *
  * @param value parsed snapshots
  */
 function isSnapshotsPerTarget(value: unknown): value is NonNullable<EntitySummary['snapshots']> {
-  return isObject(value) && Object.values(value).every(snapshots => isObject(snapshots));
+  return isObject(value) && Object.entries(value).every(([target, snapshots]) => !reservedSnapshotKeys.has(target) && isSnapshotMap(snapshots));
 }
 
 /**

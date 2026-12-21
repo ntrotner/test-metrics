@@ -1,6 +1,7 @@
 import {
   type Snapshot,
-} from '@test-metrics/core';
+  type SnapshotMap,
+} from '../../../types';
 import {
   maxSnapshotDepth,
   reservedSnapshotKeys,
@@ -67,4 +68,15 @@ function isJsonAt(value: unknown, depth: number, walk: SnapshotWalk): value is S
  */
 export function isJsonValue(value: unknown): value is Snapshot {
   return isJsonAt(value, 0, {ancestors: new Set(), passedDepths: new WeakMap()});
+}
+
+/**
+ * Whether a value is the snapshots of one target: a plain object whose names are neither empty nor reserved and whose
+ * values pass `isJsonValue`, as the recorder accepts them; a run record read from disk is checked with it again
+ *
+ * @param value snapshots of one target, still untrusted
+ */
+export function isSnapshotMap(value: unknown): value is SnapshotMap {
+  return isPlainObject(value)
+    && Object.entries(value).every(([name, snapshot]) => name !== '' && !reservedSnapshotKeys.has(name) && isJsonValue(snapshot));
 }
