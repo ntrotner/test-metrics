@@ -8,6 +8,7 @@ import {
   it,
 } from 'node:test';
 import {
+  checkConfigMetrics,
   checkExpectedFailure,
   checkExpectedMetrics,
   expectedFailures,
@@ -167,6 +168,22 @@ describe('e2e', () => {
       assert.deepEqual(checkExpectedMetrics(config, expectation, coverageAggregate({jsUnusedBytes: '120', cssUnusedBytes: null})), [
         `${config}: example-json-aggregate.json has no jsUnusedBytes above 0`,
         `${config}: example-json-aggregate.json has no cssUnusedBytes above 0`,
+      ]);
+    });
+  });
+
+  describe('checkConfigMetrics', () => {
+    it('skips the metrics of a missing report, whose file the report check already names', () => {
+      assert.deepEqual(checkConfigMetrics('playwright.config.ts', undefined), []);
+    });
+
+    it('skips a config without expected metrics', () => {
+      assert.deepEqual(checkConfigMetrics('playwright.multi-worker.config.ts', coverageAggregate({})), []);
+    });
+
+    it('checks the report of a config with expected metrics', () => {
+      assert.deepEqual(checkConfigMetrics('playwright.config.ts', coverageAggregate({jsUnusedBytes: 120})), [
+        'playwright.config.ts: example-json-aggregate.json has no cssUnusedBytes above 0',
       ]);
     });
   });

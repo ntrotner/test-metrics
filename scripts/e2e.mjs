@@ -199,6 +199,23 @@ export function checkExpectedMetrics(config, {file, metrics}, document) {
 }
 
 /**
+ * Failures of the metrics a config has to measure; none for a config without an expectation or a missing report,
+ * as the check of the report files already names the missing file
+ *
+ * @param {string} config file name of the config
+ * @param {unknown} document parsed JSON of the report of `expectedMetrics`, undefined if the file is missing
+ * @returns {string[]} failures
+ */
+export function checkConfigMetrics(config, document) {
+  const expectation = expectedMetrics[config];
+  if (!expectation || document === undefined) {
+    return [];
+  }
+
+  return checkExpectedMetrics(config, expectation, document);
+}
+
+/**
  * Run a command with the output of the terminal, its exit code
  *
  * @param {string} command executable
@@ -336,11 +353,9 @@ function runConfigs(scratchDir) {
       failures.push(`${config}: report ${missing} was not written`);
     }
 
-    const metricExpectation = expectedMetrics[config];
-    const metricsFile = metricExpectation && path.join(scratchDir, metricExpectation.file);
-    if (metricsFile && fs.existsSync(metricsFile)) {
-      failures.push(...checkExpectedMetrics(config, metricExpectation, JSON.parse(fs.readFileSync(metricsFile, 'utf8'))));
-    }
+    const metricsFile = expectedMetrics[config] && path.join(scratchDir, expectedMetrics[config].file);
+    const document = metricsFile && fs.existsSync(metricsFile) ? JSON.parse(fs.readFileSync(metricsFile, 'utf8')) : undefined;
+    failures.push(...checkConfigMetrics(config, document));
   }
 
   return failures;
