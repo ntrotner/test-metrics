@@ -167,7 +167,6 @@ export class PerformanceCollector {
    *
    * @param name title of the step the mark is reported as
    */
-  // fallow-ignore-next-line unused-class-member -- withPerformance calls it from its captureState fixture, typed only by test.extend
   public async mark(name: string): Promise<void> {
     try {
       await this.beginStep(name, true);
