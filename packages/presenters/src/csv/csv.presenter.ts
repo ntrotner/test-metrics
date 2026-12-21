@@ -1,14 +1,15 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import {
   type PresenterWriter,
   type ResultAccumulator,
-  Logger,
 } from '@test-metrics/core';
 import {
   defaultSummaryMetrics,
   SummaryRows,
 } from '../helpers/performance/summary-rows';
+import {
+  ReportFile,
+} from '../helpers/platform/report-file';
 import {
   renderCsv,
 } from './csv.template';
@@ -25,15 +26,15 @@ export class CsvPresenter implements PresenterWriter {
    */
   private readonly rows = new SummaryRows();
 
-  private readonly filePath: string;
-
-  /**
-   * Result of closing, to write the file only once
-   */
-  private closing: Promise<boolean> | undefined;
+  private readonly file: ReportFile;
 
   constructor(private readonly options: CsvPresenterOptions) {
-    this.filePath = path.join(options.outputDir, options.outputFile);
+    this.file = new ReportFile({
+      filePath: path.join(options.outputDir, options.outputFile),
+      description: 'CSV report',
+      render: () => renderCsv({rows: this.rows.ordered(), metrics: this.options.metrics ?? defaultSummaryMetrics}),
+      createDirectory: true,
+    });
   }
 
   /**
@@ -48,31 +49,13 @@ export class CsvPresenter implements PresenterWriter {
    * @inheritdoc
    */
   public async close(): Promise<boolean> {
-    this.closing ??= this.finish();
-    return this.closing;
+    return this.file.close();
   }
 
   /**
    * @inheritdoc
    */
   public async delete(): Promise<boolean> {
-    await this.close();
-    fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
-    return true;
-  }
-
-  /**
-   * Render the CSV and write it
-   */
-  private async finish(): Promise<boolean> {
-    try {
-      const csv = renderCsv({rows: this.rows.ordered(), metrics: this.options.metrics ?? defaultSummaryMetrics});
-      await fs.promises.mkdir(this.options.outputDir, {recursive: true});
-      await fs.promises.writeFile(this.filePath, csv);
-      return true;
-    } catch (error) {
-      Logger.error(`Failed to write CSV report: ${String(error)}`);
-      return false;
-    }
+    return this.file.delete();
   }
 }

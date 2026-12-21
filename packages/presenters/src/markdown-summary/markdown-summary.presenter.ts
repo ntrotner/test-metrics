@@ -8,7 +8,6 @@ import {
   type ResultAccumulator,
   formatBudgetSkip,
   formatBudgetViolation,
-  Logger,
   percent,
 } from '@test-metrics/core';
 import {
@@ -22,6 +21,9 @@ import {
   SummaryRows,
   testTitle,
 } from '../helpers/performance/summary-rows';
+import {
+  ReportFile,
+} from '../helpers/platform/report-file';
 import {
   type ComparisonReport,
   type StepComparison,
@@ -92,15 +94,16 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    */
   private skipped: BudgetSkip[] = [];
 
-  private readonly filePath: string;
-
-  /**
-   * Result of closing, to write the summary only once
-   */
-  private closing: Promise<boolean> | undefined;
+  private readonly file: ReportFile;
 
   constructor(private readonly options: MarkdownSummaryPresenterOptions) {
-    this.filePath = path.join(options.outputDir, options.outputFile);
+    this.file = new ReportFile({
+      filePath: path.join(options.outputDir, options.outputFile),
+      description: 'markdown summary',
+      render: async () => this.render(await this.options.comparison?.getReport()),
+      createDirectory: false,
+      afterWrite: async markdown => this.appendStepSummary(markdown),
+    });
   }
 
   /**
@@ -129,37 +132,25 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    * @inheritdoc
    */
   public async close(): Promise<boolean> {
-    this.closing ??= this.finish();
-    return this.closing;
+    return this.file.close();
   }
 
   /**
    * @inheritdoc
    */
   public async delete(): Promise<boolean> {
-    await this.close();
-    fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
-    return true;
+    return this.file.delete();
   }
 
   /**
-   * Render the summary and write it
+   * Append the summary to the job summary of GitHub Actions, unless `githubStepSummary` is false
+   *
+   * @param markdown the written summary
    */
-  private async finish(): Promise<boolean> {
-    try {
-      const report = await this.options.comparison?.getReport();
-      const markdown = this.render(report);
-      await fs.promises.writeFile(this.filePath, markdown);
-
-      const stepSummary = process.env['GITHUB_STEP_SUMMARY'];
-      if (stepSummary && (this.options.githubStepSummary ?? true)) {
-        await fs.promises.appendFile(stepSummary, `${markdown}\n`);
-      }
-
-      return true;
-    } catch (error) {
-      Logger.error(`Failed to write markdown summary: ${String(error)}`);
-      return false;
+  private async appendStepSummary(markdown: string): Promise<void> {
+    const stepSummary = process.env['GITHUB_STEP_SUMMARY'];
+    if (stepSummary && (this.options.githubStepSummary ?? true)) {
+      await fs.promises.appendFile(stepSummary, `${markdown}\n`);
     }
   }
 
