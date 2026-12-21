@@ -101,6 +101,11 @@ export class ComparisonPresenter implements PresenterWriter {
   private shardGroupFile: string | undefined;
 
   /**
+   * Condensed run compared instead of the json chunks written to this presenter, e.g. the merged shards of a CI run
+   */
+  private adoptedRun: RunSummary | undefined;
+
+  /**
    * Result of closing, to generate the reports only once
    */
   private closing: Promise<boolean> | undefined;
@@ -190,6 +195,18 @@ export class ComparisonPresenter implements PresenterWriter {
   }
 
   /**
+   * Compare an already condensed run, e.g. the merged shards of a CI run, instead of the json chunks written to this presenter.
+   * Its record is written under its own file name, so adopting a run of the same name again replaces the record, and the
+   * shard group the run was merged from is never its baseline. Call it before resolving budget rules or closing.
+   *
+   * @param run condensed run without a shard
+   */
+  public adoptRun(run: RunSummary): void {
+    this.adoptedRun = run;
+    this.shardGroupFile = run.file;
+  }
+
+  /**
    * Resolve the baselines of relative budget rules from the compact records of previous runs.
    * The current run is never part of its own baseline, and the required metrics of the comparison don't apply.
    *
@@ -204,7 +221,7 @@ export class ComparisonPresenter implements PresenterWriter {
    * Remove current run from the history and the generated reports
    */
   public async delete(): Promise<boolean> {
-    if (!this.jsonChunkPresenter) {
+    if (!this.jsonChunkPresenter && !this.adoptedRun) {
       // Reports in the output directory belong to a previous run
       return true;
     }
@@ -280,17 +297,12 @@ export class ComparisonPresenter implements PresenterWriter {
    * Close the current run and write the reports
    */
   private async finish(): Promise<boolean> {
-    if (!this.jsonChunkPresenter || !this.stagingDir) {
-      // Nothing was measured, so there is nothing to compare
-      return true;
-    }
-
     try {
-      if (!await this.jsonChunkPresenter.close()) {
-        return false;
+      const loaded = await this.currentRun();
+      if (typeof loaded === 'boolean') {
+        return loaded;
       }
 
-      const loaded = await readStagedRun(path.join(this.stagingDir, this.runFile), this.runFile, this.settings.bandPercentile);
       if ('run' in loaded) {
         await fs.promises.writeFile(this.getRunPath(), JSON.stringify(toRunRecord(loaded.run)));
         await this.pruneHistory(loaded.run);
@@ -306,8 +318,31 @@ export class ComparisonPresenter implements PresenterWriter {
       Logger.error(`Failed to compare runs: ${String(error)}`);
       return false;
     } finally {
-      fs.rmSync(this.stagingDir, {recursive: true, force: true});
+      if (this.stagingDir !== undefined) {
+        fs.rmSync(this.stagingDir, {recursive: true, force: true});
+      }
     }
+  }
+
+  /**
+   * Condensed current run: the adopted one, or the one staged as json chunks
+   *
+   * @returns true if nothing was measured, so there is nothing to compare, false if the staged chunks could not be written
+   */
+  private async currentRun(): Promise<LoadedRun | boolean> {
+    if (this.adoptedRun !== undefined) {
+      return {run: this.adoptedRun};
+    }
+
+    if (!this.jsonChunkPresenter || !this.stagingDir) {
+      return true;
+    }
+
+    if (!await this.jsonChunkPresenter.close()) {
+      return false;
+    }
+
+    return readStagedRun(path.join(this.stagingDir, this.runFile), this.runFile, this.settings.bandPercentile);
   }
 
   /**
@@ -413,6 +448,6 @@ export class ComparisonPresenter implements PresenterWriter {
   }
 
   private getRunPath(): string {
-    return path.join(this.options.historyDir, this.runFile);
+    return path.join(this.options.historyDir, this.adoptedRun?.file ?? this.runFile);
   }
 }

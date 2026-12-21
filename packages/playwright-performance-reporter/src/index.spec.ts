@@ -6,17 +6,19 @@ import {
 import * as publicApi from '.';
 
 describe('Public API', () => {
-  it('should export the same values as before the workspace split', () => {
-    // Exports before the workspace split, which must not change
+  it('should export the values of before the workspace split and the shard merge', () => {
+    // Exports before the workspace split, which must not change, and the shard merge
     expect(Object.keys(publicApi).toSorted()).toStrictEqual([
       'HookOrderToMeasurementOffsetOrder',
       'HookOrderToMeasurementOrder',
       'HookOrderToMetricOrder',
+      'MergeShardsError',
       'default',
       'defaultDebuggingPort',
       'defaultOptions',
       'hookOrder',
       'hooks',
+      'mergeShards',
       'nativeChromiumObservers',
       'nativeChromiumPlugins',
       'nativePresenters',

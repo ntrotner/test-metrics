@@ -13,3 +13,19 @@ export {
 export {
   classifyMetric,
 } from './helpers/performance/classify-metric';
+export type * from './helpers/performance/merge-runs/merge-runs.interfaces';
+export {
+  isObject,
+  isRunRecord,
+  isShardPosition,
+} from './comparison/comparison.guards';
+export {
+  ComparisonPresenter,
+} from './comparison/comparison.presenter';
+export type {
+  MarkdownSummaryPresenter,
+} from './markdown-summary/markdown-summary.presenter';
+export {
+  mergeRuns,
+  shardGroupFileOf,
+} from './helpers/performance/merge-runs';
