@@ -134,6 +134,9 @@ importers:
       '@test-metrics/presenters':
         specifier: workspace:*
         version: link:../presenters
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
       devtools-protocol:
         specifier: 0.0.1769413
         version: 0.0.1769413
