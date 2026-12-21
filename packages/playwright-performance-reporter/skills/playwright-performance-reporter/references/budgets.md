@@ -10,6 +10,7 @@ budgets: {
   rules: [
     {metric: 'largestContentfulPaint', max: 2500},                         // static limit, every execution
     {metric: 'cumulativeLayoutShift', max: 0.1, namePattern: '*checkout*'}, // glob on the test or step name
+    {metric: 'jsUnusedPercent', max: 60},                                  // needs the coverage observer
     {metric: 'largestContentfulPaint', max: 2500, aggregate: 'p75'},       // condense repeats first
     {metric: 'largestContentfulPaint', relative: {max: 0.1}},              // at most 10% above the baseline
     {metric: 'performanceScore', relative: {min: 0.05}, aggregate: 'median'},
