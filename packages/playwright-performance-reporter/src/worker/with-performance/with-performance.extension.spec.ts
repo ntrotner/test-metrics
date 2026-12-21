@@ -160,6 +160,10 @@ describe('withPerformance', () => {
     const base = new PlaywrightTestFixture();
     const test = withPerformance(base.test, options);
     const [collectorFixture] = base.collectorFixture;
+    const calls: string[] = [];
+    mockCollector.stepBegin.mockImplementationOnce(() => calls.push('stepBegin'));
+    mockCollector.mark.mockImplementationOnce(() => calls.push('mark'));
+    mockCollector.stepEnd.mockImplementationOnce(() => calls.push('stepEnd'));
     const logIn = async (captureState: (name: string) => Promise<void>): Promise<void> => {
       await test.step('Log in', async () => captureState('after-login'));
     };
@@ -168,10 +172,7 @@ describe('withPerformance', () => {
       await base.captureStateFixture({performanceCollector}, logIn);
     }, {attach: vi.fn()});
 
-    const [stepBegin] = mockCollector.stepBegin.mock.invocationCallOrder;
-    const [mark] = mockCollector.mark.mock.invocationCallOrder;
-    const [stepEnd] = mockCollector.stepEnd.mock.invocationCallOrder;
-    expect([stepBegin! < mark!, mark! < stepEnd!]).toStrictEqual([true, true]);
+    expect(calls).toStrictEqual(['stepBegin', 'mark', 'stepEnd']);
   });
 
   it('should not capture the state once the test released its collector', async () => {
