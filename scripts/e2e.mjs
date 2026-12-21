@@ -5,6 +5,9 @@
  * scratch folder `example/.e2e/playwright-<version>/`, runs the example configs there and fails on a
  * non-zero exit of Playwright or a report file that one of the configs declares but that was not written.
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
+ * A config of `historyStoreRuns` runs twice with its local history removed in between, and its second comparison has
+ * to find the first run as its baseline, restored by the history store.
+ * The type declarations of the installed tarball have to export the names of `publicDeclarations`.
  *
  * Usage: node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]
  * Without the version flag, the version of `@playwright/test` installed for the reporter is used.
@@ -34,31 +37,79 @@ const configs = [
   'playwright.multi-worker.config.ts',
   'playwright.fixture-mode.config.ts',
   'playwright.budget-failure.config.ts',
+  'playwright.history-store.config.ts',
 ];
 
 /**
+ * Start of a line logged by `Logger.error`, so that an annotation, which carries the same message, does not stand in
+ * for the log line
+ */
+const loggedError = String.raw`^\[PerformanceLogger] \[[^\]]+] \[error] `;
+
+/**
  * Configs whose run has to fail although their tests pass, with the output of every reason, the results of
- * Playwright's JSON reporter that tell it from a failing test, and the content each named report file has to match
+ * Playwright's JSON reporter that tell it from a failing test, the content each named report file has to match and
+ * the environment variables of the run.
+ * The budget failure config runs with `GITHUB_ACTIONS=true`, so its violations are annotated as well; on GitHub
+ * Actions these annotations show on the run although the expected failure keeps the job green.
  */
 export const expectedFailures = {
   'playwright.budget-failure.config.ts': {
     reasons: [
       // The static budget
-      /Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:/,
+      new RegExp(String.raw`${loggedError}Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:`, 'm'),
       // The relative budget, against the committed baseline runs
-      /Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)/,
+      new RegExp(String.raw`${loggedError}Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) `
+        + String.raw`\(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)`, 'm'),
+      // The annotation of the static budget
+      /^::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:/m,
+      // The annotation of the relative budget, with its `%` escaped as `%25`
+      /^::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50%25 allowed, change \+[\d.]+%25, median of 3 run\(s\)/m,
     ],
     results: 'example-budget-failure-results.json',
     reportContents: {
       'example-budget-failure-junit.xml': /<failure [^>]*type="BudgetViolation"/,
     },
+    env: {GITHUB_ACTIONS: 'true'},
   },
 };
 
 /**
+ * Configs whose history store has to restore the first run for the second: the local history folder, the folder that
+ * stands in for the remote store, and the comparison report of the second run
+ */
+const historyStoreRuns = {
+  'playwright.history-store.config.ts': {
+    historyDir: 'performance-history-store',
+    remoteDir: 'performance-history-store-remote',
+    report: 'example-history-store-comparison.json',
+  },
+};
+
+/**
+ * Names that the type declarations of the packed reporter have to export, as the bundler drops a type it can't follow
+ */
+const publicDeclarations = [
+  'gitBranchHistoryStore',
+  'HistoryStore',
+  'HistoryStoreChange',
+  'GitBranchHistoryStoreOptions',
+];
+
+/**
+ * A declaration that exports its own name, e.g. `export declare function gitBranchHistoryStore(`
+ */
+const exportedDeclarationPattern = /^export\s+(?:declare\s+)?(?:function|const|let|class|enum|type|interface)\s+(\w+)/gm;
+
+/**
+ * A list of exported names, e.g. `export { type HistoryStore, PerformanceReporter as default }`
+ */
+const exportListPattern = /^export\s*{([^}]*)}/gm;
+
+/**
  * Options of the presenters that name a written report file
  */
-const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile):\s*'([^']+)'/g;
+const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile|\bfile):\s*'([^']+)'/g;
 
 /**
  * Relative imports of a config, e.g. its shared reporter options
@@ -178,6 +229,72 @@ export function checkExpectedFailure(config, {reasons, reportContents}, {status,
 }
 
 /**
+ * Failures of the second run of a history store config: its comparison report has to name at least one baseline run,
+ * which only the store can have restored, as the local history was removed before the run
+ *
+ * @param {string} config file name of the config
+ * @param {string | undefined} report contents of the comparison report of the second run, undefined if it is missing
+ * @returns {string[]} failures
+ */
+export function checkHistoryStoreRun(config, report) {
+  if (report === undefined) {
+    return [`${config}: the comparison report of the second run is missing`];
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(report);
+  } catch {
+    return [`${config}: the comparison report of the second run is not valid JSON`];
+  }
+
+  const status = parsed?.status;
+  const baselineRuns = Array.isArray(parsed?.baselineRuns) ? parsed.baselineRuns.length : 0;
+  if ((status === 'ok' || status === 'low-confidence') && baselineRuns > 0) {
+    return [];
+  }
+
+  return [`${config}: the second run reports status ${status} with ${baselineRuns} baseline run(s), but the store has to restore the first run`];
+}
+
+/**
+ * Failures of the type declarations of the packed reporter: every name has to be exported, either by its own
+ * declaration or in an export list, as a name that is only declared can't be imported by a user
+ *
+ * @param {string} file path of the declarations, for the messages
+ * @param {string | undefined} declarations contents of the declarations, undefined if they are missing
+ * @param {string[]} names names that have to be exported
+ * @returns {string[]} failures
+ */
+export function checkPublicDeclarations(file, declarations, names) {
+  if (declarations === undefined) {
+    return [`${file}: the declarations are missing`];
+  }
+
+  const exported = new Set([...declarations.matchAll(exportedDeclarationPattern)].map(([, name]) => name));
+  for (const [, list] of declarations.matchAll(exportListPattern)) {
+    for (const entry of list.split(',')) {
+      const name = entry.trim().replace(/^type\s+/, '').split(/\s+as\s+/).at(-1);
+      exported.add(name);
+    }
+  }
+
+  return names.filter(name => !exported.has(name)).map(name => `${file}: does not export ${name}`);
+}
+
+/**
+ * Environment variables of the run of a config: those of the expected failure over the given ones, which are left
+ * as they are for any other config
+ *
+ * @param {{env?: Record<string, string>} | undefined} expectation entry of `expectedFailures`, if the config has one
+ * @param {NodeJS.ProcessEnv} environment environment variables of the suite
+ * @returns {NodeJS.ProcessEnv} environment variables of the run
+ */
+export function runEnvironment(expectation, environment) {
+  return {...environment, ...expectation?.env};
+}
+
+/**
  * Run a command with the output of the terminal, its exit code
  *
  * @param {string} command executable
@@ -195,11 +312,17 @@ function run(command, args, cwd) {
  * @param {string} command executable
  * @param {string[]} args arguments
  * @param {string} cwd working directory
+ * @param {NodeJS.ProcessEnv} env environment variables of the command
  * @returns {{status: number, output: string}} exit code and standard output
  */
-function runAndCapture(command, args, cwd) {
+function runAndCapture(command, args, cwd, env) {
   console.log(`\n$ ${command} ${args.join(' ')}  (in ${path.relative(rootDir, cwd) || '.'})`);
-  const {status, stdout} = spawnSync(command, args, {cwd, stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8'});
+  const {status, stdout} = spawnSync(command, args, {
+    cwd,
+    env,
+    stdio: ['inherit', 'pipe', 'inherit'],
+    encoding: 'utf8',
+  });
   process.stdout.write(stdout ?? '');
   return {status: status ?? 1, output: stdout ?? ''};
 }
@@ -216,16 +339,6 @@ function readResults(file) {
   } catch {
     return undefined;
   }
-}
-
-/**
- * Content of a file, or undefined if it is missing
- *
- * @param {string} file path of the file
- * @returns {string | undefined} content
- */
-function readReport(file) {
-  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
 }
 
 /**
@@ -295,6 +408,39 @@ function prepareScratch(version, withDeps) {
 }
 
 /**
+ * Contents of a file, or undefined if it is missing
+ *
+ * @param {string} file path of the file
+ * @returns {string | undefined} contents
+ */
+function readOptional(file) {
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
+}
+
+/**
+ * Run a history store config twice from an empty remote, with the local history and the report removed before each run
+ *
+ * @param {string} config file name of the config
+ * @param {{historyDir: string, remoteDir: string, report: string}} expectation entry of `historyStoreRuns`
+ * @param {string[]} args arguments of `npx`
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runHistoryStoreConfig(config, {historyDir, remoteDir, report}, args, scratchDir) {
+  fs.rmSync(path.join(scratchDir, remoteDir), {recursive: true, force: true});
+  for (const attempt of ['first', 'second']) {
+    fs.rmSync(path.join(scratchDir, historyDir), {recursive: true, force: true});
+    fs.rmSync(path.join(scratchDir, report), {force: true});
+    const status = run('npx', args, scratchDir);
+    if (status !== 0) {
+      return [`${config}: the ${attempt} run exited with ${status}`];
+    }
+  }
+
+  return checkHistoryStoreRun(config, readOptional(path.join(scratchDir, report)));
+}
+
+/**
  * Run every config and collect what failed
  *
  * @param {string} scratchDir folder prepared by `prepareScratch`
@@ -310,10 +456,13 @@ function runConfigs(scratchDir) {
 
     const args = ['--no-install', 'playwright', 'test', '--config', config];
     const expectation = expectedFailures[config];
-    if (expectation) {
-      const {status, output} = runAndCapture('npx', args, scratchDir);
+    const historyStoreRun = historyStoreRuns[config];
+    if (historyStoreRun) {
+      failures.push(...runHistoryStoreConfig(config, historyStoreRun, args, scratchDir));
+    } else if (expectation) {
+      const {status, output} = runAndCapture('npx', args, scratchDir, runEnvironment(expectation, process.env));
       const results = readResults(path.join(scratchDir, expectation.results));
-      const written = Object.fromEntries(Object.keys(expectation.reportContents).map(report => [report, readReport(path.join(scratchDir, report))]));
+      const written = Object.fromEntries(Object.keys(expectation.reportContents).map(report => [report, readOptional(path.join(scratchDir, report))]));
       failures.push(...checkExpectedFailure(config, expectation, {
         status, output, results, reports: written,
       }));
@@ -337,7 +486,11 @@ function main(args) {
   const version = resolvePlaywrightVersion(playwrightVersion);
   console.log(`E2e suite against @playwright/test@${version}`);
   const scratchDir = prepareScratch(version, withDeps);
-  const failures = runConfigs(scratchDir);
+  const declarationsFile = path.join(scratchDir, 'node_modules', 'playwright-performance-reporter', 'lib', 'index.d.ts');
+  const failures = [
+    ...checkPublicDeclarations(path.relative(rootDir, declarationsFile), readOptional(declarationsFile), publicDeclarations),
+    ...runConfigs(scratchDir),
+  ];
   if (failures.length > 0) {
     console.error(`\nE2e suite failed against @playwright/test@${version}:\n${failures.map(failure => `- ${failure}`).join('\n')}`);
     return 1;

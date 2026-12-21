@@ -21,6 +21,7 @@ import {
   evaluateBudgets,
   formatBudgetSkip,
   formatBudgetViolation,
+  formatGithubAnnotation,
   globToRegExp,
   isRelativeBudgetRule,
   validateBudgetRules,
@@ -455,6 +456,92 @@ describe('Budget helpers', () => {
       expect(formatBudgetSkip({
         metric: 'lcp', namePattern: 'Open*', aggregate: 'p95', relative: {min: 0.1}, condition: 'unthrottled', baselineRuns: 0, reason: 'No presenter resolves baselines',
       })).toStrictEqual('Budget rule skipped: metric "lcp" p95 relative to the baseline has no baseline under "unthrottled": No presenter resolves baselines (tests: "Open*")');
+    });
+  });
+
+  describe('formatGithubAnnotation', () => {
+    it('should write a workflow command for each level', () => {
+      expect([
+        formatGithubAnnotation({level: 'error', title: 'Budget violation', message: 'too slow'}),
+        formatGithubAnnotation({level: 'warning', title: 'Budget violation', message: 'too slow'}),
+        formatGithubAnnotation({level: 'notice', title: 'Budget skipped', message: 'no baseline'}),
+      ]).toStrictEqual([
+        '::error title=Budget violation::too slow',
+        '::warning title=Budget violation::too slow',
+        '::notice title=Budget skipped::no baseline',
+      ]);
+    });
+
+    it('should escape percent signs and line breaks in the message, percent signs first', () => {
+      expect([
+        formatGithubAnnotation({level: 'error', title: 'T', message: '50% allowed'}),
+        formatGithubAnnotation({level: 'error', title: 'T', message: 'line one\r\nline two\n::error title=Forged::injected'}),
+        formatGithubAnnotation({level: 'error', title: 'T', message: 'already %0A encoded'}),
+      ]).toStrictEqual([
+        '::error title=T::50%25 allowed',
+        '::error title=T::line one%0D%0Aline two%0A::error title=Forged::injected',
+        '::error title=T::already %250A encoded',
+      ]);
+    });
+
+    it('should keep colons and commas in the message literal', () => {
+      expect(formatGithubAnnotation({level: 'warning', title: 'T', message: 'test: "A, B" = 1 > 0'}))
+        .toStrictEqual('::warning title=T::test: "A, B" = 1 > 0');
+    });
+
+    it('should escape colons, commas, percent signs and line breaks in the title', () => {
+      expect(formatGithubAnnotation({level: 'notice', title: 'Budget: 10%, p95\r\nnext', message: 'm'}))
+        .toStrictEqual('::notice title=Budget%3A 10%25%2C p95%0D%0Anext::m');
+    });
+
+    it('should annotate static, aggregate and relative violations on one line each', () => {
+      const lines = [
+        formatGithubAnnotation({
+          level: 'error',
+          title: 'Budget violation',
+          message: formatBudgetViolation({
+            metric: 'JSHeapUsedSize', name: 'Load\nfeed', actual: 4_000_000, limit: 1, direction: 'max', unit: 'bytes',
+          }),
+        }),
+        formatGithubAnnotation({
+          level: 'warning',
+          title: 'Budget violation',
+          message: formatBudgetViolation({
+            metric: 'lcp', name: 'Open', actual: 2600, limit: 2500, direction: 'max', unit: 'ms', aggregate: 'p95', executions: 3,
+          }),
+        }),
+        formatGithubAnnotation({
+          level: 'error',
+          title: 'Budget violation',
+          message: formatBudgetViolation({
+            metric: 'JSHeapUsedSize',
+            name: 'Retain',
+            actual: 6000,
+            limit: 3000,
+            direction: 'max',
+            relative: {
+              baseline: 2000, allowed: 0.5, change: 2, condition: 'unthrottled', baselineRuns: 3,
+            },
+          }),
+        }),
+      ];
+      expect(lines).toStrictEqual([
+        '::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 4000000 > 1 (bytes) (test: "Load%0Afeed")',
+        '::warning title=Budget violation::Budget violation: metric "lcp" p95 of 3 execution(s) = 2600 > 2500 (ms) (test: "Open")',
+        '::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 6000 > 3000 '
+        + '(baseline 2000 + 50%25 allowed, change +200%25, median of 3 run(s) under "unthrottled") (test: "Retain")',
+      ]);
+      expect(lines.map(line => [line.includes('\r'), line.includes('\n')])).toStrictEqual([[false, false], [false, false], [false, false]]);
+    });
+
+    it('should annotate a skipped rule without a trailing newline', () => {
+      expect(formatGithubAnnotation({
+        level: 'notice',
+        title: 'Budget skipped',
+        message: formatBudgetSkip({
+          metric: 'lcp', namePattern: '*', relative: {max: 0.1}, condition: 'CPU 4x slowdown', baselineRuns: 1, minBaselineRuns: 3,
+        }),
+      })).toStrictEqual('::notice title=Budget skipped::Budget rule skipped: metric "lcp" relative to the baseline has 1 of 3 required baseline run(s) under "CPU 4x slowdown" (tests: "*")');
     });
   });
 });

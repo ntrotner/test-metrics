@@ -1,6 +1,7 @@
 import {
   EventEmitter,
 } from 'node:events';
+import process from 'node:process';
 import {
   type FullConfig,
   type FullResult,
@@ -48,6 +49,7 @@ import {
   notifyBudgetEvaluation,
   parseWorkerMeasurements,
   presentersOf,
+  resolveBudgetAnnotation,
   withHookMeasurement,
   writeToPresenters,
   BudgetLedger,
@@ -151,7 +153,7 @@ export class PerformanceReporter implements Reporter {
 
     // Enforce budgets before closing presenters, so a failing presenter can't skip it.
     // The status is also returned, as Playwright may pass a copy of the result.
-    const verdict = await this.budgetLedger.evaluate(this.presenters);
+    const verdict = await this.budgetLedger.evaluate(this.presenters, resolveBudgetAnnotation(this.options.budgets?.annotate, process.env));
     if (verdict) {
       if (verdict.failsRun && result.status === 'passed') {
         result.status = 'failed';

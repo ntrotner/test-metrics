@@ -9,10 +9,13 @@ import {
 } from 'node:test';
 import {
   checkExpectedFailure,
+  checkHistoryStoreRun,
+  checkPublicDeclarations,
   expectedFailures,
   expectedReports,
   latestVersion,
   parseArguments,
+  runEnvironment,
 } from './e2e.mjs';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
@@ -57,6 +60,7 @@ describe('e2e', () => {
         'example-json-aggregate.json',
         'example-json-writer.json',
         'example-junit.xml',
+        'example-otlp.json',
         'example-summary.md',
         'example-waterfall.html',
       ]);
@@ -84,11 +88,16 @@ describe('e2e', () => {
   describe('checkExpectedFailure', () => {
     const config = 'playwright.budget-failure.config.ts';
     const expectation = expectedFailures[config];
-    const staticViolation = '[PerformanceLogger] Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")';
-    const relativeViolation = '[PerformanceLogger] Budget violation: metric "JSHeapUsedSize" = 9437184 > 2007432 (bytes) '
+    const logPrefix = '[PerformanceLogger] [2026-12-21T09:00:00.000Z] [error]';
+    const staticViolation = `${logPrefix} Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")`;
+    const relativeViolation = `${logPrefix} Budget violation: metric "JSHeapUsedSize" = 9437184 > 2007432 (bytes) `
       + '(baseline 1338288 + 50% allowed, change +605.2%, median of 3 run(s) under "unthrottled") (test: "Render the page")';
-    const violation = `${staticViolation}\n${relativeViolation}`;
-    const [staticReason, relativeReason] = expectation.reasons;
+    const staticAnnotation = '::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")';
+    const relativeAnnotation = '::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 9437184 > 2007432 (bytes) '
+      + '(baseline 1338288 + 50%25 allowed, change +605.2%25, median of 3 run(s) under "unthrottled") (test: "Render the page")';
+    const logLines = `${staticViolation}\n${relativeViolation}`;
+    const violation = `${logLines}\n${staticAnnotation}\n${relativeAnnotation}`;
+    const [staticReason, relativeReason, staticAnnotationReason, relativeAnnotationReason] = expectation.reasons;
     const [[junitReport, junitPattern]] = Object.entries(expectation.reportContents);
     const junit = '<testcase classname="Render the page" name="Render the page" time="0.500">\n'
       + '  <failure message="Budget violation: metric &quot;JSHeapUsedSize&quot;" type="BudgetViolation">x</failure>\n</testcase>';
@@ -114,15 +123,36 @@ describe('e2e', () => {
       }), [
         `${config}: the output does not match ${staticReason}`,
         `${config}: the output does not match ${relativeReason}`,
+        `${config}: the output does not match ${staticAnnotationReason}`,
+        `${config}: the output does not match ${relativeAnnotationReason}`,
+      ]);
+    });
+
+    it('fails a run that logs the violations without their GitHub Actions annotations', () => {
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 1, output: logLines, results: {stats: {expected: 1, unexpected: 0}}, reports,
+      }), [
+        `${config}: the output does not match ${staticAnnotationReason}`,
+        `${config}: the output does not match ${relativeAnnotationReason}`,
+      ]);
+    });
+
+    it('fails a run that annotates the violations without logging them', () => {
+      assert.deepEqual(checkExpectedFailure(config, expectation, {
+        status: 1, output: `${staticAnnotation}\n${relativeAnnotation}`, results: {stats: {expected: 1, unexpected: 0}}, reports,
+      }), [
+        `${config}: the output does not match ${staticReason}`,
+        `${config}: the output does not match ${relativeReason}`,
       ]);
     });
 
     it('fails a run whose relative budget is skipped for lack of baseline runs', () => {
       const skipped = '[PerformanceLogger] Budget rule skipped: metric "JSHeapUsedSize" relative to the baseline has 0 of 3 required baseline run(s) under "unthrottled"';
       assert.deepEqual(checkExpectedFailure(config, expectation, {
-        status: 1, output: `${staticViolation}\n${skipped}`, results: {stats: {expected: 1, unexpected: 0}}, reports,
+        status: 1, output: `${staticViolation}\n${skipped}\n${staticAnnotation}`, results: {stats: {expected: 1, unexpected: 0}}, reports,
       }), [
         `${config}: the output does not match ${relativeReason}`,
+        `${config}: the output does not match ${relativeAnnotationReason}`,
       ]);
     });
 
@@ -154,6 +184,78 @@ describe('e2e', () => {
       }), [
         `${config}: report ${junitReport} does not match ${junitPattern}`,
       ]);
+    });
+  });
+
+  describe('checkHistoryStoreRun', () => {
+    const config = 'playwright.history-store.config.ts';
+    const run = {id: 'run-1', file: 'run-1.json', startedAt: '2026-12-21T09:00:00.000Z'};
+
+    it('passes a second run that compares against the record the store pulled', () => {
+      const report = JSON.stringify({status: 'ok', baselineRuns: [run]});
+      assert.deepEqual(checkHistoryStoreRun(config, report), []);
+    });
+
+    it('passes a second run with low confidence that has a baseline', () => {
+      const report = JSON.stringify({status: 'low-confidence', baselineRuns: [run]});
+      assert.deepEqual(checkHistoryStoreRun(config, report), []);
+    });
+
+    it('fails a report without a baselineRuns array', () => {
+      const report = JSON.stringify({status: 'ok'});
+      assert.deepEqual(checkHistoryStoreRun(config, report), [
+        `${config}: the second run reports status ok with 0 baseline run(s), but the store has to restore the first run`,
+      ]);
+    });
+
+    it('fails a second run that still has no baseline', () => {
+      const report = JSON.stringify({status: 'no-baseline', baselineRuns: []});
+      assert.deepEqual(checkHistoryStoreRun(config, report), [
+        `${config}: the second run reports status no-baseline with 0 baseline run(s), but the store has to restore the first run`,
+      ]);
+    });
+
+    it('fails a missing or invalid comparison report without throwing', () => {
+      assert.deepEqual(checkHistoryStoreRun(config, undefined), [`${config}: the comparison report of the second run is missing`]);
+      assert.deepEqual(checkHistoryStoreRun(config, '{not json'), [`${config}: the comparison report of the second run is not valid JSON`]);
+    });
+  });
+
+  describe('checkPublicDeclarations', () => {
+    const file = 'lib/index.d.ts';
+
+    it('passes declarations that export every public name, declared or listed', () => {
+      const declarations = [
+        'type HistoryStore = {pull(directory: string): Promise<void>};',
+        'export declare function gitBranchHistoryStore(options: GitBranchHistoryStoreOptions): HistoryStore;',
+        'export { type HistoryStore, PerformanceReporter as default };',
+      ].join('\n');
+      assert.deepEqual(checkPublicDeclarations(file, declarations, ['gitBranchHistoryStore', 'HistoryStore', 'default']), []);
+    });
+
+    it('fails a name that is declared but not exported', () => {
+      const declarations = [
+        'type HistoryStore = {pull(directory: string): Promise<void>};',
+        'export declare function gitBranchHistoryStore(options: GitBranchHistoryStoreOptions): HistoryStore;',
+        'export { type HistoryStoreChange };',
+      ].join('\n');
+      assert.deepEqual(checkPublicDeclarations(file, declarations, ['gitBranchHistoryStore', 'HistoryStore']), [
+        `${file}: does not export HistoryStore`,
+      ]);
+    });
+
+    it('fails missing declarations without throwing', () => {
+      assert.deepEqual(checkPublicDeclarations(file, undefined, ['HistoryStore']), [`${file}: the declarations are missing`]);
+    });
+  });
+
+  describe('runEnvironment', () => {
+    it('runs the budget failure config as on GitHub Actions', () => {
+      assert.deepEqual(runEnvironment(expectedFailures['playwright.budget-failure.config.ts'], {PATH: '/bin'}), {PATH: '/bin', GITHUB_ACTIONS: 'true'});
+    });
+
+    it('leaves the environment of a config without an expected failure as it is', () => {
+      assert.deepEqual(runEnvironment(undefined, {PATH: '/bin'}), {PATH: '/bin'});
     });
   });
 });
