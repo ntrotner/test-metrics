@@ -13,10 +13,19 @@ import {
 export function isStoreActionsSnapshot(value: unknown): value is StoreActionsSnapshot {
   return typeof value === 'object' && value !== null
     && 'actions' in value && Array.isArray(value.actions) && value.actions.every(action => isRecordedStoreAction(action))
-    && 'overflow' in value && typeof value.overflow === 'number'
-    && 'truncated' in value && typeof value.truncated === 'number'
-    && 'failed' in value && typeof value.failed === 'number'
+    && 'overflow' in value && isCounter(value.overflow)
+    && 'truncated' in value && isCounter(value.truncated)
+    && 'failed' in value && isCounter(value.failed)
     && 'foreign' in value && typeof value.foreign === 'boolean';
+}
+
+/**
+ * Whether a counter of the buffer is a finite count, not negative
+ *
+ * @param value one counter of the buffer
+ */
+function isCounter(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
 /**
