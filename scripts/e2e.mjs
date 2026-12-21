@@ -5,6 +5,8 @@
  * scratch folder `example/.e2e/playwright-<version>/`, runs the example configs there and fails on a
  * non-zero exit of Playwright or a report file that one of the configs declares but that was not written.
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
+ * A config of `historyStoreRuns` runs twice with its local history removed in between, and its second comparison has
+ * to find the first run as its baseline, restored by the history store.
  *
  * Usage: node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]
  * Without the version flag, the version of `@playwright/test` installed for the reporter is used.
@@ -34,6 +36,7 @@ const configs = [
   'playwright.multi-worker.config.ts',
   'playwright.fixture-mode.config.ts',
   'playwright.budget-failure.config.ts',
+  'playwright.history-store.config.ts',
 ];
 
 /**
@@ -49,6 +52,18 @@ export const expectedFailures = {
       /Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)/,
     ],
     results: 'example-budget-failure-results.json',
+  },
+};
+
+/**
+ * Configs whose history store has to restore the first run for the second: the local history folder, the folder that
+ * stands in for the remote store, and the comparison report of the second run
+ */
+const historyStoreRuns = {
+  'playwright.history-store.config.ts': {
+    historyDir: 'performance-history-store',
+    remoteDir: 'performance-history-store-remote',
+    report: 'example-history-store-comparison.json',
   },
 };
 
@@ -152,6 +167,35 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
   }
 
   return failures;
+}
+
+/**
+ * Failures of the second run of a history store config: its comparison report has to name at least one baseline run,
+ * which only the store can have restored, as the local history was removed before the run
+ *
+ * @param {string} config file name of the config
+ * @param {string | undefined} report contents of the comparison report of the second run, undefined if it is missing
+ * @returns {string[]} failures
+ */
+export function checkHistoryStoreRun(config, report) {
+  if (report === undefined) {
+    return [`${config}: the comparison report of the second run is missing`];
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(report);
+  } catch {
+    return [`${config}: the comparison report of the second run is not valid JSON`];
+  }
+
+  const status = parsed?.status;
+  const baselineRuns = Array.isArray(parsed?.baselineRuns) ? parsed.baselineRuns.length : 0;
+  if ((status === 'ok' || status === 'low-confidence') && baselineRuns > 0) {
+    return [];
+  }
+
+  return [`${config}: the second run reports status ${status} with ${baselineRuns} baseline run(s), but the store has to restore the first run`];
 }
 
 /**
@@ -262,6 +306,39 @@ function prepareScratch(version, withDeps) {
 }
 
 /**
+ * Contents of a file, or undefined if it is missing
+ *
+ * @param {string} file path of the file
+ * @returns {string | undefined} contents
+ */
+function readOptional(file) {
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
+}
+
+/**
+ * Run a history store config twice from an empty remote, with the local history and the report removed before each run
+ *
+ * @param {string} config file name of the config
+ * @param {{historyDir: string, remoteDir: string, report: string}} expectation entry of `historyStoreRuns`
+ * @param {string[]} args arguments of `npx`
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runHistoryStoreConfig(config, {historyDir, remoteDir, report}, args, scratchDir) {
+  fs.rmSync(path.join(scratchDir, remoteDir), {recursive: true, force: true});
+  for (const attempt of ['first', 'second']) {
+    fs.rmSync(path.join(scratchDir, historyDir), {recursive: true, force: true});
+    fs.rmSync(path.join(scratchDir, report), {force: true});
+    const status = run('npx', args, scratchDir);
+    if (status !== 0) {
+      return [`${config}: the ${attempt} run exited with ${status}`];
+    }
+  }
+
+  return checkHistoryStoreRun(config, readOptional(path.join(scratchDir, report)));
+}
+
+/**
  * Run every config and collect what failed
  *
  * @param {string} scratchDir folder prepared by `prepareScratch`
@@ -277,7 +354,10 @@ function runConfigs(scratchDir) {
 
     const args = ['--no-install', 'playwright', 'test', '--config', config];
     const expectation = expectedFailures[config];
-    if (expectation) {
+    const historyStoreRun = historyStoreRuns[config];
+    if (historyStoreRun) {
+      failures.push(...runHistoryStoreConfig(config, historyStoreRun, args, scratchDir));
+    } else if (expectation) {
       const {status, output} = runAndCapture('npx', args, scratchDir);
       const results = readResults(path.join(scratchDir, expectation.results));
       failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
