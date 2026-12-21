@@ -9,6 +9,8 @@ import {
 } from 'node:test';
 import {
   checkExpectedFailure,
+  checkHistoryStoreRun,
+  checkPublicDeclarations,
   expectedFailures,
   expectedReports,
   latestVersion,
@@ -141,6 +143,68 @@ describe('e2e', () => {
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: undefined}), [
         `${config}: the JSON results of Playwright are missing`,
       ]);
+    });
+  });
+
+  describe('checkHistoryStoreRun', () => {
+    const config = 'playwright.history-store.config.ts';
+    const run = {id: 'run-1', file: 'run-1.json', startedAt: '2026-12-21T09:00:00.000Z'};
+
+    it('passes a second run that compares against the record the store pulled', () => {
+      const report = JSON.stringify({status: 'ok', baselineRuns: [run]});
+      assert.deepEqual(checkHistoryStoreRun(config, report), []);
+    });
+
+    it('passes a second run with low confidence that has a baseline', () => {
+      const report = JSON.stringify({status: 'low-confidence', baselineRuns: [run]});
+      assert.deepEqual(checkHistoryStoreRun(config, report), []);
+    });
+
+    it('fails a report without a baselineRuns array', () => {
+      const report = JSON.stringify({status: 'ok'});
+      assert.deepEqual(checkHistoryStoreRun(config, report), [
+        `${config}: the second run reports status ok with 0 baseline run(s), but the store has to restore the first run`,
+      ]);
+    });
+
+    it('fails a second run that still has no baseline', () => {
+      const report = JSON.stringify({status: 'no-baseline', baselineRuns: []});
+      assert.deepEqual(checkHistoryStoreRun(config, report), [
+        `${config}: the second run reports status no-baseline with 0 baseline run(s), but the store has to restore the first run`,
+      ]);
+    });
+
+    it('fails a missing or invalid comparison report without throwing', () => {
+      assert.deepEqual(checkHistoryStoreRun(config, undefined), [`${config}: the comparison report of the second run is missing`]);
+      assert.deepEqual(checkHistoryStoreRun(config, '{not json'), [`${config}: the comparison report of the second run is not valid JSON`]);
+    });
+  });
+
+  describe('checkPublicDeclarations', () => {
+    const file = 'lib/index.d.ts';
+
+    it('passes declarations that export every public name, declared or listed', () => {
+      const declarations = [
+        'type HistoryStore = {pull(directory: string): Promise<void>};',
+        'export declare function gitBranchHistoryStore(options: GitBranchHistoryStoreOptions): HistoryStore;',
+        'export { type HistoryStore, PerformanceReporter as default };',
+      ].join('\n');
+      assert.deepEqual(checkPublicDeclarations(file, declarations, ['gitBranchHistoryStore', 'HistoryStore', 'default']), []);
+    });
+
+    it('fails a name that is declared but not exported', () => {
+      const declarations = [
+        'type HistoryStore = {pull(directory: string): Promise<void>};',
+        'export declare function gitBranchHistoryStore(options: GitBranchHistoryStoreOptions): HistoryStore;',
+        'export { type HistoryStoreChange };',
+      ].join('\n');
+      assert.deepEqual(checkPublicDeclarations(file, declarations, ['gitBranchHistoryStore', 'HistoryStore']), [
+        `${file}: does not export HistoryStore`,
+      ]);
+    });
+
+    it('fails missing declarations without throwing', () => {
+      assert.deepEqual(checkPublicDeclarations(file, undefined, ['HistoryStore']), [`${file}: the declarations are missing`]);
     });
   });
 

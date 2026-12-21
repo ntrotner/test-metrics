@@ -99,7 +99,7 @@ export default defineConfig({
 - Heavy observers (`heapDump`, `heapObjectsTracking`, `heapDiff`, `traceCapture`, `cpuProfiler`) slow the page down. Use them to diagnose, not in every CI run, and never on frequent `pw:api` steps.
 - `jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file at construction: `outputDir` must exist.
 - `deleteOnFailure: true` deletes every report of a failed run, including a budget failure and the compact history record. Keep it `false` when the reports are needed to investigate.
-- Comparison and relative budgets only use runs under the same `conditions` and need `minBaselineRuns` (3) earlier runs: keep `historyDir` between runs, e.g. in the CI cache, on the same runner type.
+- Comparison and relative budgets only use runs under the same `conditions` and need `minBaselineRuns` (3) earlier runs: keep `historyDir` between runs on the same runner type; on CI runners that start empty, set `historyStore` (`gitBranchHistoryStore({branch})` or a custom `HistoryStore`, see [references/reports.md](references/reports.md)).
 
 ## After a run
 
@@ -124,5 +124,6 @@ How to query them: [references/reports.md](references/reports.md). Step by step 
 | No step entries | No `test.step()` in the specs; select other steps with `steps` |
 | `ENOENT` at start | `outputDir` of a presenter doesn't exist |
 | Comparison `invalid-current-run` | A `requiredMetrics` entry isn't collected |
-| Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept |
+| Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept (no `historyStore` on CI) |
+| `Failed to pull/push the comparison history` warning | `historyStore` failed; the run went on with the local `historyDir`. A rejected push of `gitBranchHistoryStore` usually lacks `contents: write` |
 | Heap values jump | Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers |

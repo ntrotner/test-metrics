@@ -13,3 +13,9 @@ export {
 export {
   classifyMetric,
 } from './helpers/performance/classify-metric';
+export {
+  gitBranchHistoryStore,
+  type GitBranchHistoryStoreOptions,
+  type HistoryStore,
+  type HistoryStoreChange,
+} from './helpers/platform/history-store';
