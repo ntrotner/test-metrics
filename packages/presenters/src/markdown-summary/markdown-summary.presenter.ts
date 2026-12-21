@@ -50,6 +50,10 @@ const metricLabels: Record<string, string> = {
   totalNetworkRequests: 'Requests',
   cpuProfileActiveTime: 'CPU active',
   timeToFirstByte: 'TTFB',
+  jsUnusedPercent: 'JS unused %',
+  cssUnusedPercent: 'CSS unused %',
+  jsUnusedBytes: 'JS unused',
+  cssUnusedBytes: 'CSS unused',
 };
 /* eslint-enable @typescript-eslint/naming-convention -- end of the metric names */
 

@@ -75,6 +75,16 @@ export const expectedFailures = {
 };
 
 /**
+ * Configs whose report has to hold every listed metric with a number above 0 somewhere in its JSON
+ */
+export const expectedMetrics = {
+  'playwright.config.ts': {
+    file: 'example-json-aggregate.json',
+    metrics: ['jsUnusedBytes', 'cssUnusedBytes'],
+  },
+};
+
+/**
  * Configs whose history store has to restore the first run for the second: the local history folder, the folder that
  * stands in for the remote store, and the comparison report of the second run
  */
@@ -226,6 +236,57 @@ export function checkExpectedFailure(config, {reasons, reportContents}, {status,
   }
 
   return failures;
+}
+
+/**
+ * Whether a parsed JSON value holds the key with a number above 0, at any depth
+ *
+ * @param {unknown} value parsed JSON
+ * @param {string} key name of the metric
+ * @returns {boolean} whether it was found
+ */
+function hasPositiveMetric(value, key) {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  if (!Array.isArray(value) && typeof value[key] === 'number' && value[key] > 0) {
+    return true;
+  }
+
+  return Object.values(value).some(child => hasPositiveMetric(child, key));
+}
+
+/**
+ * Failures of a report that misses a metric the example has to measure, so an observer that silently writes 0 or
+ * nothing fails the suite
+ *
+ * @param {string} config file name of the config
+ * @param {{file: string, metrics: string[]}} expectation entry of `expectedMetrics`
+ * @param {unknown} document parsed JSON of the report
+ * @returns {string[]} failures
+ */
+export function checkExpectedMetrics(config, {file, metrics}, document) {
+  return metrics
+    .filter(metric => !hasPositiveMetric(document, metric))
+    .map(metric => `${config}: ${file} has no ${metric} above 0`);
+}
+
+/**
+ * Failures of the metrics a config has to measure; none for a config without an expectation or a missing report,
+ * as the check of the report files already names the missing file
+ *
+ * @param {string} config file name of the config
+ * @param {unknown} document parsed JSON of the report of `expectedMetrics`, undefined if the file is missing
+ * @returns {string[]} failures
+ */
+export function checkConfigMetrics(config, document) {
+  const expectation = expectedMetrics[config];
+  if (!expectation || document === undefined) {
+    return [];
+  }
+
+  return checkExpectedMetrics(config, expectation, document);
 }
 
 /**
@@ -441,6 +502,66 @@ function runHistoryStoreConfig(config, {historyDir, remoteDir, report}, args, sc
 }
 
 /**
+ * Run a config of `expectedFailures`, which has to fail for the expected reasons while its tests pass
+ *
+ * @param {string} config file name of the config
+ * @param {{results: string, reportContents: Record<string, RegExp>, env?: Record<string, string>}} expectation entry of `expectedFailures`
+ * @param {string[]} args arguments of npx
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runExpectedFailure(config, expectation, args, scratchDir) {
+  const {status, output} = runAndCapture('npx', args, scratchDir, runEnvironment(expectation, process.env));
+  const results = readResults(path.join(scratchDir, expectation.results));
+  const written = Object.fromEntries(Object.keys(expectation.reportContents).map(report => [report, readOptional(path.join(scratchDir, report))]));
+  return checkExpectedFailure(config, expectation, {
+    status, output, results, reports: written,
+  });
+}
+
+/**
+ * Run a config whose tests have to pass, or the history store or expected failure run of the config
+ *
+ * @param {string} config file name of the config
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runConfig(config, scratchDir) {
+  const args = ['--no-install', 'playwright', 'test', '--config', config];
+  const historyStoreRun = historyStoreRuns[config];
+  if (historyStoreRun) {
+    return runHistoryStoreConfig(config, historyStoreRun, args, scratchDir);
+  }
+
+  const expectation = expectedFailures[config];
+  if (expectation) {
+    return runExpectedFailure(config, expectation, args, scratchDir);
+  }
+
+  const status = run('npx', args, scratchDir);
+  return status === 0 ? [] : [`${config}: Playwright exited with ${status}`];
+}
+
+/**
+ * Failures of the reports of a run: a declared report that was not written, or a metric of `expectedMetrics` its
+ * report misses
+ *
+ * @param {string} config file name of the config
+ * @param {string[]} reports report files the config declares
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function checkWrittenReports(config, reports, scratchDir) {
+  const failures = reports
+    .filter(report => !fs.existsSync(path.join(scratchDir, report)))
+    .map(missing => `${config}: report ${missing} was not written`);
+
+  const metricsFile = expectedMetrics[config] && path.join(scratchDir, expectedMetrics[config].file);
+  const document = metricsFile && fs.existsSync(metricsFile) ? JSON.parse(fs.readFileSync(metricsFile, 'utf8')) : undefined;
+  return [...failures, ...checkConfigMetrics(config, document)];
+}
+
+/**
  * Run every config and collect what failed
  *
  * @param {string} scratchDir folder prepared by `prepareScratch`
@@ -454,28 +575,7 @@ function runConfigs(scratchDir) {
       fs.rmSync(path.join(scratchDir, report), {force: true});
     }
 
-    const args = ['--no-install', 'playwright', 'test', '--config', config];
-    const expectation = expectedFailures[config];
-    const historyStoreRun = historyStoreRuns[config];
-    if (historyStoreRun) {
-      failures.push(...runHistoryStoreConfig(config, historyStoreRun, args, scratchDir));
-    } else if (expectation) {
-      const {status, output} = runAndCapture('npx', args, scratchDir, runEnvironment(expectation, process.env));
-      const results = readResults(path.join(scratchDir, expectation.results));
-      const written = Object.fromEntries(Object.keys(expectation.reportContents).map(report => [report, readOptional(path.join(scratchDir, report))]));
-      failures.push(...checkExpectedFailure(config, expectation, {
-        status, output, results, reports: written,
-      }));
-    } else {
-      const status = run('npx', args, scratchDir);
-      if (status !== 0) {
-        failures.push(`${config}: Playwright exited with ${status}`);
-      }
-    }
-
-    for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {
-      failures.push(`${config}: report ${missing} was not written`);
-    }
+    failures.push(...runConfig(config, scratchDir), ...checkWrittenReports(config, reports, scratchDir));
   }
 
   return failures;

@@ -47,6 +47,7 @@ const PlaywrightPerformanceReporterOptions: Options = {
         metrics: [
           new nativeChromiumObservers.allPerformanceMetrics(),
           new nativeChromiumObservers.cpuProfiler({triggerGarbageCollectionOnObserve: false}),
+          new nativeChromiumObservers.coverage(),
           new nativeChromiumObservers.webVitals({attribution: true}),
           new nativeChromiumObservers.navigationTiming(),
           new nativeChromiumObservers.resourceTiming(),
@@ -83,6 +84,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: 1,
   reporter: [
+    ['list'],
     ['playwright-performance-reporter', PlaywrightPerformanceReporterOptions]
   ],
   use: {
