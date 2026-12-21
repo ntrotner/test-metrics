@@ -135,6 +135,32 @@ export function expectedReports(configPath) {
  */
 
 /**
+ * Whether a value is a non-null object, so its properties can be read
+ *
+ * @param {unknown} value parsed JSON
+ * @returns {value is Record<string, unknown>} whether it is an object
+ */
+function isObject(value) {
+  return typeof value === 'object' && value !== null;
+}
+
+/**
+ * Whether parsed JSON has the shape of Playwright's JSON results, counts included
+ *
+ * @param {unknown} value parsed JSON
+ * @returns {value is PlaywrightResults} whether its counts can be read
+ */
+export function isPlaywrightResults(value) {
+  if (!isObject(value)) {
+    return false;
+  }
+
+  const {stats} = value;
+  return stats === undefined
+    || (isObject(stats) && ['expected', 'unexpected'].every(count => stats[count] === undefined || typeof stats[count] === 'number'));
+}
+
+/**
  * Failures of a config that has to fail: it passes only if Playwright exits non-zero, the output names every expected
  * reason and every test passed, so a failing test, a crash or a skipped rule doesn't count as the expected failure
  *
@@ -168,6 +194,22 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
 /**
  * @typedef {{entries?: Record<string, {changed?: Record<string, unknown>}>}} StateComparisonReport report of the state comparison presenter
  */
+
+/**
+ * Whether parsed JSON has the shape of the state comparison report, as far as the changed paths go
+ *
+ * @param {unknown} value parsed JSON
+ * @returns {value is StateComparisonReport} whether its changed paths can be read
+ */
+export function isStateComparisonReport(value) {
+  if (!isObject(value)) {
+    return false;
+  }
+
+  const {entries} = value;
+  return entries === undefined
+    || (isObject(entries) && Object.values(entries).every(entry => isObject(entry) && (entry.changed === undefined || isObject(entry.changed))));
+}
 
 /**
  * Failures of a config whose report has to show a change: every expected path is changed in at least one entry
@@ -215,7 +257,7 @@ function runAndCapture(command, args, cwd) {
  * A JSON file written by the run, or undefined if the file is missing or invalid
  *
  * @param {string} file path of the file
- * @returns {any} parsed content
+ * @returns {unknown} parsed content
  */
 function readJson(file) {
   try {
@@ -309,7 +351,8 @@ function runConfigs(scratchDir) {
     const expectation = expectedFailures[config];
     if (expectation) {
       const {status, output} = runAndCapture('npx', args, scratchDir);
-      const results = readJson(path.join(scratchDir, expectation.results));
+      const parsed = readJson(path.join(scratchDir, expectation.results));
+      const results = isPlaywrightResults(parsed) ? parsed : undefined;
       failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
     } else {
       const status = run('npx', args, scratchDir);
@@ -320,7 +363,8 @@ function runConfigs(scratchDir) {
 
     const changeExpectation = expectedChanges[config];
     if (changeExpectation) {
-      failures.push(...checkExpectedChanges(config, changeExpectation, readJson(path.join(scratchDir, changeExpectation.report))));
+      const parsed = readJson(path.join(scratchDir, changeExpectation.report));
+      failures.push(...checkExpectedChanges(config, changeExpectation, isStateComparisonReport(parsed) ? parsed : undefined));
     }
 
     for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {

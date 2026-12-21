@@ -13,6 +13,8 @@ import {
   expectedChanges,
   expectedFailures,
   expectedReports,
+  isPlaywrightResults,
+  isStateComparisonReport,
   latestVersion,
   parseArguments,
 } from './e2e.mjs';
@@ -102,6 +104,27 @@ describe('e2e', () => {
       assert.deepEqual(checkExpectedChanges(config, expectation, undefined), [
         `${config}: ${expectation.report} has no changed path features.newCheckout`,
       ]);
+    });
+  });
+
+  describe('isPlaywrightResults', () => {
+    it('accepts results with or without counts', () => {
+      assert.deepEqual([{stats: {expected: 1, unexpected: 0}}, {stats: {}}, {}].map(value => isPlaywrightResults(value)), [true, true, true]);
+    });
+
+    it('rejects anything whose counts cannot be read', () => {
+      assert.deepEqual([undefined, null, 'results', {stats: 'none'}, {stats: {expected: '1'}}].map(value => isPlaywrightResults(value)), [false, false, false, false, false]);
+    });
+  });
+
+  describe('isStateComparisonReport', () => {
+    it('accepts reports with or without entries and changes', () => {
+      assert.deepEqual([{entries: {key: {changed: {}}}}, {entries: {key: {}}}, {}].map(value => isStateComparisonReport(value)), [true, true, true]);
+    });
+
+    it('rejects anything whose changed paths cannot be read', () => {
+      const values = [undefined, null, [], {entries: 'none'}, {entries: {key: null}}, {entries: {key: {changed: 'none'}}}];
+      assert.deepEqual(values.map(value => isStateComparisonReport(value)), [false, false, false, false, false, false]);
     });
   });
 
