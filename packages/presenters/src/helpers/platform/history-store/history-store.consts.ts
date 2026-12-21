@@ -39,6 +39,29 @@ export const gitPromptlessEnvironment = {
 export const missingRefExitCode = 2;
 
 /**
+ * Exit code of `git diff --cached --quiet` when something is staged
+ */
+export const stagedChangesExitCode = 1;
+
+/**
  * Prefix of the temporary clone of every call
  */
 export const temporaryClonePrefix = 'playwright-performance-history-';
+
+/**
+ * Author and committer of the history commits, given on the command line as the temporary clone has no identity
+ * and the configured signing of the user would wait for a key nobody unlocks
+ */
+export const historyCommitIdentity = [
+  '-c',
+  'user.name=playwright-performance-reporter',
+  '-c',
+  'user.email=playwright-performance-reporter@users.noreply.github.com',
+  '-c',
+  'commit.gpgsign=false',
+] as const;
+
+/**
+ * Message of every commit of the history store
+ */
+export const historyCommitMessage = 'chore(performance-history): update run records';

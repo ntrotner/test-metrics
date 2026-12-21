@@ -41,6 +41,37 @@ function seedBranch(sandbox: string, remoteUrl: string, branch: string): void {
   gitOutput(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], work);
 }
 
+/**
+ * Files of the branch in the bare remote, sorted, and how many commits it has
+ */
+function remoteBranch(sandbox: string, branch: string): {files: string[]; commits: string} {
+  const gitDirectory = `--git-dir=${path.join(sandbox, 'remote.git')}`;
+  return {
+    files: gitOutput([gitDirectory, 'ls-tree', '-r', '--name-only', branch]).split('\n').toSorted(),
+    commits: gitOutput([gitDirectory, 'rev-list', '--count', branch]),
+  };
+}
+
+/**
+ * Branches of the bare remote, empty while nothing was pushed
+ */
+function remoteBranchNames(sandbox: string): string {
+  return gitOutput([`--git-dir=${path.join(sandbox, 'remote.git')}`, 'branch', '--list']);
+}
+
+/**
+ * Local history folder with the given records
+ */
+function writeRecords(sandbox: string, records: Record<string, string>): string {
+  const directory = path.join(sandbox, 'history');
+  fs.mkdirSync(directory, {recursive: true});
+  for (const [name, content] of Object.entries(records)) {
+    fs.writeFileSync(path.join(directory, name), content);
+  }
+
+  return directory;
+}
+
 describe('Git branch history store', () => {
   let sandbox: string;
   let remoteUrl: string;
@@ -147,5 +178,94 @@ describe('Git branch history store', () => {
 
     await expect(pull).rejects.toThrow('gitBranchHistoryStore: git ls-remote failed');
     await expect(pull).rejects.not.toThrow('secret-token');
+  });
+
+  it('should push the written records to a new orphan branch that a pull reads back', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{"run":1}', 'local-only.json': '{}'});
+    const store = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl});
+
+    await store.push({directory, written: ['run-1.json'], deleted: []});
+    const fresh = path.join(sandbox, 'fresh');
+    await store.pull(fresh);
+
+    expect({
+      remote: remoteBranch(sandbox, 'performance-history'),
+      pulled: fs.readdirSync(fresh),
+      record: fs.readFileSync(path.join(fresh, 'run-1.json'), 'utf8'),
+    }).toStrictEqual({
+      remote: {files: ['performance-history/run-1.json'], commits: '1'},
+      pulled: ['run-1.json'],
+      record: '{"run":1}',
+    });
+  });
+
+  it('should remove the deleted records from the branch and keep the others', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{"run":1}', 'run-2.json': '{"run":2}'});
+    const store = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl});
+    await store.push({directory, written: ['run-1.json', 'run-2.json'], deleted: []});
+    writeRecords(sandbox, {'run-3.json': '{"run":3}'});
+
+    await store.push({directory, written: ['run-3.json'], deleted: ['run-1.json', 'never-pushed.json']});
+
+    expect(remoteBranch(sandbox, 'performance-history')).toStrictEqual({
+      files: ['performance-history/run-2.json', 'performance-history/run-3.json'],
+      commits: '2',
+    });
+  });
+
+  it('should add no commit when the same records are pushed twice', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{"run":1}'});
+    const store = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl});
+    await store.push({directory, written: ['run-1.json'], deleted: []});
+
+    await store.push({directory, written: ['run-1.json'], deleted: ['already-gone.json']});
+
+    expect(remoteBranch(sandbox, 'performance-history')).toStrictEqual({files: ['performance-history/run-1.json'], commits: '1'});
+  });
+
+  it('should reject a written or deleted name that is a path, before it touches the remote', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{}'});
+    fs.writeFileSync(path.join(sandbox, 'escape.json'), '{}');
+    const store = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl});
+
+    await expect(store.push({directory, written: ['../escape.json'], deleted: []})).rejects.toThrow('gitBranchHistoryStore: invalid file name "../escape.json"');
+    await expect(store.push({directory, written: ['run-1.json'], deleted: ['../escape.json']})).rejects.toThrow('gitBranchHistoryStore: invalid file name "../escape.json"');
+    await expect(store.push({directory, written: ['..'], deleted: []})).rejects.toThrow('gitBranchHistoryStore: invalid file name ".."');
+    expect(remoteBranchNames(sandbox)).toBe('');
+  });
+
+  it('should reject a written record that does not exist, naming it, without leaving a clone behind', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{}'});
+
+    const push = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl}).push({directory, written: ['run-1.json', 'missing-run.json'], deleted: []});
+
+    await expect(push).rejects.toThrow('gitBranchHistoryStore: written file "missing-run.json" does not exist');
+    expect({temporary: fs.readdirSync(path.join(sandbox, 'tmp')), branches: remoteBranchNames(sandbox)}).toStrictEqual({temporary: [], branches: ''});
+  });
+
+  it('should do nothing for a change without written or deleted records', async () => {
+    await gitBranchHistoryStore({branch: 'performance-history', remote: 'no-such-remote-for-history'}).push({directory: path.join(sandbox, 'history'), written: [], deleted: []});
+
+    expect(remoteBranchNames(sandbox)).toBe('');
+  });
+
+  it('should push without touching the checkout of the user', async () => {
+    const before = {status: gitOutput(['status', '--porcelain']), head: gitOutput(['rev-parse', 'HEAD']), branches: gitOutput(['branch', '--list'])};
+    const directory = writeRecords(sandbox, {'run-1.json': '{}'});
+
+    await gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl}).push({directory, written: ['run-1.json'], deleted: []});
+
+    expect({status: gitOutput(['status', '--porcelain']), head: gitOutput(['rev-parse', 'HEAD']), branches: gitOutput(['branch', '--list'])}).toStrictEqual(before);
+  });
+
+  it('should remove its clone after a push that succeeds and after one the remote rejects', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{}', 'run-2.json': '{}'});
+    const store = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl});
+    await store.push({directory, written: ['run-1.json'], deleted: []});
+    const afterSuccess = fs.readdirSync(path.join(sandbox, 'tmp'));
+    fs.writeFileSync(path.join(sandbox, 'remote.git', 'hooks', 'pre-receive'), '#!/bin/sh\necho rejected by policy >&2\nexit 1\n', {mode: 0o755});
+
+    await expect(store.push({directory, written: ['run-2.json'], deleted: []})).rejects.toThrow('gitBranchHistoryStore: git push failed');
+    expect({afterSuccess, afterFailure: fs.readdirSync(path.join(sandbox, 'tmp'))}).toStrictEqual({afterSuccess: [], afterFailure: []});
   });
 });

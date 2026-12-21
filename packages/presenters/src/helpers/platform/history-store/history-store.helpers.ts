@@ -15,7 +15,10 @@ import {
   gitPromptlessEnvironment,
   gitTimeoutMilliseconds,
   historyBranchPattern,
+  historyCommitIdentity,
+  historyCommitMessage,
   missingRefExitCode,
+  stagedChangesExitCode,
   temporaryClonePrefix,
 } from './history-store.consts';
 import {
@@ -23,7 +26,9 @@ import {
   type GitCommandOptions,
   type GitCommandResult,
   type GitHistoryLocation,
+  type HistoryClone,
   type HistoryStore,
+  type HistoryStoreChange,
 } from './history-store.interfaces';
 
 const execFileAsync = promisify(execFile);
@@ -101,6 +106,15 @@ function stderrOf(error: unknown): string {
 }
 
 /**
+ * Subcommand of a git command line, after the `-c <config>` pairs that precede it
+ *
+ * @param arguments_ arguments of git
+ */
+function subcommandOf(arguments_: string[]): string {
+  return arguments_.find((argument, index) => !argument.startsWith('-') && arguments_[index - 1] !== '-c') ?? '';
+}
+
+/**
  * Run git without a shell and without prompts. Rejects with the command and its redacted stderr unless it exits with 0 or an allowed code.
  *
  * @param arguments_ arguments of git, operands after `--`
@@ -123,7 +137,7 @@ async function runGit(arguments_: string[], options: GitCommandOptions): Promise
     }
 
     // oxlint-disable-next-line eslint/preserve-caught-error -- the error of execFile names the full command line, which may hold the credentials of the remote URL
-    throw new Error(`gitBranchHistoryStore: git ${arguments_[0] ?? ''} failed: ${redactCredentials(stderrOf(error))}`);
+    throw new Error(`gitBranchHistoryStore: git ${subcommandOf(arguments_)} failed: ${redactCredentials(stderrOf(error))}`);
   }
 }
 
@@ -157,29 +171,97 @@ async function copyPlainFiles(source: string, target: string): Promise<void> {
 }
 
 /**
+ * Run `work` in a fresh temporary clone of the history branch, which is removed afterwards whether it succeeds or not.
+ * The clone has no commit when the branch does not exist yet, so its first commit starts the branch as an orphan.
+ *
+ * @param target remote, branch and folder of the history
+ * @param work steps in the clone, told whether the branch exists
+ */
+async function withHistoryClone(target: GitHistoryLocation, work: (clone: HistoryClone) => Promise<void>): Promise<void> {
+  const remoteUrl = await resolveRemoteUrl(target.remote);
+  const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), temporaryClonePrefix));
+  try {
+    await runGit(['init', '--quiet'], {cwd: directory});
+    const reference = `refs/heads/${target.branch}`;
+    const listing = await runGit(['ls-remote', '--exit-code', '--heads', '--', remoteUrl, reference], {cwd: directory, allowedExitCodes: [missingRefExitCode]});
+    const exists = listing.exitCode !== missingRefExitCode;
+    if (exists) {
+      await runGit(['fetch', '--quiet', '--depth=1', '--no-tags', '--', remoteUrl, reference], {cwd: directory});
+      await runGit(['checkout', '--quiet', '--detach', 'FETCH_HEAD'], {cwd: directory});
+    }
+
+    await work({
+      directory,
+      exists,
+      remoteUrl,
+      reference,
+    });
+  } finally {
+    await fs.promises.rm(directory, {recursive: true, force: true});
+  }
+}
+
+/**
  * Fill `directory` with the history of the branch, through a temporary clone that is always removed
  *
  * @param target remote, branch and folder of the history
  * @param directory local history folder
  */
 async function pullHistory(target: GitHistoryLocation, directory: string): Promise<void> {
-  const remoteUrl = await resolveRemoteUrl(target.remote);
   await fs.promises.mkdir(directory, {recursive: true});
-  const clone = await fs.promises.mkdtemp(path.join(os.tmpdir(), temporaryClonePrefix));
-  try {
-    await runGit(['init', '--quiet'], {cwd: clone});
-    const reference = `refs/heads/${target.branch}`;
-    const listing = await runGit(['ls-remote', '--exit-code', '--heads', '--', remoteUrl, reference], {cwd: clone, allowedExitCodes: [missingRefExitCode]});
-    if (listing.exitCode === missingRefExitCode) {
+  await withHistoryClone(target, async clone => {
+    if (clone.exists) {
+      await copyPlainFiles(path.join(clone.directory, target.historyPath), directory);
+    }
+  });
+}
+
+/**
+ * Throw unless every name of the change is a plain file name and every written record exists, so no path leaves the history folder
+ *
+ * @param change records written and deleted by the run
+ */
+function validateChange(change: HistoryStoreChange): void {
+  const invalid = [...change.written, ...change.deleted].find(name => name !== path.basename(name) || name === '..' || name === '.' || name.includes('\\'));
+  if (invalid !== undefined) {
+    throw new Error(`gitBranchHistoryStore: invalid file name "${invalid}"`);
+  }
+
+  const missing = change.written.find(name => !fs.existsSync(path.join(change.directory, name)));
+  if (missing !== undefined) {
+    throw new Error(`gitBranchHistoryStore: written file "${missing}" does not exist in ${change.directory}`);
+  }
+}
+
+/**
+ * Commit the records of the change to the history folder of the branch and push it, never forced
+ *
+ * @param target remote, branch and folder of the history
+ * @param change records written and deleted by the run
+ */
+async function pushHistory(target: GitHistoryLocation, change: HistoryStoreChange): Promise<void> {
+  validateChange(change);
+  if (change.written.length === 0 && change.deleted.length === 0) {
+    return;
+  }
+
+  await withHistoryClone(target, async clone => {
+    const historyFolder = path.join(clone.directory, target.historyPath);
+    await fs.promises.mkdir(historyFolder, {recursive: true});
+    await Promise.all(change.written.map(async name => fs.promises.copyFile(path.join(change.directory, name), path.join(historyFolder, name))));
+    if (change.deleted.length > 0) {
+      await runGit(['rm', '--quiet', '--ignore-unmatch', '--', ...change.deleted.map(name => path.posix.join(target.historyPath, name))], {cwd: clone.directory});
+    }
+
+    await runGit(['add', '--all', '--', target.historyPath], {cwd: clone.directory});
+    const staged = await runGit(['diff', '--cached', '--quiet'], {cwd: clone.directory, allowedExitCodes: [stagedChangesExitCode]});
+    if (staged.exitCode !== stagedChangesExitCode) {
       return;
     }
 
-    await runGit(['fetch', '--quiet', '--depth=1', '--no-tags', '--', remoteUrl, reference], {cwd: clone});
-    await runGit(['checkout', '--quiet', '--detach', 'FETCH_HEAD'], {cwd: clone});
-    await copyPlainFiles(path.join(clone, target.historyPath), directory);
-  } finally {
-    await fs.promises.rm(clone, {recursive: true, force: true});
-  }
+    await runGit([...historyCommitIdentity, 'commit', '--quiet', '--no-verify', '--message', historyCommitMessage], {cwd: clone.directory});
+    await runGit(['push', '--quiet', '--no-verify', '--', clone.remoteUrl, `HEAD:${clone.reference}`], {cwd: clone.directory});
+  });
 }
 
 /**
@@ -199,8 +281,8 @@ export function gitBranchHistoryStore(options: GitBranchHistoryStoreOptions): Hi
     async pull(directory) {
       await pullHistory({remote, branch: options.branch, historyPath}, directory);
     },
-    async push() {
-      throw new Error('gitBranchHistoryStore: push is not implemented yet');
+    async push(change) {
+      await pushHistory({remote, branch: options.branch, historyPath}, change);
     },
   };
 }
