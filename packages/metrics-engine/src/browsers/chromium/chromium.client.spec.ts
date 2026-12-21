@@ -550,14 +550,14 @@ describe('Chromium client', () => {
     expect({disabled, withoutOptions}).toStrictEqual({disabled: [{metric: {value: 1}}], withoutOptions: [{metric: {value: 1}}]});
   });
 
-  it('should drop oversize and invalid snapshots with a warning and keep the metric', async () => {
+  it('should drop oversize, invalid, empty-named and reserved-named snapshots with a warning and keep the metric', async () => {
     const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => undefined);
     const page = new ChromiumCDPFixture().client;
-    const observer = recordingObserver(new Map([[page, [['oversize', 'x'.repeat(20)], ['invalid', () => 1]]]]));
+    const observer = recordingObserver(new Map([[page, [['oversize', 'x'.repeat(20)], ['invalid', () => 1], ['', 1], ['constructor', 1]]]]));
 
     const response = await clientOn({page}, {enabled: true, maxBytes: 10}).getMetric(observer, 'onStop');
 
-    expect({response, warnings: warning.mock.calls.length}).toStrictEqual({response: [{metric: {value: 1}}], warnings: 2});
+    expect({response, warnings: warning.mock.calls.length}).toStrictEqual({response: [{metric: {value: 1}}], warnings: 4});
     warning.mockRestore();
   });
 
