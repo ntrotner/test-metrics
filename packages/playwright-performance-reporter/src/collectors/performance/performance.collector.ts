@@ -66,6 +66,11 @@ export class PerformanceCollector {
   private pageCounter = 0;
 
   /**
+   * Marks of the test so far, so every mark gets its own step id
+   */
+  private markCounter = 0;
+
+  /**
    * Requests of the pages and the API request context of the test
    */
   private readonly requestCollector = new RequestCollector();
@@ -141,11 +146,7 @@ export class PerformanceCollector {
    * @param title as passed to `test.step()`
    */
   public async stepBegin(title: string): Promise<void> {
-    const parent = this.steps.at(-1);
-    const step: RunningStep = {titlePath: [...(parent?.titlePath ?? []), title], startTime: new Date(), parent};
-    this.steps.push(step);
-    await this.waitForPages();
-    await this.reporter.onStepBegin(this.buildTestCase(), this.buildTestResult(), this.buildTestStep(step));
+    await this.beginStep(title, false);
   }
 
   /**
@@ -161,6 +162,22 @@ export class PerformanceCollector {
   }
 
   /**
+   * Measure the state at this point as a zero-length step named after the mark, nested in the running steps.
+   * Await it, or the measurement overlaps the next action of the test.
+   *
+   * @param name title of the step the mark is reported as
+   */
+  // fallow-ignore-next-line unused-class-member -- withPerformance calls it from its captureState fixture, typed only by test.extend
+  public async mark(name: string): Promise<void> {
+    try {
+      await this.beginStep(name, true);
+    } finally {
+      // Ends the mark even if its start failed, so later steps don't nest in it
+      await this.stepEnd();
+    }
+  }
+
+  /**
    * Measure the end of the test and hand out every chunk the reporter wrote for it
    *
    * @returns all measurements of the test
@@ -168,6 +185,26 @@ export class PerformanceCollector {
   public async testEnd(): Promise<ResultAccumulator[]> {
     await this.reporter.onTestEnd(this.buildTestCase(), this.buildTestResult());
     return this.chunks;
+  }
+
+  /**
+   * Start of a step or a mark, nested in the running steps
+   *
+   * @param title as passed to `test.step()` or the name of the mark
+   * @param mark whether the step is a mark, which counts its occurrence so marks of one name get distinct ids
+   */
+  private async beginStep(title: string, mark: boolean): Promise<void> {
+    const parent = this.steps.at(-1);
+    if (mark) {
+      this.markCounter++;
+    }
+
+    const step: RunningStep = {
+      titlePath: [...(parent?.titlePath ?? []), title], startTime: new Date(), parent, mark, occurrence: mark ? this.markCounter : undefined,
+    };
+    this.steps.push(step);
+    await this.waitForPages();
+    await this.reporter.onStepBegin(this.buildTestCase(), this.buildTestResult(), this.buildTestStep(step));
   }
 
   /**
@@ -249,6 +286,8 @@ export class PerformanceCollector {
       titlePath: () => step.titlePath,
       startTime: step.startTime,
       parent: step.parent ? this.buildTestStep(step.parent) : undefined,
+      mark: step.mark,
+      occurrence: step.occurrence,
     };
   }
 }

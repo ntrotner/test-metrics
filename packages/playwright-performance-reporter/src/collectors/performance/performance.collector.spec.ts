@@ -2,6 +2,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import {
   nativeChromiumObservers,
@@ -91,5 +92,99 @@ describe('Performance collector', () => {
 
     const names = chunks.flatMap(chunk => Object.values(chunk['test-1']!).map(performance => performance.name));
     expect(names).toStrictEqual(['Open profile', 'Open profile > Open nested', 'Open profile > Open nested', 'Open profile', ' > chromium > example.spec.ts > suite > test']);
+  });
+
+  it('should measure a mark as a zero-length step under its name', async () => {
+    const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector(options, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+
+    await collector.mark('after-login');
+    const chunks = await collector.testEnd();
+
+    const entries = chunks.flatMap(chunk => Object.values(chunk['test-1']!));
+    expect(entries.map(performance => ({name: performance.name, metrics: [...performance.startMetrics, ...performance.stopMetrics].map(metric => metric.metric)}))).toStrictEqual([
+      {name: 'after-login', metrics: [{usedJsHeapSize: 42}]},
+      {name: 'after-login', metrics: [{usedJsHeapSize: 42}]},
+      {name: ' > chromium > example.spec.ts > suite > test', metrics: [{usedJsHeapSize: 42}]},
+    ]);
+  });
+
+  it('should nest a mark in the running step', async () => {
+    const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector(options, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+
+    await collector.stepBegin('outer');
+    await collector.mark('x');
+    await collector.stepEnd();
+    const chunks = await collector.testEnd();
+
+    const names = chunks.flatMap(chunk => Object.values(chunk['test-1']!).map(performance => performance.name));
+    expect(names).toStrictEqual(['outer', 'outer > x', 'outer > x', 'outer', ' > chromium > example.spec.ts > suite > test']);
+  });
+
+  it('should report every mark of the same name as its own entry', async () => {
+    vi.useFakeTimers({toFake: ['Date']});
+    const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector(options, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+
+    await collector.mark('x');
+    await collector.mark('x');
+    const chunks = await collector.testEnd();
+    vi.useRealTimers();
+
+    const markIds = chunks.flatMap(chunk => Object.entries(chunk['test-1']!).filter(([, performance]) => performance.name === 'x').map(([id]) => id));
+    expect({entries: markIds.length, distinctIds: new Set(markIds).size}).toStrictEqual({entries: 4, distinctIds: 2});
+  });
+
+  it('should measure marks with only pw:api selected, but not test.step()', async () => {
+    const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector({...options, steps: {categories: ['pw:api']}}, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+
+    await collector.stepBegin('plain');
+    await collector.mark('x');
+    await collector.stepEnd();
+    const chunks = await collector.testEnd();
+
+    const names = chunks.flatMap(chunk => Object.values(chunk['test-1']!).map(performance => performance.name));
+    expect(names).toStrictEqual(['plain > x', 'plain > x', ' > chromium > example.spec.ts > suite > test']);
+  });
+
+  it('should drop a mark whose name does not match the title pattern', async () => {
+    const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector({...options, steps: {titlePattern: 'after-*'}}, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+
+    await collector.mark('after-login');
+    await collector.mark('before-logout');
+    const chunks = await collector.testEnd();
+
+    const names = chunks.flatMap(chunk => Object.values(chunk['test-1']!).map(performance => performance.name));
+    expect(names).toStrictEqual(['after-login', 'after-login', ' > chromium > example.spec.ts > suite > test']);
+  });
+
+  it('should start and stop the sampling of a zero-length mark', async () => {
+    const samplingOptions: Options = {
+      ...options,
+      browsers: {
+        chromium: {
+          ...options.browsers.chromium,
+          sampling: {metrics: [{samplingTimeoutInMilliseconds: 10, metric: new nativeChromiumObservers.usedJsHeapSize()}]},
+        },
+      },
+    };
+    const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector(samplingOptions, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+
+    await collector.mark('x');
+    const runningSamplers = collector['reporter']['samplingTimers']['intervals'].size;
+    const chunks = await collector.testEnd();
+
+    const names = chunks.flatMap(chunk => Object.values(chunk['test-1']!).map(performance => performance.name));
+    expect({runningSamplers, names}).toStrictEqual({runningSamplers: 0, names: ['x', 'x', ' > chromium > example.spec.ts > suite > test']});
   });
 });
