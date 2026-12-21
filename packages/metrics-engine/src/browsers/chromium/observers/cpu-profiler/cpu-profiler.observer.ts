@@ -14,6 +14,10 @@ import {
   nativeChromiumPlugins,
 } from '../../plugins';
 import {
+  runObserverCommand,
+  startLocked,
+} from '../../../../helpers/performance/observer-command';
+import {
   type CpuProfilerObserverOptions,
   type CpuProfileSummary,
 } from './cpu-profiler.interfaces';
@@ -43,25 +47,10 @@ export class CpuProfilerObserver implements ChromiumMetricObserver {
    * @inheritdoc
    */
   public async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    const unlock = this.startLock.lock();
-    if (unlock === false) {
-      throw new Error('CpuProfilerObserver.onStart command failed: Start already running');
-    }
-
-    try {
+    await startLocked('CpuProfilerObserver', this.startLock, async () => {
       await developmentTools.Profiler.setSamplingInterval({interval: this.options.samplingIntervalInMicroseconds});
-    } catch (error: unknown) {
-      unlock();
-      throw new Error(`CpuProfilerObserver.onStart command failed: ${String(error)}`, {cause: error});
-    }
-
-    try {
       await developmentTools.Profiler.start();
-    } catch (error: unknown) {
-      throw new Error(`CpuProfilerObserver.onStart command failed: ${String(error)}`, {cause: error});
-    } finally {
-      unlock();
-    }
+    });
   }
 
   /**
@@ -73,12 +62,10 @@ export class CpuProfilerObserver implements ChromiumMetricObserver {
    * @inheritdoc
    */
   public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    try {
+    await runObserverCommand('CpuProfilerObserver', 'onStop', async () => {
       const {profile} = await developmentTools.Profiler.stop();
       Object.assign(accumulator, this.summarizeCpuProfile(profile));
-    } catch (error: unknown) {
-      throw new Error(`CpuProfilerObserver.onStop command failed: ${String(error)}`, {cause: error});
-    }
+    });
   }
 
   /**
