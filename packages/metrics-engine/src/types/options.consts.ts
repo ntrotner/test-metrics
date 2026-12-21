@@ -5,15 +5,18 @@ import {
   nativeChromiumObservers,
 } from '../browsers/chromium/observers';
 import {
+  defaultSnapshotMaxBytes,
+} from '../helpers/performance/snapshot';
+import {
   type Options,
 } from './options.interfaces';
 
 /**
- * Snapshots stay off until enabled, and a snapshot may take up to 64 KiB of UTF-8 JSON
+ * Snapshots stay off until enabled, as app state may hold secrets
  */
 export const defaultSnapshotOptions: SnapshotOptions = {
   enabled: false,
-  maxBytes: 65_536,
+  maxBytes: defaultSnapshotMaxBytes,
 };
 
 export const defaultOptions: Options = {
