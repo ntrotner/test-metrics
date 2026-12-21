@@ -348,6 +348,31 @@ export default defineConfig({
 - `playwright-performance-reporter/fixture` still resolves to `playwright-performance-reporter/worker`, but is deprecated.
 - A runnable setup is in [`example/playwright.fixture-mode.config.ts`](example/playwright.fixture-mode.config.ts) (`cd example && pnpm run test:fixture-mode`).
 
+##### Capturing the state at a point
+
+`test.step()` measures a span. To measure the state at one point instead, for example the heap after login against the heap after logout, the tests of `withPerformance` get the test fixture `captureState(name)`:
+
+```ts
+import {test, expect} from './fixtures';
+
+test('Open the profile', async ({page, captureState}) => {
+  await test.step('Open profile', async () => {
+    await page.goto('https://github.com/ntrotner');
+    await expect(page).toHaveTitle(/ntrotner/i);
+  });
+
+  await captureState('after-profile');
+});
+```
+
+- Await it. The measurement is not finished before the promise resolves, so without `await` it overlaps the next action of the test.
+- The mark is reported as a step named after it: the `onTestStep` observers take their start and stop metrics back to back, so it lasts only as long as the measurement. Read its `stopMetrics` for the state. Observers of a range, like `cpuProfiler`, `longTasks` or `heapGrowth`, cover close to nothing, and sampling usually takes no value within a mark.
+- It appears under its name in the JSON aggregate, the chart, the comparison and the Markdown summary, and budgets match it with `namePattern`. Inside a `test.step()` it is nested in it, e.g. `Log in > after-login`.
+- Every call is its own entry, also when a test uses a name twice.
+- Marks are measured whatever `steps.categories` selects, but `steps.titlePattern` applies to their name, like to a `test.step()`.
+- Only the fixture mode with Chromium measures marks. In Firefox and WebKit `captureState` resolves without measuring, and in port mode the reporter doesn't read what it measures.
+- Its type is `CaptureState` of `playwright-performance-reporter/worker`.
+
 #### API tests and request timing
 
 `requestTiming` measures the requests of a test or step as Playwright sees them: the requests of every page of the context, and the requests of the `request` fixture. Unlike `networkActivity` it doesn't need a page, so it also measures API tests, but only in the [fixture mode](#fixture-mode).
@@ -392,7 +417,7 @@ const options: Options = {
 - A navigation step ends at the `load` event, which is before the final LCP. Web Vitals at its end show the value at that time. Sampling or a following step catches the final value.
 - `pw:api` and `expect` steps are frequent and short. Measure them with light observers, as heavy ones like `cpuProfiler` or `heapDump` slow the test down.
 - Invalid categories throw when the reporter is created.
-- The [fixture mode](#fixture-mode) only sees `test.step()`, so there `titlePattern` applies and the other categories are ignored with a warning.
+- The [fixture mode](#fixture-mode) only sees `test.step()`, so there `titlePattern` applies and the other categories are ignored with a warning. [`captureState`](#capturing-the-state-at-a-point) marks are measured with any categories, but `titlePattern` applies to them.
 
 #### Repeating for stable numbers
 
@@ -1095,6 +1120,9 @@ Empty `onTest` start and stop entries are expected. At test begin the page may n
 
 **No step entries.**
 By default only `test.step()` blocks are measured. Wrap the interesting parts of your test in steps, or select Playwright API steps like navigations with [`steps`](#measuring-without-teststep).
+
+**No entry for a `captureState` mark.**
+Marks are measured only in the [fixture mode](#capturing-the-state-at-a-point) with Chromium. Check that the call is awaited and that its name matches `steps.titlePattern`.
 
 **`MaxListenersExceededWarning` in the console.**
 Set `maxListeners` in `Options`, for example to `20`, or to `0` for no limit.

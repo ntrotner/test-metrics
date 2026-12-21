@@ -30,6 +30,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Stable numbers | Playwright `repeatEach`, `aggregate: 'median'` or `'p75'` in budgets, `statisticsPresenter` | Budgets on the condensed value, count/min/max/mean/MAD/percentiles per metric |
 | Track every metric across runs | `comparisonPresenter({historyDir, outputDir})` | Verdict per test and step (`regressed`, `improved`, `noisy`, ...), HTML chart across runs, compact history |
 | Summary for a pull request | `markdownSummaryPresenter({comparison})` | Markdown table with verdicts and budget violations, appended to the GitHub Actions job summary |
+| The state at one point, e.g. heap after login | `await captureState('after-login')` in a test of `withPerformance` (fixture mode, Chromium) | One entry named after the mark with the `onTestStep` observers' metrics |
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
 | Parallel workers, sharding | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
 | Anything else over CDP | A class implementing `ChromiumMetricObserver` or `PresenterWriter` | Custom metrics and output formats |
@@ -46,7 +47,7 @@ Pick one before writing observers; it decides how the browser is reached.
 | Port per worker | `debuggingPort: {perWorker: true, base: 9222}` in the options, specs import `test` from `base.extend(perWorkerDebuggingPort({base: 9222}))` of `playwright-performance-reporter/worker` | Several workers on one machine |
 | Fixture | `mode: 'fixture'` in the options, specs import `test` from `withPerformance(base, options)` of `playwright-performance-reporter/worker`, options in their own module shared by config and fixture | Any number of workers, sharding (`--reporter=blob` + `merge-reports`), API tests, measurements that must be awaited |
 
-Port mode measures asynchronously: Playwright doesn't wait, so the next step may already run while a stop measurement is taken (`endMeasurementOffset` shows the drift), and slow `onStop` observers of the last step can miss the closed page. Fixture mode awaits every measurement and its `onTest` stop metrics contain data.
+Port mode measures asynchronously: Playwright doesn't wait, so the next step may already run while a stop measurement is taken (`endMeasurementOffset` shows the drift), and slow `onStop` observers of the last step can miss the closed page. Fixture mode awaits every measurement and its `onTest` stop metrics contain data. Only the fixture mode gives tests the `captureState(name)` test fixture, which must be awaited; it is measured in Chromium only, resolves without measuring in Firefox and WebKit, and port mode doesn't report it.
 
 ## Minimal config
 
@@ -122,6 +123,7 @@ How to query them: [references/reports.md](references/reports.md). Step by step 
 | `Port for Chromium not found` | `--remote-debugging-port=<port>` missing in `use.launchOptions.args` |
 | Empty `startMetrics` / `stopMetrics` | No `devices[...]` preset (`defaultBrowserType`), no port, more than one worker in port mode, or observers not under `browsers.chromium` |
 | No step entries | No `test.step()` in the specs; select other steps with `steps` |
+| No entry for a `captureState` mark | Not the fixture mode or not Chromium, the call isn't awaited, or the name doesn't match `steps.titlePattern` |
 | `ENOENT` at start | `outputDir` of a presenter doesn't exist |
 | Comparison `invalid-current-run` | A `requiredMetrics` entry isn't collected |
 | Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept |
