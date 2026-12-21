@@ -13,6 +13,7 @@ import {
   expectedReports,
   latestVersion,
   parseArguments,
+  runEnvironment,
 } from './e2e.mjs';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
@@ -84,8 +85,12 @@ describe('e2e', () => {
     const staticViolation = '[PerformanceLogger] Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")';
     const relativeViolation = '[PerformanceLogger] Budget violation: metric "JSHeapUsedSize" = 9437184 > 2007432 (bytes) '
       + '(baseline 1338288 + 50% allowed, change +605.2%, median of 3 run(s) under "unthrottled") (test: "Render the page")';
-    const violation = `${staticViolation}\n${relativeViolation}`;
-    const [staticReason, relativeReason] = expectation.reasons;
+    const staticAnnotation = '::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")';
+    const relativeAnnotation = '::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 9437184 > 2007432 (bytes) '
+      + '(baseline 1338288 + 50%25 allowed, change +605.2%25, median of 3 run(s) under "unthrottled") (test: "Render the page")';
+    const logLines = `${staticViolation}\n${relativeViolation}`;
+    const violation = `${logLines}\n${staticAnnotation}\n${relativeAnnotation}`;
+    const [staticReason, relativeReason, staticAnnotationReason, relativeAnnotationReason] = expectation.reasons;
 
     it('passes a run that the budget fails while every test passes', () => {
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: {stats: {expected: 1, unexpected: 0}}}), []);
@@ -101,13 +106,23 @@ describe('e2e', () => {
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: 'Error: no tests found', results: {stats: {expected: 1, unexpected: 0}}}), [
         `${config}: the output does not match ${staticReason}`,
         `${config}: the output does not match ${relativeReason}`,
+        `${config}: the output does not match ${staticAnnotationReason}`,
+        `${config}: the output does not match ${relativeAnnotationReason}`,
+      ]);
+    });
+
+    it('fails a run that logs the violations without their GitHub Actions annotations', () => {
+      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: logLines, results: {stats: {expected: 1, unexpected: 0}}}), [
+        `${config}: the output does not match ${staticAnnotationReason}`,
+        `${config}: the output does not match ${relativeAnnotationReason}`,
       ]);
     });
 
     it('fails a run whose relative budget is skipped for lack of baseline runs', () => {
       const skipped = '[PerformanceLogger] Budget rule skipped: metric "JSHeapUsedSize" relative to the baseline has 0 of 3 required baseline run(s) under "unthrottled"';
-      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: `${staticViolation}\n${skipped}`, results: {stats: {expected: 1, unexpected: 0}}}), [
+      assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: `${staticViolation}\n${skipped}\n${staticAnnotation}`, results: {stats: {expected: 1, unexpected: 0}}}), [
         `${config}: the output does not match ${relativeReason}`,
+        `${config}: the output does not match ${relativeAnnotationReason}`,
       ]);
     });
 
@@ -118,6 +133,16 @@ describe('e2e', () => {
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: undefined}), [
         `${config}: the JSON results of Playwright are missing`,
       ]);
+    });
+  });
+
+  describe('runEnvironment', () => {
+    it('runs the budget failure config as on GitHub Actions', () => {
+      assert.deepEqual(runEnvironment(expectedFailures['playwright.budget-failure.config.ts'], {PATH: '/bin'}), {PATH: '/bin', GITHUB_ACTIONS: 'true'});
+    });
+
+    it('leaves the environment of a config without an expected failure as it is', () => {
+      assert.deepEqual(runEnvironment(undefined, {PATH: '/bin'}), {PATH: '/bin'});
     });
   });
 });
