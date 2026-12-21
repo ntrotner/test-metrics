@@ -516,9 +516,9 @@ describe('Comparison presenter', () => {
       const legacy = JSON.stringify(buildRun(baselineInputs[2]));
       writeHistory('legacy.json', legacy);
       writeHistory('truncated.json', '{"version":');
-      writeHistory('future.json', {...toRunRecord(summarizeRun(buildRun(baselineInputs[0]), {file: 'future.json', bandPercentile: 0.05, fallbackStartedAt: 0})), version: 2});
-      writeHistory('object.json', {version: 1, not: 'a run'});
-      writeHistory('ignored.json', {version: 1, not: 'a run'});
+      writeHistory('v1.json', {...toRunRecord(summarizeRun(buildRun(baselineInputs[0]), {file: 'v1.json', bandPercentile: 0.05, fallbackStartedAt: 0})), version: 1});
+      writeHistory('object.json', {version: 2, not: 'a run'});
+      writeHistory('ignored.json', {version: 2, not: 'a run'});
       writeHistory('notes.txt', 'ignored');
 
       const history = await loadHistory(historyDir, [path.join(historyDir, 'ignored.json')]);
@@ -526,17 +526,17 @@ describe('Comparison presenter', () => {
       expect(history.runs.map(run => run.id)).toStrictEqual(['a-valid', 'b-valid']);
       expect(history.runs[0]).not.toHaveProperty('version');
       expect(history.excluded).toStrictEqual([
-        {file: 'future.json', reason: 'Unsupported run record version 2'},
         {file: 'legacy.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'},
         {file: 'object.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'},
         expect.objectContaining({file: 'truncated.json'}),
+        {file: 'v1.json', reason: 'Unsupported run record version 1'},
       ]);
       // Legacy history is neither converted nor deleted
       expect(fs.readFileSync(path.join(historyDir, 'legacy.json'), 'utf8')).toBe(legacy);
     });
 
     it('should return an empty history for a missing directory', async () => {
-      expect(await loadHistory(path.join(historyDir, 'unknown'), [])).toStrictEqual({runs: [], excluded: []});
+      expect(await loadHistory(path.join(historyDir, 'unknown'), [])).toStrictEqual({runs: [], excluded: [], members: new Map()});
     });
   });
 

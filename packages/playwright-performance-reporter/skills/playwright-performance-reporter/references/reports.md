@@ -9,7 +9,7 @@ Presenters are classes of `nativePresenters`, passed in `Options.presenters`. Ev
 | `timelineDataPresenter` | `[{labels, values, name, execution, timestamp}]`, numeric values only | `{outputDir, outputFile}` |
 | `statisticsPresenter` | count, min, max, mean, MAD and percentiles of every metric per test and step across executions | `{outputDir, outputFile, percentiles?: [0.5, 0.75, 0.95], includeRetries?: false, pretty?}` |
 | `chartPresenter` | Self-contained HTML: summary cards and a timeline per test and metric, links to files of observers (`*File` keys) | `{outputDir, outputFile, inlineAssets?: true}` |
-| `comparisonPresenter` | `historyDir/<runFilePrefix>-<ISO time>.json` (compact record of the run), `performance-comparison.json` and `.html` in `outputDir` | `{historyDir, outputDir, historyStore?, runFilePrefix?, maxHistoryRuns?: 200, requiredMetrics?, comparedMetrics?, recentRuns?: 3, baselineWindow?: 20, relativeThreshold?: 0.1, zScoreThreshold?: 2, minBaselineRuns?: 3, bandPercentile?, visualReportOutputFile?, jsonReportOutputFile?, runSortValue?, runLabel?}` |
+| `comparisonPresenter` | `historyDir/<runFilePrefix>-<ISO time>.json` (compact record of the run; `performance-run-<ciRunId>-<hash>-shards-<total>.json` for a merge of shards), `performance-comparison.json` and `.html` in `outputDir` | `{historyDir, outputDir, historyStore?, runFilePrefix?, maxHistoryRuns?: 200, requiredMetrics?, comparedMetrics?, recentRuns?: 3, baselineWindow?: 20, relativeThreshold?: 0.1, zScoreThreshold?: 2, minBaselineRuns?: 3, bandPercentile?, visualReportOutputFile?, jsonReportOutputFile?, runSortValue?, runLabel?}` |
 | `markdownSummaryPresenter` | Markdown table: duration, metrics and verdict per test and step, then *Budget violations* and *Skipped budget rules*; appended to `$GITHUB_STEP_SUMMARY` | `{outputDir, outputFile, metrics?, comparison?: <the comparisonPresenter instance>, githubStepSummary?: true, title?}` |
 | `junitPresenter` | JUnit XML, written on close: a `<testcase>` per test (`classname` = `name` = title) and per step (`classname` = test name, `name` = step), duration and metrics as `<property>` (raw) and `<system-out>` (formatted), budget violations as `<failure type="BudgetViolation">` or in `<system-out>`; unmatched violations on a `Budget` testcase | `{outputDir, outputFile, metrics?, title?: 'Performance report', violationsAs?: 'failure' \| 'system-out'}` |
 | `csvPresenter` | CSV, written on close: header `test,step,metric,value,unit`, then a row per test or step and metric (the duration first as `duration`), the step cell empty for tests | `{outputDir, outputFile, metrics?}` |
@@ -74,7 +74,7 @@ for (const [testId, entries] of Object.entries(report))
 | `message` | One-line result, e.g. `Compared 10 step(s) of the latest 3 run(s) to the median of 20 earlier run(s): 3 regressed, ...` |
 | `conditions` | Throttling of the current run, or `unthrottled` |
 | `currentRun`, `recentRuns`, `baselineRuns` | `{id, file, startedAt}`; `file` is the compact record in `historyDir` |
-| `excludedRuns` | `{file, reason, missingMetrics?}`: other conditions, missing metrics, old history format |
+| `excludedRuns` | `{file, reason, missingMetrics?}`: other conditions, missing metrics, old history format or record version, incomplete or duplicate shard groups, partial runs |
 | `steps[]` | `{key, kind: 'test' \| 'step', name, status, duration, changes[]}`, `status` one of `regressed`, `improved`, `mixed`, `unchanged`, `noisy`, `new`, `missing` |
 | `steps[].changes[]` | `{metric, kind, unit, status, current, baselineMedian, baselineSpread, absoluteChange, relativeChange, zScore, recentRuns, baselineRuns, series: [{runId, value}]}` |
 
@@ -94,10 +94,12 @@ for (const step of report.steps.filter(s => s.status === "regressed" || s.status
 
 ## Compact history
 
-Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`version: 1`), 40 to 80 kB for a small suite:
+Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`version: 2`), 40 to 80 kB for a small suite:
 
 ```text
 {version, id, file, startedAt (Unix ms), conditions, metadata: {commit, branch, ...},
+ shard: {current, total},                                                     // with --shard, one-based
+ partial: true,                                                              // a merge lacking shards, never a baseline
  entities: {"<testId>|<stepName>|<occurrence>": {key, kind, testId, testName, stepName, order, duration,
    metrics: {<metric>: {kind, value, lower, median, upper, observations}},   // what the comparison uses
    finalMetrics: {<metric>: number[]},                                       // onStop values, what budgets check
@@ -105,7 +107,9 @@ Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`
    longAnimationFrameScripts: [{sourceURL, sourceFunctionName, invoker, duration, count, ...}]}}}
 ```
 
-Records of other versions and the per-run chunk files of earlier reporter versions are not read. A metric of one step across the history, oldest first, with the commit of each run:
+Records of other versions (version 1 before shards were recorded) and the per-run chunk files of earlier reporter versions are not read. A merged sharded run is one record `performance-run-<ciRunId>-<hash>-shards-<total>.json` without `shard`; shard records with the same `metadata.ciRunId` and `shard.total` count as one run once all shards are present, otherwise they are listed in `excludedRuns` (`Shard group 1/3 incomplete (ciRunId 123, 2 of 3 shards)`, `Duplicate shard 2/3 of ciRunId 42`, `Shard record without ciRunId cannot be grouped`). `partial: true` runs lack shards and are never a baseline.
+
+A metric of one step across the history, oldest first, with the commit of each run (shard records and partial runs skipped, merged runs included):
 
 ```bash
 node -e '
@@ -113,7 +117,7 @@ const fs = require("fs"), path = require("path");
 const [dir, stepName, metric, conditions = "unthrottled"] = process.argv.slice(1);
 const runs = fs.readdirSync(dir).filter(f => f.endsWith(".json"))
   .map(f => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")))
-  .filter(r => r.version === 1 && (r.conditions ?? "unthrottled") === conditions)
+  .filter(r => r.version === 2 && r.shard === undefined && r.partial !== true && (r.conditions ?? "unthrottled") === conditions)
   .sort((a, b) => a.startedAt - b.startedAt);
 for (const run of runs)
   for (const e of Object.values(run.entities).filter(e => e.stepName === stepName))

@@ -37,4 +37,13 @@ describe('Logger', () => {
 
     expect(log).toHaveBeenCalledExactlyOnceWith('::error title=Budget violation::message');
   });
+
+  it('should log to stderr after writeToStandardError, raw lines included, keeping stdout for the output of a command line', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    Logger.writeToStandardError();
+    Logger.warning('message');
+    Logger.raw('::warning title=Budget violation::message');
+
+    expect({log: log.mock.calls.length, error: error.mock.calls.length}).toStrictEqual({log: 0, error: 2});
+  });
 });

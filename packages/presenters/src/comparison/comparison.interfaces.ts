@@ -256,6 +256,14 @@ export type LongAnimationFrameScript = {
 };
 
 /**
+ * Position of a shard in a sharded run (`--shard=current/total`), both one-based
+ */
+export type ShardPosition = {
+  current: number;
+  total: number;
+};
+
+/**
  * Condensed result of a single run
  */
 export type RunSummary = {
@@ -273,6 +281,16 @@ export type RunSummary = {
    * Information about the run, e.g. commit and machine, if recorded by the reporter
    */
   metadata?: Record<string, string> | undefined;
+
+  /**
+   * Shard that measured the run, if it ran with `--shard`. A merged run has none.
+   */
+  shard?: ShardPosition | undefined;
+
+  /**
+   * Set on a merge of shards that lacks some of them, which is never used as a baseline
+   */
+  partial?: true | undefined;
   entities: Record<string, EntitySummary>;
 };
 

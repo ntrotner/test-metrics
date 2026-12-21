@@ -130,6 +130,30 @@ describe('Summarize run', () => {
       expect(run).not.toHaveProperty('metadata');
     });
 
+    const runWithMetadata = (metadata: Record<string, string>) => summarizeRun([{
+      case: {
+        [testCaseParent]: performance('checkout', {startMeasurement: 1000, endMeasurement: 2000, metadata}),
+      },
+    }], {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0});
+
+    it('should lift the shard of the metadata into the run', () => {
+      const run = runWithMetadata({commit: 'abc', shardCurrent: '2', shardTotal: '3'});
+
+      expect({shard: run.shard, metadata: run.metadata}).toStrictEqual({shard: {current: 2, total: 3}, metadata: {commit: 'abc'}});
+    });
+
+    it.each([
+      ['only the current shard', {shardCurrent: '2'}],
+      ['only the total', {shardTotal: '3'}],
+      ['a shard beyond the total', {shardCurrent: '4', shardTotal: '3'}],
+      ['a shard that is no number', {shardCurrent: 'two', shardTotal: '3'}],
+      ['a shard that starts at 0', {shardCurrent: '0', shardTotal: '3'}],
+    ])('should give no shard for %s and drop its keys', (_, shard) => {
+      const run = runWithMetadata({commit: 'abc', ...shard});
+
+      expect({shard: run.shard, metadata: run.metadata}).toStrictEqual({shard: undefined, metadata: {commit: 'abc'}});
+    });
+
     it('should condense counters by their growth and totals by their latest value', () => {
       const {entities} = summarizeRun([{
         case: {

@@ -22,6 +22,10 @@ import {
   summarizeRun,
 } from '../../performance/summarize-run';
 import {
+  groupShards,
+  type ShardGroups,
+} from '../../performance/merge-runs';
+import {
   type LoadedRun,
 } from './run-history.interfaces';
 import {
@@ -99,12 +103,13 @@ async function loadRunRecord(filePath: string): Promise<LoadedRun> {
 }
 
 /**
- * Read all compact records of the history directory, oldest first
+ * Read all compact records of the history directory, oldest first. The shard records of one CI run become one run,
+ * and the shard records that cannot be merged are excluded with the files that could not be read.
  *
  * @param historyDir directory with the compact records
  * @param ignoredPaths files that are not part of the history
  */
-export async function loadHistory(historyDir: string, ignoredPaths: string[]): Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> {
+export async function loadHistory(historyDir: string, ignoredPaths: string[]): Promise<ShardGroups> {
   const runs: RunSummary[] = [];
   const excluded: ExcludedRun[] = [];
   const ignored = new Set(ignoredPaths.map(filePath => path.resolve(filePath)));
@@ -113,7 +118,7 @@ export async function loadHistory(historyDir: string, ignoredPaths: string[]): P
   try {
     files = await fs.promises.readdir(historyDir);
   } catch {
-    return {runs, excluded};
+    return {runs, excluded, members: new Map()};
   }
 
   for (const file of files.toSorted()) {
@@ -130,5 +135,6 @@ export async function loadHistory(historyDir: string, ignoredPaths: string[]): P
     }
   }
 
-  return {runs: runs.toSorted((a, b) => a.startedAt - b.startedAt), excluded};
+  const grouped = groupShards(runs);
+  return {...grouped, excluded: [...excluded, ...grouped.excluded].toSorted((a, b) => a.file.localeCompare(b.file))};
 }

@@ -130,6 +130,9 @@ performance-report*.json
 
 # History of the comparison presenter in the example
 example/performance-history/
+# Outputs of the shards of the shard example, and the history of their merged runs
+example/shard-output/
+example/performance-history-shard/
 # Working copy of the committed baseline of the budget failure example
 example/performance-history-budget-failure/
 

@@ -38,6 +38,7 @@ budgets: {
 - `aggregate: 'each'`: each test or step has its own baseline, matched across runs by test and step name; repeats within a run are condensed to their median first. Other aggregates: one baseline for the whole rule.
 - Every earlier run counts, including failed ones, so a regression that stays becomes the baseline over time. The current run is never part of its own baseline.
 - A baseline of `0` gives a limit of `0`.
+- Sharded runs (`--shard=i/n`, port mode): a shard's relative rules only see that shard's history. Evaluate them on the merged run with `mergeShards({dirs, historyDir, budgets})`, which logs and annotates them like the reporter (`annotate`), returns `budgets: {violations, skipped}` and does not fail by itself; static rules keep working in every shard. Partial merges and incomplete shard groups are never a baseline, and a run's own shard group is never part of its baseline.
 
 ### What a violation looks like
 
