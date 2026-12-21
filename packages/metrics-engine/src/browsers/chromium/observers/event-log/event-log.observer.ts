@@ -1,13 +1,18 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type CDP from 'chrome-remote-interface';
 import type Protocol from 'devtools-protocol/types/protocol';
 import {
   type CompiledEventLogRule,
   compileEventLogRules,
+  computeEventLogSignature,
   createEventLogEntry,
+  type EventLogEntry,
   type EventLogEntryInput,
   type EventLogKind,
   eventLogKinds,
   globToRegExp,
+  Logger,
   type Metric,
 } from '@test-metrics/core';
 import {
@@ -18,6 +23,8 @@ import {
 } from '../../plugins';
 import {
   consoleErrorType,
+  defaultEventLogFilePrefix,
+  defaultMaxEvents,
 } from './event-log.consts';
 import {
   type EventLogObserverOptions,
@@ -39,6 +46,10 @@ export class EventLogObserver implements ChromiumMetricObserver {
   private readonly kinds: ReadonlySet<EventLogKind>;
   private readonly urlFilter: RegExp | undefined;
   private readonly rules: CompiledEventLogRule[];
+  private readonly maxEvents: number;
+  private readonly outputDir: string | undefined;
+  private readonly filePrefix: string;
+  private fileCounter = 0;
 
   /**
    * Clients with listeners. The reporter connects new clients for every test, so each client is subscribed.
@@ -55,6 +66,9 @@ export class EventLogObserver implements ChromiumMetricObserver {
     const urlFilter = options?.urlFilter;
     this.urlFilter = typeof urlFilter === 'string' ? globToRegExp(urlFilter) : urlFilter;
     this.rules = compileEventLogRules(options?.normalize ?? []);
+    this.maxEvents = options?.maxEvents ?? defaultMaxEvents;
+    this.outputDir = options?.outputDir;
+    this.filePrefix = options?.filePrefix ?? defaultEventLogFilePrefix;
   }
 
   /**
@@ -77,6 +91,11 @@ export class EventLogObserver implements ChromiumMetricObserver {
    */
   public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     this.common(accumulator, developmentTools);
+    const entries = this.windows.get(developmentTools)?.entries ?? [];
+    accumulator['eventLogSignature'] = computeEventLogSignature(entries);
+    if (this.outputDir !== undefined && entries.length > 0) {
+      accumulator['eventLogFile'] = await this.writeEventLog(entries, this.outputDir);
+    }
   }
 
   /**
@@ -137,7 +156,7 @@ export class EventLogObserver implements ChromiumMetricObserver {
       return;
     }
 
-    window.entries.push(createEventLogEntry(input, this.rules));
+    this.keepEntry(window, input);
     const {counters} = window;
     counters.totalEventLogEvents++;
     if (input.kind === 'console' && input.type === consoleErrorType) {
@@ -147,6 +166,40 @@ export class EventLogObserver implements ChromiumMetricObserver {
     } else if (input.kind === 'navigation') {
       counters.totalNavigations++;
     }
+  }
+
+  /**
+   * Adds the normalised entry while the window holds fewer than `maxEvents`, and warns once when it is full
+   *
+   * @param window window of the client
+   * @param input fields of the event
+   */
+  private keepEntry(window: EventLogWindow, input: EventLogEntryInput): void {
+    if (window.entries.length < this.maxEvents) {
+      window.entries.push(createEventLogEntry(input, this.rules));
+      return;
+    }
+
+    if (!window.overflowWarned) {
+      window.overflowWarned = true;
+      Logger.warning(`eventLog keeps the first ${this.maxEvents} events of a window, raise maxEvents to keep more`);
+    }
+  }
+
+  /**
+   * Writes the entries of a window into a JSON file, named like the HAR files of networkActivity
+   *
+   * @param entries kept entries of the window
+   * @param outputDir folder of the file, created if missing
+   * @returns path of the file
+   */
+  private async writeEventLog(entries: readonly EventLogEntry[], outputDir: string): Promise<string> {
+    this.fileCounter++;
+    const timestamp = new Date().toISOString().replaceAll(':', '-');
+    const filePath = path.join(outputDir, `${this.filePrefix}-${timestamp}-${this.fileCounter}.json`);
+    await fs.promises.mkdir(outputDir, {recursive: true});
+    await fs.promises.writeFile(filePath, JSON.stringify(entries));
+    return filePath;
   }
 
   /**
@@ -190,6 +243,7 @@ export class EventLogObserver implements ChromiumMetricObserver {
   private createWindow(): EventLogWindow {
     return {
       entries: [],
+      overflowWarned: false,
       counters: {
         totalEventLogEvents: 0, totalConsoleErrors: 0, totalPageErrors: 0, totalNavigations: 0,
       },
