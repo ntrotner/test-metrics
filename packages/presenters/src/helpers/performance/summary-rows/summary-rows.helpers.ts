@@ -110,6 +110,39 @@ export class SummaryRows {
    * @param rows merged tests and steps
    */
   private repeatsOf(rows: SummaryRow[]): Map<string, SummaryRepeat> {
+    const repeats = new Map<string, SummaryRepeat>();
+    for (const tests of this.repeatedTestsByName(rows)) {
+      const first = this.firstRepeatOf(tests);
+      for (const test of tests) {
+        repeats.set(test.caseId, {index: test.repeatEachIndex ?? 0, firstCaseId: first.caseId});
+      }
+    }
+
+    return repeats;
+  }
+
+  /**
+   * The repeat with the lowest repeat index, which the comparison merges the others into
+   *
+   * @param tests repeats of one test
+   */
+  private firstRepeatOf(tests: [SummaryRow, ...SummaryRow[]]): SummaryRow {
+    let [first] = tests;
+    for (const test of tests) {
+      if ((test.repeatEachIndex ?? 0) < (first.repeatEachIndex ?? 0)) {
+        first = test;
+      }
+    }
+
+    return first;
+  }
+
+  /**
+   * Tests with a repeat index grouped by name, only the names that ran more than once
+   *
+   * @param rows merged tests and steps
+   */
+  private repeatedTestsByName(rows: SummaryRow[]): Array<[SummaryRow, ...SummaryRow[]]> {
     const testsByName = new Map<string, [SummaryRow, ...SummaryRow[]]>();
     for (const row of rows) {
       if (row.isTest && row.repeatEachIndex !== undefined) {
@@ -118,24 +151,6 @@ export class SummaryRows {
       }
     }
 
-    const repeats = new Map<string, SummaryRepeat>();
-    for (const tests of testsByName.values()) {
-      if (tests.length < 2) {
-        continue;
-      }
-
-      let [first] = tests;
-      for (const test of tests) {
-        if ((test.repeatEachIndex ?? 0) < (first.repeatEachIndex ?? 0)) {
-          first = test;
-        }
-      }
-
-      for (const test of tests) {
-        repeats.set(test.caseId, {index: test.repeatEachIndex ?? 0, firstCaseId: first.caseId});
-      }
-    }
-
-    return repeats;
+    return [...testsByName.values()].filter(tests => tests.length > 1);
   }
 }
