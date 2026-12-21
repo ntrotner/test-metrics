@@ -817,6 +817,32 @@ describe('Playwright Performance Reporter', () => {
           annotations: [['::warning title=Budget violation::Budget violation: metric "value" = 10 > 5 (count) (test: "X")']],
         });
       });
+
+      it('should annotate a skipped relative rule as a notice on GitHub Actions', async () => {
+        vi.stubEnv('GITHUB_ACTIONS', 'true');
+        const reporter = createReporter({rules: [{metric: 'value', relative: {max: 0.1}}]});
+        reporter['budgetLedger']['samples'].push({name: 'X', testName: 'T', metric: {value: 12}});
+
+        expect({result: await reporter.onEnd(buildResult('passed')), annotations: rawSpy.mock.calls}).toStrictEqual({
+          result: {status: 'passed'},
+          annotations: [[
+            '::notice title=Budget skipped::Budget rule skipped: metric "value" relative to the baseline has no baseline under "unthrottled": '
+            + 'No presenter resolves baselines, configure the comparisonPresenter (test: "T > X")',
+          ]],
+        });
+      });
+
+      it('should not annotate on GitHub Actions when the evaluation fails', async () => {
+        vi.stubEnv('GITHUB_ACTIONS', 'true');
+        const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
+        // @ts-expect-error -- a broken sample, which fails the evaluation
+        reporter['budgetLedger']['samples'].push(null);
+
+        await reporter.onEnd(buildResult('passed'));
+
+        expect(errorSpy).toHaveBeenCalledWith('Error evaluating budgets', expect.any(String));
+        expect(rawSpy).not.toHaveBeenCalled();
+      });
     });
 
     describe('relative rules', () => {
