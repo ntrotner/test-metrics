@@ -32,7 +32,7 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
 
 | Package | Published | Description |
 |---------|-----------|-------------|
-| [`playwright-performance-reporter`](packages/playwright-performance-reporter/) | [npm](https://www.npmjs.com/package/playwright-performance-reporter) | The Playwright reporter, the `./worker` entry point for multiple workers and the fixture mode, and the public API. Documented [below](#playwright-performance-reporter). |
+| [`playwright-performance-reporter`](packages/playwright-performance-reporter/) | [npm](https://www.npmjs.com/package/playwright-performance-reporter) | The Playwright reporter, the `./worker` entry point for multiple workers and the fixture mode, the `playwright-performance-reporter merge` command for sharded runs, and the public API. Documented [below](#playwright-performance-reporter). |
 | [`@test-metrics/core`](packages/core/) | private | Types and helpers shared by all packages. Imports neither Playwright nor the DevTools protocol. |
 | [`@test-metrics/metrics-engine`](packages/metrics-engine/) | private | Browser clients, metric observers and plugins that measure via the Chrome DevTools Protocol, and the `Options` of the reporter. |
 | [`@test-metrics/presenters`](packages/presenters/) | private | Presenters that write the collected metrics as JSON, Markdown and HTML reports. |
@@ -298,12 +298,12 @@ export default defineConfig({
 - Specs have to import `test` from the fixtures file, otherwise their browser has no debugging port.
 - `base` must be the same in `perWorkerDebuggingPort` and in the reporter. The ports `base` to `base + workers - 1` must be free.
 - Each worker keeps its own browser connection, active test and step, and sampling, so measurements of parallel tests don't mix.
-- Workers on other machines (sharding) are not reachable. Use the [fixture mode](#fixture-mode) instead.
+- Each shard of `--shard=i/n` runs on its own machine with its own reporter, which reaches only the workers of that machine. Merge the outputs of the shards afterwards with `playwright-performance-reporter merge`, see [Sharding](#sharding).
 - A runnable setup is in [`example/playwright.multi-worker.config.ts`](example/playwright.multi-worker.config.ts) (`cd example && pnpm run test:multi-worker`).
 
 #### Fixture mode
 
-The fixture mode needs no debugging port at all. `withPerformance` of `playwright-performance-reporter/worker` wraps the `test` of your specs and measures every test inside its worker on Playwright's own CDP session (`browserContext.newCDPSession(page)`) and attaches the chunks to the test result. The reporter in the test runner reads them in `onTestEnd` and hands them to the presenters and budgets. This works with any amount of workers and with sharding, because the blob reporter keeps the attachments for `merge-reports`.
+The fixture mode needs no debugging port at all. `withPerformance` of `playwright-performance-reporter/worker` wraps the `test` of your specs and measures every test inside its worker on Playwright's own CDP session (`browserContext.newCDPSession(page)`) and attaches the chunks to the test result. The reporter in the test runner reads them in `onTestEnd` and hands them to the presenters and budgets. This works with any amount of workers. Sharded runs go through Playwright's blob reporter instead of the `merge` command of the port mode, see [Sharding](#sharding).
 
 Keep the options in their own module, as the config and `withPerformance` both need them:
 
@@ -343,7 +343,7 @@ export default defineConfig({
 - Measurements are awaited: a step starts after its start metrics are taken, and ends after its stop metrics are taken. This removes the drift of the port mode, but adds the measurement time to the test duration.
 - Every page of the test's browser context is measured, also pages opened later. `onTest` stop metrics are taken before the context closes, so they contain data, unlike in port mode.
 - Only Chromium has CDP sessions. Tests of other browsers run unmeasured.
-- Sharding: run the shards with `--reporter=blob`, then `npx playwright merge-reports --config playwright.config.ts ./blob-report`. The presenters run during the merge.
+- Sharding: run the shards with `--reporter=blob`, then `npx playwright merge-reports --config playwright.config.ts ./blob-report`. The blob reports keep the attachments, so the presenters and budgets run once during the merge and write one unsharded run. The shard records and `playwright-performance-reporter merge` are for the port mode, see [Sharding](#sharding).
 - `deleteOnFailure`, budgets and all presenters work as in port mode. The measurements are also visible as an attachment named `playwright-performance-reporter` in Playwright's HTML report.
 - `playwright-performance-reporter/fixture` still resolves to `playwright-performance-reporter/worker`, but is deprecated.
 - A runnable setup is in [`example/playwright.fixture-mode.config.ts`](example/playwright.fixture-mode.config.ts) (`cd example && pnpm run test:fixture-mode`).
@@ -676,7 +676,7 @@ new nativePresenters.comparisonPresenter({
 | `historyDir`             | `string`                       | none (required)                                                                                                     | Folder with the compact records of all previous runs. The current run is written there as `<runFilePrefix>-<ISO time>.json` when the presenter closes. See [History](#history). |
 | `outputDir`              | `string`                       | none (required)                                                                                                     | Folder for the reports.                                                                                                     |
 | `runFilePrefix`          | `string`                       | `'performance-run'`                                                                                                 | File name prefix of the current run in `historyDir`.                                                                        |
-| `maxHistoryRuns`         | `number` (positive integer)    | `200`                                                                                                               | Compact records with `runFilePrefix` kept in `historyDir`, including the current run. Older ones are deleted after the current run was written. |
+| `maxHistoryRuns`         | `number` (positive integer)    | `200`                                                                                                               | Runs with `runFilePrefix` kept in `historyDir`, including the current run. Older ones are deleted after the current run was written. The records of the shards of one run count as one run and are deleted together. |
 | `visualReportOutputFile` | `string`                       | `'performance-comparison.html'`                                                                                     | HTML report file name.                                                                                                      |
 | `inlineAssets`           | `boolean`                      | `true`                                                                                                              | Embed Chart.js into the HTML report, so it works offline. `false` loads the installed version from `cdn.jsdelivr.net`.        |
 | `jsonReportOutputFile`   | `string`                       | `'performance-comparison.json'`                                                                                     | JSON report file name.                                                                                                      |
@@ -707,6 +707,10 @@ Tests are matched across runs by the Playwright test id. Steps are matched by te
 `historyDir` holds one compact record per run, a `RunSummary` with `version: 2` (see [Compact run record format](#compact-run-record-format)), of 40 to 80 kB for the example suite. While the tests run, the chunks of the current run are staged in a temporary folder outside of `historyDir`. When the presenter closes, it condenses them, writes the record, and then deletes the oldest records with its `runFilePrefix` beyond `maxHistoryRuns`. Deleting is best-effort: a failure is ignored without a warning and the next run cleans up again.
 
 The history of earlier versions, one file of raw JSON chunks per run, is not read: these files are listed in `excludedRuns` of the report, never converted and never deleted, so remove them yourself once they're no longer needed. The comparison and [relative budgets](#relative-budgets) start with an empty history. Records of other versions and files of other prefixes are not deleted either.
+
+> **Upgrading to version 2 of the run record.** The record gained `shard` and `partial` for [sharded runs](#sharding), so its `version` is now `2`. Records of version 1 are listed in `excludedRuns` as `Unsupported run record version 1` and are never deleted, so the comparison and relative budgets start over with an empty history once, e.g. a history cached in GitHub Actions. Delete the old records yourself, and record committed baselines again, as described for fixed baselines under [Relative budgets](#relative-budgets).
+
+The records of a [sharded run](#sharding) count as one run. Records with the same non-empty `metadata.ciRunId` and the same `shard.total` form a group, which is merged by test and step into one run once every shard of it is in `historyDir`. A group that lacks a shard or holds one shard twice, a shard record without `ciRunId` and a group whose shards ran under different [conditions](#conditions) are never a baseline: each of their files is listed in `excludedRuns` with the reason, e.g. `Shard group 1/3 incomplete (ciRunId 123, 2 of 3 shards)`, `Duplicate shard 2/3 of ciRunId 42` or `Shard record without ciRunId cannot be grouped`. A merge with missing shards (`partial: true`) is never a baseline either and is listed as `Partial run with missing shards`. A run is never compared against the other shards of its own CI run. Pruning counts a complete group as one run and deletes its files together; it never deletes an incomplete group. The merged records of `playwright-performance-reporter merge`, `performance-run-<ciRunId>-shards-<total>.json`, are not pruned, so delete old ones yourself.
 
 The compact history is also what a coding agent reads to find the commit and the cause of a regression, see [Agent skill](#agent-skill).
 
@@ -744,6 +748,83 @@ Example output:
 ```
 
 Budget violations are listed below the table if `budgets` are configured, followed by *Skipped budget rules*, the [relative budgets](#relative-budgets) or their tests and steps without a baseline. Skips are counted separately and don't change the result of the run. Presenters receive them through the optional `onBudgetViolations(violations)` and `onBudgetSkipped(skipped)` of `PresenterWriter`, which are called before `close`.
+
+#### Sharding
+
+With `--shard=i/n` every shard runs on its own machine with its own reporter, so each shard writes the aggregate, comparison, summary and history record of its own tests only. Merge them into one run, so charts, verdicts and relative budgets cover the whole suite and a baseline never mixes partial and full runs. Which way depends on the [mode](#configuration-reference):
+
+| Mode | Run the shards with | Merge with | Result |
+|---|---|---|---|
+| Port, also [per worker](#multiple-workers) | `npx playwright test --shard=i/n`, the reporter as usual | `npx playwright-performance-reporter merge <dir...>` or `mergeShards()` | Every shard record carries its `shard`. The merge writes one aggregate, comparison, Markdown summary and history record. |
+| [Fixture](#fixture-mode) | `npx playwright test --shard=i/n --reporter=blob` | `npx playwright merge-reports --config playwright.config.ts ./blob-report` | The presenters and budgets run once during Playwright's merge and write one unsharded run. The merge command of the reporter is not needed. |
+
+In port mode:
+
+1. Give every shard its own output folder, holding the history folder of its `comparisonPresenter` (default `performance-history`) and the file of its `jsonAggregatePresenter` (default `performance-aggregate.json`). Both presenters are required. On CI every shard has its own machine, so the defaults `historyDir: './performance-history'` and `outputFile: 'performance-aggregate.json'` with `outputDir: './'` already do this.
+2. The reporter records the shard of `FullConfig.shard` in `onBegin` and writes it as `shard: {current, total}` into the run record. The shards of one CI run are recognized by `metadata.ciRunId`, which is detected on GitHub Actions (`GITHUB_RUN_ID`) and GitLab CI (`CI_PIPELINE_ID`). On other CI systems, set it yourself, e.g. `metadata: {ciRunId: process.env.BUILD_ID ?? ''}`.
+3. Collect the folders of all shards on one machine and merge them:
+
+```bash
+npx playwright-performance-reporter merge shard-1 shard-2 shard-3 --history performance-history
+```
+
+The command reads the newest shard record of each folder's history and its aggregate, validates all of them and only then writes, into `--out`:
+
+- the union of the shard aggregates (`--aggregate-file`, default `performance-aggregate.json`),
+- `performance-comparison.json` and `performance-comparison.html`, the merged run compared against `--history`,
+- the Markdown summary (`--summary-file`, default `performance-summary.md`), also appended to `$GITHUB_STEP_SUMMARY`,
+- with `--history`, the merged record `performance-run-<ciRunId>-shards-<total>.json` in that folder. A repeated merge of the same CI run overwrites it instead of adding a run. Without `--history` the merged run has no baseline and no record is written.
+
+| Flag | Default | Description |
+|---|---|---|
+| `--allow-partial` | off | Merge although shards are missing. The merged run is marked `partial: true` and never becomes a baseline. |
+| `--out <dir>` | the working directory | Folder of the merged reports. |
+| `--history <dir>` | none | History the merged run is compared against and written into. It must not lie inside a shard folder, where the shard records would count twice. |
+| `--history-folder <name>` | `performance-history` | History folder inside each shard folder. |
+| `--aggregate-file <name>` | `performance-aggregate.json` | Aggregate file inside each shard folder, and of the merge. |
+| `--summary-file <name>` | `performance-summary.md` | File name of the merged Markdown summary. |
+| `--json` | off | Print the result, or the error, as JSON on stdout. Logs go to stderr. |
+| `-h`, `--help` | | Print the usage with examples. |
+
+Exit codes: `0` merged, `1` the shards cannot be merged, `2` wrong usage or an unexpected error such as an unwritable file. A merge that cannot be done writes nothing and names the folder or shard and the fix:
+
+| Code | Cause |
+|---|---|
+| `no-input` | No folder given, or a folder without a shard record or aggregate. |
+| `unsharded-record` | A record of a run without `--shard`. |
+| `total-mismatch` | The shards were started with different totals. |
+| `run-mismatch` | The shards come from different CI runs (`ciRunId`), or one test was measured by two shards. |
+| `invalid-shard` | The record of a shard folder has an invalid `shard`, e.g. `current` outside `1` to `total`. |
+| `duplicate-shard` | A shard is present twice. A rerun of one shard on GitHub Actions keeps `GITHUB_RUN_ID`, so pass only the latest output of a shard. |
+| `missing-shard` | A shard is missing. The only problem `--allow-partial` overrides. |
+| `conditions-mismatch` | The shards ran under different [conditions](#conditions). Different hardware is not detected, so run every shard on the same runner type. |
+| `history-overlap` | `--history` lies inside a shard folder. |
+
+The merged comparison uses the defaults of `comparisonPresenter`, so its `requiredMetrics` need `allPerformanceMetrics`, `networkActivity` and `cpuProfiler` in the shards; otherwise it reports `invalid-current-run`. The same merge is available as `mergeShards()`, which also evaluates `budgets` on the merged run, [relative ones](#relative-budgets) against `historyDir`, and returns the violations instead of failing:
+
+```ts
+import {mergeShards, MergeShardsError} from 'playwright-performance-reporter';
+
+try {
+  const result = await mergeShards({
+    dirs: ['shard-1', 'shard-2'],
+    historyDir: 'performance-history',
+    outDir: 'merged',
+    budgets: {rules: [{metric: 'largestContentfulPaint', relative: {max: 0.1}}]},
+  });
+  // {total: 2, present: [1, 2], missing: [], partial: false, written: [...], budgets: {violations, skipped}}
+  if ((result.budgets?.violations.length ?? 0) > 0) {
+    process.exitCode = 1;
+  }
+} catch (error) {
+  if (error instanceof MergeShardsError) {
+    console.error(error.code, error.message, error.details);
+  }
+  throw error;
+}
+```
+
+`mergeShards` takes `dirs`, `allowPartial`, `outDir`, `historyDir`, `historyFolder`, `aggregateFile`, `summaryFile`, `githubStepSummary` (default `true`) and `budgets`. Static budgets keep working in every shard; relative budgets of a shard only see that shard's history, so evaluate them on the merged run. A runnable setup is [`example/playwright.shard.config.ts`](example/playwright.shard.config.ts) (`cd example && pnpm run test:shard && pnpm run merge:shard`). The GitHub Actions workflow is under [Sharded run](#sharded-run).
 
 #### GitHub Actions
 
@@ -783,6 +864,72 @@ jobs:
 ```
 
 Run the same runner type for every run, as the comparison is only meaningful on similar machines. The `metadata` of every run records the machine.
+
+##### Sharded run
+
+With [sharding](#sharding) in port mode, every shard uploads its history folder and aggregate as an artifact of its own, and a merge job merges them against the history kept in the cache. The shards start without a history, so each of them holds only its own record. The config keeps the defaults of the merge: `comparisonPresenter({historyDir: './performance-history', outputDir: './'})` and `jsonAggregatePresenter({outputDir: './', outputFile: 'performance-aggregate.json'})`.
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npx playwright install --with-deps chromium
+      - run: npx playwright test --shard=${{ matrix.shard }}/3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-shard-${{ matrix.shard }}
+          path: |
+            performance-history/
+            performance-aggregate.json
+
+  merge:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: performance-history
+          key: performance-history-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            performance-history-${{ github.ref_name }}-
+            performance-history-main-
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: performance-shard-*
+          path: shards
+      - run: npx playwright-performance-reporter merge shards/* --history performance-history --out merged
+      - uses: marocchino/sticky-pull-request-comment@v2
+        if: always() && github.event_name == 'pull_request'
+        with:
+          header: performance
+          path: merged/performance-summary.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-reports
+          path: merged/
+```
+
+- `download-artifact` puts every artifact into its own folder, `shards/performance-shard-<n>/`, which is one shard folder of the merge.
+- The merge fails with exit code 1 when a shard is missing, e.g. as its job failed before the upload. Add `--allow-partial` only if a partial run should still be reported; it never becomes a baseline.
+- Use the same runner type and the same total in every run, so the merged runs are comparable.
+- A rerun keeps `GITHUB_RUN_ID`. If two outputs of one shard reach the merge, it fails with `duplicate-shard`, and two records of one shard in a history exclude their group (`Duplicate shard 2/3 of ciRunId ...`). Merge only the latest output of every shard. A repeated merge of the same run overwrites its merged record.
 
 ### Output format
 
@@ -971,7 +1118,7 @@ Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord`, a
 |-------------------------------|-------------------------------------------------------------------------------------------------------------------|
 | `version`                     | `2`. Records of other versions are not read: the records of version 1 are skipped once, a new baseline builds up.   |
 | `conditions`                  | Throttling of the run, `unthrottled` without. Only runs under the same conditions are compared or form a baseline. |
-| `shard`                       | `{current, total}` of a run with `--shard=current/total` (one-based), missing for an unsharded run.                |
+| `shard`                       | `{current, total}` of a run with `--shard=current/total` (one-based), missing for an unsharded run and for the merge of the shards. Port mode only, see [Sharding](#sharding). |
 | `partial`                     | `true` on a merge of shards that lacks some of them. Such a run is never a baseline.                              |
 | `entities[key].metrics`       | Condensed value of every numeric metric within the test or step, as compared by the comparison report.             |
 | `entities[key].finalMetrics`  | Numeric values of the final (`onStop`) measurements, one per target and execution, which budgets check.            |
@@ -1076,6 +1223,7 @@ Use it with `presenters: [new NdjsonPresenter('./performance.ndjson')]`. If any 
 - **One worker by default.** The reporter connects to one fixed debugging port, so run with `workers: 1` and `fullyParallel: false`, or use [`debuggingPort.perWorker`](#multiple-workers) with `perWorkerDebuggingPort`, or the [fixture mode](#fixture-mode).
 - **Browser detection.** The reporter uses `project.use.defaultBrowserType` and `project.use.launchOptions.args`. `devices[...]` presets set `defaultBrowserType`. Without it, nothing is measured.
 - **Asynchronous measurements.** Playwright does not wait for reporter hooks. The browser may already run the next action while metrics are fetched. `startMeasurementOffset` and `endMeasurementOffset` (ms) show how long a fetch took. High values mean the measurement drifted into later work.
+- **Sharding.** In port mode, every shard writes the reports of its own tests; merge them with `playwright-performance-reporter merge`. Shards are grouped by `metadata.ciRunId`, which is detected on GitHub Actions and GitLab CI only. In fixture mode, use Playwright's blob reporter and `merge-reports`. See [Sharding](#sharding).
 - **Hook order.** The reporter measures the hooks one after another, in the order Playwright calls them. A step starts measuring only after the previous step's `onStop` finished, so stateful observers like `cpuProfiler` don't overlap. Playwright closes the page right after the last step, so slow `onStop` observers of the last step, for example `cpuProfiler`, can miss it.
 - **Steps.** By default only `test.step()` is measured. Playwright API calls, `expect`, fixtures and hooks can be selected with [`steps`](#measuring-without-teststep).
 - **Units.** `allPerformanceMetrics` reports durations in **seconds** (Chromium's convention). `cpuProfile*`, `webVitals`, `longTasks` and `networkActivity` durations are in **milliseconds**.
@@ -1115,6 +1263,15 @@ Expected for the first runs. Keep `historyDir` between runs, and run at least `m
 
 **A relative budget is skipped with `has 0 of 3 required baseline run(s)`.**
 Expected for the first runs, as the compact history starts empty. Keep `historyDir` between runs, and check that `comparisonPresenter` is one of the `presenters` and the runs use the same [conditions](#conditions).
+
+**The summary of a sharded run only lists some tests.**
+Every shard reports its own tests. Merge the outputs of all shards with `npx playwright-performance-reporter merge <dir...>`, see [Sharding](#sharding).
+
+**The merge fails with `missing-shard` or `duplicate-shard`.**
+Pass the output folder of every shard exactly once. A rerun of one shard keeps the CI run id, so merge only its latest output. `--allow-partial` merges without the missing shards, and the merged run never becomes a baseline.
+
+**`excludedRuns` lists `Shard group 1/3 incomplete` or `Shard record without ciRunId cannot be grouped`.**
+Shard records reached `historyDir` without the other shards of their run, or without `metadata.ciRunId`. Keep only the merged records in the history the comparison reads, and set `metadata.ciRunId` outside GitHub Actions and GitLab CI.
 
 **Heap values jump a lot.**
 Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers. Consider the V8 flags used in the example: `--js-flags="--predictable-gc-schedule --gc-interval=250"`.
@@ -1160,19 +1317,19 @@ packages/
     engines/metrics.engine.ts     # selects the browser client
     fixtures.ts                   # test doubles of the engine, `@test-metrics/metrics-engine/fixtures`
   presenters/src/                 # json-chunk/, json-aggregate/, timeline-data/, chart/, comparison/, ..., each with its <name>.presenter.ts (register in presenters.consts.ts)
-    helpers/performance/<helper>/ # summarize-run, summarize-metric, classify-metric and merge-repeats (condense a run), run-record (the compact record of a run), compare-runs, comparison-baseline, metrics-summary, format-metric-value
-    helpers/platform/<helper>/    # html-assets (Chart.js embedding of the HTML reports), escape-html, run-history (reads the compact run records of the history)
+    helpers/performance/<helper>/ # summarize-run, summarize-metric, classify-metric and merge-repeats (condense a run), run-record (the compact record of a run), merge-runs (merge and group the shard records of a run), compare-runs, comparison-baseline, metrics-summary, format-metric-value
+    helpers/platform/<helper>/    # html-assets (Chart.js embedding of the HTML reports), escape-html, run-history (reads the compact run records of the history and groups shard records)
   playwright-performance-reporter/
     README.md, LICENSE            # the npm page of the reporter and its license, published with lib/
     skills/playwright-performance-reporter/ # the agent skill, SKILL.md and references/, published with lib/
     src/index.ts                  # public exports: default reporter, nativeChromiumObservers, nativeChromiumPlugins, nativePresenters, types
     src/reporter/playwright.reporter.ts # Playwright Reporter: adapts the hooks of Playwright to the measurements, budgets and presenters
     src/helpers/performance/      # page-score, hook-measurement, budget-samples, budget-resolution and sampled-chunk, the pure parts of the reporter; budget-ledger keeps and evaluates the budget samples of the run
-    src/helpers/platform/         # test-case, test-step and step-selection from Playwright's TestCase and TestStep; hook-queue, sampling-timers, presenter-calls (default presenters, writing, closing), budget-log, debugging-port, browser-conditions, worker-measurements
+    src/helpers/platform/         # test-case, test-step and step-selection from Playwright's TestCase and TestStep; hook-queue, sampling-timers, presenter-calls (default presenters, writing, closing), budget-log, debugging-port, browser-conditions, worker-measurements; merge-shards and merge-shards-error (`mergeShards`, `MergeShardsError`), merge-cli (`parseMergeArguments`, exit codes, usage) and merge-bin (the entry point of the `playwright-performance-reporter` bin)
     src/worker/<extension>/       # `playwright-performance-reporter/worker` (worker/index.ts): per-worker-debugging-port/, with-performance/, each with its <extension>.extension.ts
     src/collectors/<collector>/   # `mode: 'fixture'`: performance/performance.collector.ts measures a test inside its worker via a worker local reporter, request/request.collector.ts records its requests
     src/types/                    # attachments.consts.ts: the attachment that carries the measurements of a worker
-    lib/                          # build output (tsdown): index, worker/ and the shared chunks/
+    lib/                          # build output (tsdown): index, worker/, cli.js (the bin) and the shared chunks/
 scripts/                          # plain Node scripts: the version check of the release, the e2e suite
 example/                          # runnable Playwright projects using the built reporter (a workspace member), also the e2e suite
 docs/images/                      # README screenshots
@@ -1189,12 +1346,13 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (`tsconfig.json`) |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
-| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes |
+| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes. `playwright.shard.config.ts` runs as `--shard=1/2` and `--shard=2/2`, is merged by the packed `playwright-performance-reporter merge`, and passes only if the merge has every test of both shards |
 | `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
 | `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint, then Fallow on the staged files |
 | `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |
 | `cd example && pnpm run test`  | Build the reporter and run the example suite. Writes `example/example-*.json` / `.html` and `example/performance-history/` |
 | `cd example && pnpm run test:budget-failure` | Build the reporter and run a passing test whose budgets always fail the run, so it exits with 1. Compares against the baseline runs committed in `example/tests-budget-failure/performance-baseline/` |
+| `cd example && pnpm run test:shard && pnpm run merge:shard` | Build the reporter, run the shard example as `--shard=1/2` and `--shard=2/2` into `example/shard-output/shard-<n>/` (`SHARD_OUTPUT_DIR`, the `ciRunId` from `SHARD_RUN_ID`), then merge them into `example/shard-output/merged/` against `example/performance-history-shard/` |
 | `cd example && pnpm run record:budget-failure` | Record a new baseline run of the budget failure example into `example/tests-budget-failure/performance-baseline/`, keeping the latest three. Run it three times |
 
 ### CI and dependencies

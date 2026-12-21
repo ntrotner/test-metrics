@@ -31,7 +31,8 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Track every metric across runs | `comparisonPresenter({historyDir, outputDir})` | Verdict per test and step (`regressed`, `improved`, `noisy`, ...), HTML chart across runs, compact history |
 | Summary for a pull request | `markdownSummaryPresenter({comparison})` | Markdown table with verdicts and budget violations, appended to the GitHub Actions job summary |
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
-| Parallel workers, sharding | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
+| Parallel workers | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
+| Sharding (`--shard=i/n`) | Port mode: every shard keeps `comparisonPresenter` and `jsonAggregatePresenter`, then `npx playwright-performance-reporter merge <dir...> --history <dir>` (or `mergeShards()`). Fixture mode: `--reporter=blob` + `npx playwright merge-reports` | One aggregate, comparison, summary and history record of the whole suite; see [Sharding](#sharding) |
 | Anything else over CDP | A class implementing `ChromiumMetricObserver` or `PresenterWriter` | Custom metrics and output formats |
 
 Details of every observer (keys, units, options, cost): [references/observers.md](references/observers.md). Budgets, conditions and the score: [references/budgets.md](references/budgets.md). Presenters and how to read their files: [references/reports.md](references/reports.md). Finding the cause of a violation or regression: [references/investigating.md](references/investigating.md).
@@ -44,9 +45,23 @@ Pick one before writing observers; it decides how the browser is reached.
 |---|---|---|
 | Port (default) | `workers: 1`, `fullyParallel: false`, a `devices[...]` preset, `--remote-debugging-port=9222` in `use.launchOptions.args` | One worker, simplest setup |
 | Port per worker | `debuggingPort: {perWorker: true, base: 9222}` in the options, specs import `test` from `base.extend(perWorkerDebuggingPort({base: 9222}))` of `playwright-performance-reporter/worker` | Several workers on one machine |
-| Fixture | `mode: 'fixture'` in the options, specs import `test` from `withPerformance(base, options)` of `playwright-performance-reporter/worker`, options in their own module shared by config and fixture | Any number of workers, sharding (`--reporter=blob` + `merge-reports`), API tests, measurements that must be awaited |
+| Fixture | `mode: 'fixture'` in the options, specs import `test` from `withPerformance(base, options)` of `playwright-performance-reporter/worker`, options in their own module shared by config and fixture | Any number of workers, sharding through `--reporter=blob` + `merge-reports` (the records carry no shard), API tests, measurements that must be awaited |
 
 Port mode measures asynchronously: Playwright doesn't wait, so the next step may already run while a stop measurement is taken (`endMeasurementOffset` shows the drift), and slow `onStop` observers of the last step can miss the closed page. Fixture mode awaits every measurement and its `onTest` stop metrics contain data.
+
+## Sharding
+
+Each shard of `--shard=i/n` runs its own reporter and reports only its own tests. In port mode the reporter writes `shard: {current, total}` into the run record (from `FullConfig.shard`), and the shards of one CI run are grouped by `metadata.ciRunId` (detected on GitHub Actions and GitLab CI, set it in `Options.metadata` elsewhere).
+
+```bash
+npx playwright-performance-reporter merge shard-1 shard-2 --history performance-history --out merged
+```
+
+- Each `<dir>` is one shard's output with its `performance-history/` (`--history-folder`) and `performance-aggregate.json` (`--aggregate-file`). `--out` gets the merged aggregate, `performance-comparison.json`/`.html` and the summary (`--summary-file`); `--history` (outside every shard folder) gets the merged record `performance-run-<ciRunId>-shards-<total>.json`. `--json` prints the result or the error as JSON.
+- Exit `0` merged, `1` not mergeable (`MergeShardsError` codes `no-input`, `unsharded-record`, `total-mismatch`, `run-mismatch`, `invalid-shard`, `duplicate-shard`, `missing-shard`, `conditions-mismatch`, `history-overlap`), `2` usage or unexpected error. Nothing is written on failure.
+- Only `missing-shard` can be overridden, with `--allow-partial`: the run is `partial: true` and never a baseline.
+- Relative budgets belong on the merged run: `mergeShards({dirs, historyDir, budgets})` returns `budgets.violations` instead of failing. The CLI has no budget flag.
+- In a history, shard records of one run count as one run once all shards are there; incomplete or duplicate groups and shard records without `ciRunId` are listed in `excludedRuns` and never a baseline.
 
 ## Minimal config
 
@@ -108,7 +123,7 @@ export default defineConfig({
 | Console / CI log | `Budget violation: ...` and `Budget rule skipped: ...` lines |
 | Markdown summary (`markdownSummaryPresenter`) | Overview: duration, key metrics and verdict per test and step, budget violations, skipped rules |
 | Comparison JSON (`performance-comparison.json`) | Every changed metric of every step against the baseline, with the series of runs |
-| `historyDir/<prefix>-<time>.json` | One compact record per run: condensed and final values, Web Vitals attribution, top scripts, `metadata.commit` |
+| `historyDir/<prefix>-<time>.json` | One compact record per run (`version: 2`): condensed and final values, Web Vitals attribution, top scripts, `metadata.commit`, `shard` of a sharded run; merged shard runs are `performance-run-<ciRunId>-shards-<total>.json` |
 | JSON aggregate / chunks | Raw values per target, e.g. `networkActivities`, `loafTopScripts`, `resourceTimings` |
 | Statistics JSON | Spread of every metric across `repeatEach` executions |
 | HAR, traces, heap snapshots | Files written by observers, linked from `chartPresenter` and `waterfallPresenter` |
@@ -125,4 +140,5 @@ How to query them: [references/reports.md](references/reports.md). Step by step 
 | `ENOENT` at start | `outputDir` of a presenter doesn't exist |
 | Comparison `invalid-current-run` | A `requiredMetrics` entry isn't collected |
 | Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept |
+| Summary of a sharded run lacks tests, `Shard group ... incomplete` in `excludedRuns` | Shards not merged, or a shard missing; run `playwright-performance-reporter merge` over every shard folder |
 | Heap values jump | Pass `{triggerGarbageCollectionOnObserve: true}` to the heap observers |

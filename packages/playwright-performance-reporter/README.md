@@ -8,7 +8,7 @@
 - **Built-in observers.** JS heap, CDP performance counters, CPU profiles, Web Vitals, navigation timing, long tasks, long animation frames, User Timing, network activity with HAR export, Chrome traces, heap snapshots and memory leak detection.
 - **Budgets, sampling and presenters.** Fail the run on a threshold or on a regression relative to previous runs, poll metrics during long steps, and write streamed JSON, aggregated JSON, Chart.js HTML reports or a comparison against previous runs.
 
-The full documentation (observers, presenters, output format, multiple workers, fixture mode, extending, FAQ) is in the [repository README](https://github.com/ntrotner/test-metrics#playwright-performance-reporter).
+The full documentation (observers, presenters, output format, multiple workers, fixture mode, sharding, extending, FAQ) is in the [repository README](https://github.com/ntrotner/test-metrics#playwright-performance-reporter).
 
 ## Install
 
@@ -150,6 +150,18 @@ type BrowserOptions = {
 | `sampling`   | `onSampling` every `samplingTimeoutInMilliseconds`, while a test or step is running   | `samplingMetrics` of the step (or test) that is active at that moment         |
 
 Only `chromium` collects data today. The observers (`nativeChromiumObservers`), presenters (`nativePresenters`) and their options are listed in the [repository README](https://github.com/ntrotner/test-metrics#chromium-observers).
+
+## Sharding
+
+With `--shard=i/n` in port mode, every shard writes the reports and the history record of its own tests, and the record carries its `shard: {current, total}`. The package installs the `playwright-performance-reporter` bin, which merges the output folders of all shards into one aggregate, comparison, Markdown summary and history record:
+
+```bash
+npx playwright-performance-reporter merge shard-1 shard-2 shard-3 --history performance-history --out merged
+```
+
+Each folder holds the `performance-history` folder of the shard's `comparisonPresenter` and the `performance-aggregate.json` of its `jsonAggregatePresenter`. The flags are `--allow-partial`, `--out <dir>`, `--history <dir>`, `--history-folder <name>`, `--aggregate-file <name>`, `--summary-file <name>`, `--json` and `--help`. It exits with `0` when merged, `1` when the shards cannot be merged (a missing or duplicate shard, different totals or CI runs, ...) and `2` on wrong usage or an unexpected error. Shards of one run are recognized by `metadata.ciRunId`, which is detected on GitHub Actions and GitLab CI; set it yourself elsewhere. `mergeShards()` and `MergeShardsError` do the same from code and also evaluate budgets on the merged run. In fixture mode, use Playwright's blob reporter and `npx playwright merge-reports` instead. Details and a GitHub Actions workflow are under [Sharding](https://github.com/ntrotner/test-metrics#sharding).
+
+The run record is version 2: records of version 1 are not read, so the history starts empty once after the upgrade.
 
 ## Agent skill
 
