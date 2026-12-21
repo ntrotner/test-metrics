@@ -27,7 +27,8 @@ const coverageFiles: Record<string, {contentType: string; body: string}> = {
   },
 };
 
-// Runs first, as the stop of the last step of the GitHub test can hold the reporter until this page is closed
+// Runs first: the stop of the GitHub test's last step comes after its page closed and holds the reporter for 30 s,
+// so a coverage step after it starts too late and reports no coverage
 test('Coverage of a page with unused code', async ({ page }) => {
   await page.route(`${coverageOrigin}/**`, async route => {
     const file = coverageFiles[new URL(route.request().url()).pathname];
@@ -50,7 +51,8 @@ test('Coverage of a page with unused code', async ({ page }) => {
 });
 
 test('Navigate GitHub profile tabs', async ({ page }) => {
-  // The CSS rule tracking of the coverage observer slows every step of this live page
+  // The coverage observer's CSS rule tracking blocks this live page for seconds at every step start and stop,
+  // which takes the test past the default 30 s
   test.setTimeout(120_000);
 
   await test.step('Open profile', async () => {
