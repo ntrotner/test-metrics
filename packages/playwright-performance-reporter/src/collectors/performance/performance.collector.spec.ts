@@ -1,4 +1,5 @@
 import {
+  afterEach,
   describe,
   expect,
   it,
@@ -30,6 +31,10 @@ const options: Options = {
 };
 
 describe('Performance collector', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('should measure the test and its nested steps on the pages of the context', async () => {
     const page = new PageFixture('about:blank');
     const context = new BrowserContextFixture([page]);
@@ -133,7 +138,6 @@ describe('Performance collector', () => {
     await collector.mark('x');
     await collector.mark('x');
     const chunks = await collector.testEnd();
-    vi.useRealTimers();
 
     const markIds = chunks.flatMap(chunk => Object.entries(chunk['test-1']!).filter(([, performance]) => performance.name === 'x').map(([id]) => id));
     expect({entries: markIds.length, distinctIds: new Set(markIds).size}).toStrictEqual({entries: 4, distinctIds: 2});
