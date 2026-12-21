@@ -194,6 +194,76 @@ export function checkSnapshots(config, {report, step, snapshot}, json) {
 }
 
 /**
+ * Whether a parsed JSON value holds the key `snapshots` at any depth
+ *
+ * @param {unknown} value parsed JSON
+ * @returns {boolean} whether a `snapshots` key was found
+ */
+function holdsSnapshotsKey(value) {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  return Object.hasOwn(value, 'snapshots') || Object.values(value).some(nested => holdsSnapshotsKey(nested));
+}
+
+/**
+ * Failures of a JSON report of a config without snapshots: no `snapshots` key may appear at any depth, so snapshots
+ * that leak while they are disabled fail. A report that was not written is already reported as missing
+ *
+ * @param {string} config file name of the config
+ * @param {string} report file name of the report
+ * @param {string | undefined} json content of the report, undefined if it was not written
+ * @returns {string[]} failures
+ */
+export function checkNoSnapshots(config, report, json) {
+  if (json === undefined) {
+    return [];
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return [`${config}: ${report} is no valid JSON`];
+  }
+
+  return holdsSnapshotsKey(parsed) ? [`${config}: ${report} holds a snapshots key, but the config records no snapshots`] : [];
+}
+
+/**
+ * Content of a report written into the scratch folder, undefined if it was not written
+ *
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @param {string} report file name of the report
+ * @returns {string | undefined} content
+ */
+function readReport(scratchDir, report) {
+  const reportPath = path.join(scratchDir, report);
+  return fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : undefined;
+}
+
+/**
+ * Snapshot failures of a config: the config with an entry in `expectedSnapshots` has to write its snapshot, every
+ * other config may write no `snapshots` key into any of its JSON reports
+ *
+ * @param {string} config file name of the config
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @param {string[]} reports report files the config declares
+ * @returns {string[]} failures
+ */
+function checkSnapshotReports(config, scratchDir, reports) {
+  const expectation = expectedSnapshots[config];
+  if (expectation) {
+    return checkSnapshots(config, expectation, readReport(scratchDir, expectation.report));
+  }
+
+  return reports
+    .filter(report => report.endsWith('.json'))
+    .flatMap(report => checkNoSnapshots(config, report, readReport(scratchDir, report)));
+}
+
+/**
  * Run a command with the output of the terminal, its exit code
  *
  * @param {string} command executable
@@ -331,12 +401,7 @@ function runConfigs(scratchDir) {
       failures.push(`${config}: report ${missing} was not written`);
     }
 
-    const snapshotExpectation = expectedSnapshots[config];
-    if (snapshotExpectation) {
-      const reportPath = path.join(scratchDir, snapshotExpectation.report);
-      const json = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : undefined;
-      failures.push(...checkSnapshots(config, snapshotExpectation, json));
-    }
+    failures.push(...checkSnapshotReports(config, scratchDir, reports));
   }
 
   return failures;

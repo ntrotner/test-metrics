@@ -9,6 +9,7 @@ import {
 } from 'node:test';
 import {
   checkExpectedFailure,
+  checkNoSnapshots,
   checkSnapshots,
   expectedFailures,
   expectedReports,
@@ -161,6 +162,26 @@ describe('e2e', () => {
     it('fails a missing report or one that is no JSON', () => {
       assert.deepEqual(checkSnapshots(config, expectation, undefined), [`${config}: example-json-aggregate.json was not written`]);
       assert.deepEqual(checkSnapshots(config, expectation, '{"test-id":'), [`${config}: example-json-aggregate.json is no valid JSON`]);
+    });
+  });
+
+  describe('checkNoSnapshots', () => {
+    const config = 'playwright.multi-worker.config.ts';
+    const report = 'example-multi-worker.json';
+
+    it('passes a report without a snapshots key and one that was not written', () => {
+      assert.deepEqual(checkNoSnapshots(config, report, aggregate(undefined)), []);
+      assert.deepEqual(checkNoSnapshots(config, report, undefined), []);
+    });
+
+    it('fails a report with a snapshots key at any depth', () => {
+      const failure = `${config}: ${report} holds a snapshots key, but the config records no snapshots`;
+      assert.deepEqual(checkNoSnapshots(config, report, aggregate({pageSummary: {title: 'a'}})), [failure]);
+      assert.deepEqual(checkNoSnapshots(config, report, JSON.stringify([{entities: {test: {snapshots: {}}}}])), [failure]);
+    });
+
+    it('fails a report that is no JSON', () => {
+      assert.deepEqual(checkNoSnapshots(config, report, '[{'), [`${config}: ${report} is no valid JSON`]);
     });
   });
 });
