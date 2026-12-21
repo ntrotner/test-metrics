@@ -34,6 +34,21 @@ export const gitPromptlessEnvironment = {
 } as const;
 
 /**
+ * Variables that point git at a repository other than the one of its working directory, e.g. those a git hook of the
+ * user exports. The temporary clone runs without them, so its commands never touch the checkout of the user.
+ */
+export const repositoryEnvironmentVariables = new Set<string>([
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_COMMON_DIR',
+  'GIT_NAMESPACE',
+  'GIT_CEILING_DIRECTORIES',
+]);
+
+/**
  * Exit code of `git ls-remote --exit-code` when the remote has no matching ref
  */
 export const missingRefExitCode = 2;
@@ -52,6 +67,21 @@ export const authorizationHeaderKeyPattern = String.raw`^http\.(.+\.)?extraheade
  * Exit code of `git diff --cached --quiet` when something is staged
  */
 export const stagedChangesExitCode = 1;
+
+/**
+ * Key of the authorization header git sends to every remote, without a URL
+ */
+export const unscopedAuthorizationHeaderKey = 'http.extraheader';
+
+/**
+ * Parts of the stderr of a push that another writer moved the branch first: a rejection as not a fast-forward, or a
+ * ref update that lost the race on the remote. Only these are worth a rebase and another attempt.
+ */
+export const retriablePushRejectionPatterns = [
+  /\((?:fetch first|non-fast-forward)\)/,
+  /\(incorrect old value provided\)/,
+  /cannot lock ref/,
+] as const;
 
 /**
  * Pushes of one change in all, each after rebasing onto the writer that pushed first, before the store gives up

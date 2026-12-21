@@ -68,7 +68,32 @@ export type GitCommandOptions = {
    * Exit codes besides 0 that are an answer, not a failure
    */
   allowedExitCodes?: number[] | undefined;
+
+  /**
+   * Whether the command reads the checkout of the user, and so keeps the git variables of the environment that point at it
+   */
+  checkout?: boolean | undefined;
 };
+
+/**
+ * Remote of the history as git reaches it
+ */
+export type ResolvedRemote = {
+  /**
+   * The URL as given, or the one `git remote get-url` returns for a name
+   */
+  url: string;
+
+  /**
+   * Whether the options named a remote of the checkout instead of giving its URL
+   */
+  named: boolean;
+};
+
+/**
+ * What the history folder of a clone is: missing, a real folder, or something else, e.g. a symbolic link a remote branch holds
+ */
+export type HistoryFolderState = 'missing' | 'directory' | 'other';
 
 /**
  * Outcome of a git command that did not fail

@@ -14,6 +14,9 @@ import {
   vi,
 } from 'vitest';
 import {
+  Logger,
+} from '@test-metrics/core';
+import {
   gitBranchHistoryStore,
 } from '.';
 
@@ -40,6 +43,24 @@ function seedBranch(sandbox: string, remoteUrl: string, branch: string): void {
   gitOutput(['add', '-A'], work);
   gitOutput(['-c', 'user.name=Spec', '-c', 'user.email=spec@example.com', 'commit', '--quiet', '-m', 'seed'], work);
   gitOutput(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], work);
+}
+
+/**
+ * Push one commit to the branch of the remote whose `performance-history` is a symbolic link to a folder outside the
+ * clone, and return that folder
+ */
+function seedLinkedHistory(sandbox: string, remoteUrl: string): string {
+  const outside = path.join(sandbox, 'outside');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'secret.json'), '{"secret":true}');
+  const work = path.join(sandbox, 'seed');
+  gitOutput(['clone', '--quiet', remoteUrl, work]);
+  gitOutput(['checkout', '--quiet', '--orphan', 'performance-history'], work);
+  fs.symlinkSync(outside, path.join(work, 'performance-history'));
+  gitOutput(['add', '-A'], work);
+  gitOutput(['-c', 'user.name=Spec', '-c', 'user.email=spec@example.com', 'commit', '--quiet', '-m', 'seed'], work);
+  gitOutput(['push', '--quiet', 'origin', 'HEAD:refs/heads/performance-history'], work);
+  return outside;
 }
 
 /**
@@ -74,14 +95,39 @@ function writeRecords(sandbox: string, records: Record<string, string>): string 
 }
 
 /**
- * Checkout of the user, whose `origin` is the remote and which holds a token the way actions/checkout stores it
+ * Checkout of the user, whose `origin` is the remote and which holds tokens the way actions/checkout stores them:
+ * one for a third-party host, one scoped to the folder of the remote and one for every remote
  */
 function userCheckout(sandbox: string, remoteUrl: string): string {
   const checkout = path.join(sandbox, 'checkout');
   gitOutput(['init', '--quiet', checkout]);
   gitOutput(['remote', 'add', 'origin', remoteUrl], checkout);
   gitOutput(['config', '--local', 'http.https://github.com/.extraheader', 'AUTHORIZATION: basic c2VjcmV0LXRva2Vu'], checkout);
+  gitOutput(['config', '--local', `http.file://${sandbox}/.extraheader`, 'AUTHORIZATION: basic cmVtb3RlLXRva2Vu'], checkout);
+  gitOutput(['config', '--local', 'http.extraheader', 'AUTHORIZATION: basic dW5zY29wZWQ'], checkout);
   return checkout;
+}
+
+/**
+ * Make every `git init` copy the given hooks into the new repository, as the temporary clone gets no other hooks
+ */
+function installCloneHooks(sandbox: string, hooks: Record<string, string>): void {
+  const templates = path.join(sandbox, 'templates');
+  fs.mkdirSync(path.join(templates, 'hooks'), {recursive: true});
+  for (const [name, script] of Object.entries(hooks)) {
+    fs.writeFileSync(path.join(templates, 'hooks', name), `#!/bin/sh\n${script}\n`, {mode: 0o755});
+  }
+
+  vi.stubEnv('GIT_TEMPLATE_DIR', templates);
+}
+
+/**
+ * Local config of the temporary clone, written by its post-commit hook into a file of the sandbox
+ */
+function recordCloneHeaders(sandbox: string): string {
+  const headers = path.join(sandbox, 'clone-headers.txt');
+  installCloneHooks(sandbox, {'post-commit': `git config --local --get-regexp extraheader > '${headers}'`});
+  return headers;
 }
 
 /**
@@ -147,6 +193,8 @@ describe('Git branch history store', () => {
     expect(() => gitBranchHistoryStore({branch: 'history//runs'})).toThrow('gitBranchHistoryStore: invalid branch "history//runs"');
     expect(() => gitBranchHistoryStore({branch: 'history/.runs'})).toThrow('gitBranchHistoryStore: invalid branch "history/.runs"');
     expect(() => gitBranchHistoryStore({branch: 'history.lock/runs'})).toThrow('gitBranchHistoryStore: invalid branch "history.lock/runs"');
+    expect(() => gitBranchHistoryStore({branch: 'history.'})).toThrow('gitBranchHistoryStore: invalid branch "history."');
+    expect(() => gitBranchHistoryStore({branch: 'history@{1}'})).toThrow('gitBranchHistoryStore: invalid branch "history@{1}"');
   });
 
   it('should accept the branch names git accepts', () => {
@@ -353,35 +401,119 @@ describe('Git branch history store', () => {
 
     const push = store.push({directory, written: ['run-3.json'], deleted: []});
 
-    await expect(push).rejects.toThrow('gave up after 3 attempts');
-    await expect(push).rejects.not.toThrow(/secret-token|c2VjcmV0LXRva2Vu/);
+    await expect(push).rejects.toThrow('gitBranchHistoryStore: git push failed');
+    await expect(push).rejects.not.toThrow(/secret-token|c2VjcmV0LXRva2Vu|cmVtb3RlLXRva2Vu|dW5zY29wZWQ|gave up/);
     await store.pull(directory);
     expect(fs.readdirSync(directory).toSorted()).toStrictEqual(['run-1.json', 'run-2.json', 'run-3.json']);
   });
 
-  it('should give the temporary clone the authorization headers of the checkout', async () => {
+  it('should give the temporary clone of a named remote the authorization headers of the checkout for that remote', async () => {
     const checkout = userCheckout(sandbox, remoteUrl);
     vi.spyOn(process, 'cwd').mockReturnValue(checkout);
-    const headers = path.join(sandbox, 'clone-headers.txt');
-    const templates = path.join(sandbox, 'templates');
-    fs.mkdirSync(path.join(templates, 'hooks'), {recursive: true});
-    fs.writeFileSync(path.join(templates, 'hooks', 'post-commit'), `#!/bin/sh\ngit config --local --get-regexp extraheader > '${headers}'\n`, {mode: 0o755});
-    vi.stubEnv('GIT_TEMPLATE_DIR', templates);
+    const headers = recordCloneHeaders(sandbox);
     const directory = writeRecords(sandbox, {'run-1.json': '{}'});
 
     await gitBranchHistoryStore({branch: 'performance-history'}).push({directory, written: ['run-1.json'], deleted: []});
 
-    expect(fs.readFileSync(headers, 'utf8')).toBe('http.https://github.com/.extraheader AUTHORIZATION: basic c2VjcmV0LXRva2Vu\n');
+    expect(fs.readFileSync(headers, 'utf8')).toBe(`http.file://${sandbox}/.extraheader AUTHORIZATION: basic cmVtb3RlLXRva2Vu\nhttp.extraheader AUTHORIZATION: basic dW5zY29wZWQ\n`);
   });
 
-  it('should give up after exactly 3 push attempts when the remote always rejects', async () => {
+  it('should give the temporary clone of a remote URL only the authorization headers scoped to it', async () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(userCheckout(sandbox, remoteUrl));
+    const headers = recordCloneHeaders(sandbox);
+    const directory = writeRecords(sandbox, {'run-1.json': '{}'});
+
+    await gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl}).push({directory, written: ['run-1.json'], deleted: []});
+
+    expect(fs.readFileSync(headers, 'utf8')).toBe(`http.file://${sandbox}/.extraheader AUTHORIZATION: basic cmVtb3RlLXRva2Vu\n`);
+  });
+
+  it('should give up after exactly 3 push attempts when another writer always pushes first', async () => {
+    const directory = writeRecords(sandbox, {'run-1.json': '{}', 'run-2.json': '{}'});
+    const store = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl});
+    await store.push({directory, written: ['run-1.json'], deleted: []});
+    const attempts = path.join(sandbox, 'attempts.log');
+    installPreReceiveHook(sandbox, [
+      `echo attempt >> '${attempts}'`,
+      'export GIT_AUTHOR_NAME=Other GIT_AUTHOR_EMAIL=other@example.com GIT_COMMITTER_NAME=Other GIT_COMMITTER_EMAIL=other@example.com',
+      'unset GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      'commit=$(git commit-tree -p refs/heads/performance-history -m other "refs/heads/performance-history^{tree}")',
+      'git update-ref refs/heads/performance-history "$commit"',
+    ].join('\n'));
+
+    const push = store.push({directory, written: ['run-2.json'], deleted: []});
+
+    await expect(push).rejects.toThrow('gave up after 3 attempts');
+    expect({attempts: fs.readFileSync(attempts, 'utf8'), files: remoteBranch(sandbox, 'performance-history').files})
+      .toStrictEqual({attempts: 'attempt\nattempt\nattempt\n', files: ['performance-history/run-1.json']});
+  });
+
+  it('should reject a push the remote refuses by policy after one attempt, with every extraheader value masked', async () => {
     const directory = writeRecords(sandbox, {'run-1.json': '{}'});
     const attempts = path.join(sandbox, 'attempts.log');
-    installPreReceiveHook(sandbox, `echo attempt >> '${attempts}'\necho rejected by policy >&2\nexit 1`);
+    installPreReceiveHook(sandbox, `echo attempt >> '${attempts}'\necho 'rejected by policy, http.extraheader=X-Api-Key: hook-secret' >&2\nexit 1`);
 
     const push = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl}).push({directory, written: ['run-1.json'], deleted: []});
 
-    await expect(push).rejects.toThrow('gave up after 3 attempts');
-    expect({attempts: fs.readFileSync(attempts, 'utf8'), branches: remoteBranchNames(sandbox)}).toStrictEqual({attempts: 'attempt\nattempt\nattempt\n', branches: ''});
+    await expect(push).rejects.toThrow('rejected by policy, http.extraheader=***');
+    await expect(push).rejects.not.toThrow(/hook-secret|gave up/);
+    expect({attempts: fs.readFileSync(attempts, 'utf8'), branches: remoteBranchNames(sandbox)}).toStrictEqual({attempts: 'attempt\n', branches: ''});
+  });
+
+  it('should reject with the error of the rebase when aborting it fails too, and warn about the abort', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const directory = writeRecords(sandbox, {'run-1.json': '{"run":1}', 'run-2.json': '{"run":2}'});
+    const store = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl});
+    await store.push({directory, written: ['run-1.json'], deleted: []});
+    raceWithOtherWriter(sandbox, remoteUrl, {'run-other.json': '{"run":"other"}'});
+    installCloneHooks(sandbox, {'pre-rebase': 'echo refused by pre-rebase >&2\nexit 1'});
+
+    const push = store.push({directory, written: ['run-2.json'], deleted: []});
+
+    await expect(push).rejects.toThrow('gitBranchHistoryStore: git rebase failed: refused by pre-rebase');
+    expect(warning.mock.calls.map(([message]) => message.startsWith('gitBranchHistoryStore: could not abort the rebase'))).toStrictEqual([true]);
+  });
+
+  it('should keep the git variables of the environment away from the temporary clone', async () => {
+    const victim = path.join(sandbox, 'victim');
+    gitOutput(['init', '--quiet', victim]);
+    fs.writeFileSync(path.join(victim, 'file.txt'), 'victim');
+    gitOutput(['add', '-A'], victim);
+    gitOutput(['-c', 'user.name=Spec', '-c', 'user.email=spec@example.com', 'commit', '--quiet', '-m', 'victim'], victim);
+    const victimState = (): Record<string, string> => ({
+      references: gitOutput(['for-each-ref'], victim),
+      status: gitOutput(['status', '--porcelain'], victim),
+      config: fs.readFileSync(path.join(victim, '.git', 'config'), 'utf8'),
+    });
+    const before = victimState();
+    vi.stubEnv('GIT_DIR', path.join(victim, '.git'));
+    vi.stubEnv('GIT_WORK_TREE', victim);
+    vi.stubEnv('GIT_INDEX_FILE', path.join(victim, '.git', 'index'));
+    const directory = writeRecords(sandbox, {'run-1.json': '{}'});
+
+    await gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl}).push({directory, written: ['run-1.json'], deleted: []});
+    vi.unstubAllEnvs();
+
+    expect({victim: victimState(), remote: remoteBranch(sandbox, 'performance-history')}).toStrictEqual({victim: before, remote: {files: ['performance-history/run-1.json'], commits: '1'}});
+  });
+
+  it('should skip a history folder of the branch that is a symbolic link on pull', async () => {
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    seedLinkedHistory(sandbox, remoteUrl);
+    const directory = path.join(sandbox, 'history');
+
+    await gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl}).pull(directory);
+
+    expect({history: fs.readdirSync(directory), warnings: warning.mock.calls.length}).toStrictEqual({history: [], warnings: 1});
+  });
+
+  it('should reject a push to a branch whose history folder is a symbolic link and leave its target untouched', async () => {
+    const outside = seedLinkedHistory(sandbox, remoteUrl);
+    const directory = writeRecords(sandbox, {'run-1.json': '{}'});
+
+    const push = gitBranchHistoryStore({branch: 'performance-history', remote: remoteUrl}).push({directory, written: ['run-1.json'], deleted: ['secret.json']});
+
+    await expect(push).rejects.toThrow('gitBranchHistoryStore: the history "performance-history" of the branch is not a folder');
+    expect({outside: fs.readdirSync(outside), commits: remoteBranch(sandbox, 'performance-history').commits}).toStrictEqual({outside: ['secret.json'], commits: '1'});
   });
 });

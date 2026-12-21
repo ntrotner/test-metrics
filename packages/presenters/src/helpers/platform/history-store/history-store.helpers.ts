@@ -9,6 +9,9 @@ import {
   promisify,
 } from 'node:util';
 import {
+  Logger,
+} from '@test-metrics/core';
+import {
   authorizationHeaderKeyPattern,
   defaultHistoryPath,
   defaultHistoryRemote,
@@ -21,8 +24,11 @@ import {
   historyPushAttempts,
   missingConfigExitCode,
   missingRefExitCode,
+  repositoryEnvironmentVariables,
+  retriablePushRejectionPatterns,
   stagedChangesExitCode,
   temporaryClonePrefix,
+  unscopedAuthorizationHeaderKey,
 } from './history-store.consts';
 import {
   type GitBranchHistoryStoreOptions,
@@ -31,8 +37,10 @@ import {
   type GitHistoryLocation,
   type HistoryClone,
   type HistoryCloneLocation,
+  type HistoryFolderState,
   type HistoryStore,
   type HistoryStoreChange,
+  type ResolvedRemote,
 } from './history-store.interfaces';
 
 const execFileAsync = promisify(execFile);
@@ -45,6 +53,8 @@ const execFileAsync = promisify(execFile);
 function validateBranch(branch: string): void {
   const plain = historyBranchPattern.test(branch)
     && !branch.includes('..')
+    && !branch.includes('@{')
+    && !branch.endsWith('.')
     && branch.split('/').every(component => component !== '' && !component.startsWith('.') && !component.endsWith('.lock'));
   if (!plain) {
     throw new Error(`gitBranchHistoryStore: invalid branch "${branch}"`);
@@ -80,14 +90,15 @@ function validatePath(historyPath: string): void {
 }
 
 /**
- * Hide the credentials of URLs (`https://user:token@host`) and of authorization headers in git output
+ * Hide the credentials of URLs (`https://user:token@host`), of authorization headers and of every `extraheader` value in git output
  *
  * @param text output or message of git
  */
 function redactCredentials(text: string): string {
   return text
     .replaceAll(/(\w+:\/\/)[^/\s@]+@/g, '$1***@')
-    .replaceAll(/(authorization:\s*\w+\s+)\S+/gi, '$1***');
+    .replaceAll(/(authorization:\s*\w+\s+)\S+/gi, '$1***')
+    .replaceAll(/(extraheader[\s=:]+)\S.*$/gim, '$1***');
 }
 
 /**
@@ -119,6 +130,16 @@ function subcommandOf(arguments_: string[]): string {
 }
 
 /**
+ * Environment of a git command: without prompts, and in the temporary clone without the variables that would send it to another repository
+ *
+ * @param checkout whether the command reads the checkout of the user
+ */
+function gitEnvironment(checkout: boolean): NodeJS.ProcessEnv {
+  const inherited = checkout ? process.env : Object.fromEntries(Object.entries(process.env).filter(([name]) => !repositoryEnvironmentVariables.has(name)));
+  return {...inherited, ...gitPromptlessEnvironment};
+}
+
+/**
  * Run git without a shell and without prompts. Rejects with the command and its redacted stderr unless it exits with 0 or an allowed code.
  *
  * @param arguments_ arguments of git, operands after `--`
@@ -131,7 +152,7 @@ async function runGit(arguments_: string[], options: GitCommandOptions): Promise
       encoding: 'utf8',
       timeout: gitTimeoutMilliseconds,
       maxBuffer: gitMaxBufferBytes,
-      env: {...process.env, ...gitPromptlessEnvironment},
+      env: gitEnvironment(options.checkout === true),
     });
     return {exitCode: 0, stdout};
   } catch (error) {
@@ -150,25 +171,42 @@ async function runGit(arguments_: string[], options: GitCommandOptions): Promise
  *
  * @param remote name or URL of the remote
  */
-async function resolveRemoteUrl(remote: string): Promise<string> {
+async function resolveRemote(remote: string): Promise<ResolvedRemote> {
   if (remote.includes('://') || remote.includes('@')) {
-    return remote;
+    return {url: remote, named: false};
   }
 
-  const {stdout} = await runGit(['remote', 'get-url', '--', remote], {cwd: process.cwd()});
-  return stdout.trim();
+  const {stdout} = await runGit(['remote', 'get-url', '--', remote], {cwd: process.cwd(), checkout: true});
+  return {url: stdout.trim(), named: true};
 }
 
 /**
- * Copy the `http.<url>.extraheader` entries of the checkout into the local config of the clone, as actions/checkout keeps
- * its token there instead of in the remote URL. Best effort: without an entry the remote may still accept the clone.
- * The values go to git as arguments only and never into a message.
+ * Whether git sends the header of `key` to the remote: a key scoped to a URL only to the remotes under it, an unscoped
+ * key only to a remote of the checkout, never to a URL the options name, which may belong to someone else
+ *
+ * @param key key of the config entry, e.g. `http.https://github.com/.extraheader`
+ * @param remote remote of the history
+ */
+function isHeaderForRemote(key: string, remote: ResolvedRemote): boolean {
+  if (key.toLowerCase() === unscopedAuthorizationHeaderKey) {
+    return remote.named;
+  }
+
+  const scope = key.slice('http.'.length, -'.extraheader'.length);
+  return scope !== '' && remote.url.startsWith(scope);
+}
+
+/**
+ * Copy the `http.<url>.extraheader` entries of the checkout that belong to the remote into the local config of the clone,
+ * as actions/checkout keeps its token there instead of in the remote URL. Best effort: without an entry the remote may
+ * still accept the clone. The values go to git as arguments only and never into a message.
  *
  * @param clone folder of the temporary clone
+ * @param remote remote of the history
  */
-async function copyAuthorizationHeaders(clone: string): Promise<void> {
-  const {stdout} = await runGit(['config', '--get-regexp', authorizationHeaderKeyPattern], {cwd: process.cwd(), allowedExitCodes: [missingConfigExitCode]});
-  const entries = stdout.split('\n').filter(line => line.includes(' '));
+async function copyAuthorizationHeaders(clone: string, remote: ResolvedRemote): Promise<void> {
+  const {stdout} = await runGit(['config', '--get-regexp', authorizationHeaderKeyPattern], {cwd: process.cwd(), allowedExitCodes: [missingConfigExitCode], checkout: true});
+  const entries = stdout.split('\n').filter(line => line.includes(' ') && isHeaderForRemote(line.slice(0, line.indexOf(' ')), remote));
   for (const entry of entries) {
     const separator = entry.indexOf(' ');
     // eslint-disable-next-line no-await-in-loop -- git locks the config file, so the entries are added one after another
@@ -177,16 +215,48 @@ async function copyAuthorizationHeaders(clone: string): Promise<void> {
 }
 
 /**
- * Copy the plain files of `source` into `target`, without folders and symbolic links
+ * What the history folder of the clone is, looking at every folder on the way without following a symbolic link,
+ * as the branch comes from the remote and may point the folder anywhere on the machine
  *
- * @param source folder of the history in the clone
+ * @param clone folder of the temporary clone
+ * @param historyPath folder of the history, relative to the clone
+ */
+function historyFolderState(clone: string, historyPath: string): HistoryFolderState {
+  let folder = clone;
+  for (const segment of path.normalize(historyPath).split(path.sep).filter(name => name !== '')) {
+    folder = path.join(folder, segment);
+    const stats = fs.lstatSync(folder, {throwIfNoEntry: false});
+    if (stats === undefined) {
+      return 'missing';
+    }
+
+    if (!stats.isDirectory()) {
+      return 'other';
+    }
+  }
+
+  return 'directory';
+}
+
+/**
+ * Copy the plain files of the history folder of the clone into `target`, without folders and symbolic links.
+ * A history folder that is not a real folder, e.g. a symbolic link, is skipped with a warning.
+ *
+ * @param clone folder of the temporary clone
+ * @param historyPath folder of the history, relative to the clone
  * @param target local history folder
  */
-async function copyPlainFiles(source: string, target: string): Promise<void> {
-  if (!fs.existsSync(source)) {
+async function copyPlainFiles(clone: string, historyPath: string, target: string): Promise<void> {
+  const state = historyFolderState(clone, historyPath);
+  if (state === 'other') {
+    Logger.warning(`gitBranchHistoryStore: skipped the history "${historyPath}" of the branch, it is not a folder`);
+  }
+
+  if (state !== 'directory') {
     return;
   }
 
+  const source = path.join(clone, historyPath);
   const entries = await fs.promises.readdir(source, {withFileTypes: true});
   await Promise.all(entries.filter(entry => entry.isFile()).map(async entry => fs.promises.copyFile(path.join(source, entry.name), path.join(target, entry.name))));
 }
@@ -221,14 +291,37 @@ async function rebaseOntoRemote(clone: HistoryCloneLocation): Promise<void> {
   try {
     await runGit([...historyCommitIdentity, 'rebase', '--quiet', 'FETCH_HEAD'], {cwd: clone.directory});
   } catch (error) {
-    await runGit(['rebase', '--abort'], {cwd: clone.directory});
+    await abortRebase(clone.directory);
     throw error;
   }
 }
 
 /**
- * Push the commit of the clone, never forced. A rejected push, e.g. by a writer that pushed first, is rebased onto the
- * branch and tried again, up to `historyPushAttempts` times in all.
+ * Abort the rebase of the clone. A failure is only logged: the clone is removed right after, and the error of the rebase is what the caller needs.
+ *
+ * @param clone folder of the temporary clone
+ */
+async function abortRebase(clone: string): Promise<void> {
+  try {
+    await runGit(['rebase', '--abort'], {cwd: clone});
+  } catch (error) {
+    Logger.warning(`gitBranchHistoryStore: could not abort the rebase of the temporary clone, which is removed anyway: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Whether a push failed because another writer moved the branch first, which a rebase and another attempt resolve
+ *
+ * @param error what `runGit` threw for the push, its message holding the redacted stderr
+ */
+function isRetriablePushRejection(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return retriablePushRejectionPatterns.some(pattern => pattern.test(message));
+}
+
+/**
+ * Push the commit of the clone, never forced. A push rejected because a writer pushed first is rebased onto the branch
+ * and tried again, up to `historyPushAttempts` times in all; any other failure rejects at once.
  *
  * @param clone temporary clone with the commit of this run
  * @param attempt number of this attempt, starting at 1
@@ -237,6 +330,10 @@ async function pushWithRetry(clone: HistoryCloneLocation, attempt: number): Prom
   try {
     await runGit(['push', '--quiet', '--no-verify', '--', clone.remoteUrl, `HEAD:${clone.reference}`], {cwd: clone.directory});
   } catch (error) {
+    if (!isRetriablePushRejection(error)) {
+      throw error;
+    }
+
     if (attempt >= historyPushAttempts) {
       throw new Error(`${error instanceof Error ? error.message : String(error)} (gave up after ${attempt} attempts)`, {cause: error});
     }
@@ -254,12 +351,12 @@ async function pushWithRetry(clone: HistoryCloneLocation, attempt: number): Prom
  * @param work steps in the clone, told whether the branch exists
  */
 async function withHistoryClone(target: GitHistoryLocation, work: (clone: HistoryClone) => Promise<void>): Promise<void> {
-  const remoteUrl = await resolveRemoteUrl(target.remote);
+  const remote = await resolveRemote(target.remote);
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), temporaryClonePrefix));
   try {
     await runGit(['init', '--quiet'], {cwd: directory});
-    await copyAuthorizationHeaders(directory);
-    const clone = {directory, remoteUrl, reference: `refs/heads/${target.branch}`};
+    await copyAuthorizationHeaders(directory, remote);
+    const clone = {directory, remoteUrl: remote.url, reference: `refs/heads/${target.branch}`};
     const exists = await fetchBranch(clone, ['--depth=1']);
     if (exists) {
       await runGit(['checkout', '--quiet', '--detach', 'FETCH_HEAD'], {cwd: directory});
@@ -281,7 +378,7 @@ async function pullHistory(target: GitHistoryLocation, directory: string): Promi
   await fs.promises.mkdir(directory, {recursive: true});
   await withHistoryClone(target, async clone => {
     if (clone.exists) {
-      await copyPlainFiles(path.join(clone.directory, target.historyPath), directory);
+      await copyPlainFiles(clone.directory, target.historyPath, directory);
     }
   });
 }
@@ -316,6 +413,10 @@ async function pushHistory(target: GitHistoryLocation, change: HistoryStoreChang
   }
 
   await withHistoryClone(target, async clone => {
+    if (historyFolderState(clone.directory, target.historyPath) === 'other') {
+      throw new Error(`gitBranchHistoryStore: the history "${target.historyPath}" of the branch is not a folder, e.g. a symbolic link`);
+    }
+
     const historyFolder = path.join(clone.directory, target.historyPath);
     await fs.promises.mkdir(historyFolder, {recursive: true});
     await Promise.all(change.written.map(async name => fs.promises.copyFile(path.join(change.directory, name), path.join(historyFolder, name))));
