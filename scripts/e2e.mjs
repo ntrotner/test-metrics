@@ -53,6 +53,16 @@ export const expectedFailures = {
 };
 
 /**
+ * Configs whose report has to hold every listed metric with a number above 0 somewhere in its JSON
+ */
+export const expectedMetrics = {
+  'playwright.config.ts': {
+    file: 'example-json-aggregate.json',
+    metrics: ['jsUnusedBytes', 'cssUnusedBytes'],
+  },
+};
+
+/**
  * Options of the presenters that name a written report file
  */
 const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile):\s*'([^']+)'/g;
@@ -152,6 +162,40 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
   }
 
   return failures;
+}
+
+/**
+ * Whether a parsed JSON value holds the key with a number above 0, at any depth
+ *
+ * @param {unknown} value parsed JSON
+ * @param {string} key name of the metric
+ * @returns {boolean} whether it was found
+ */
+function hasPositiveMetric(value, key) {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  if (!Array.isArray(value) && typeof value[key] === 'number' && value[key] > 0) {
+    return true;
+  }
+
+  return Object.values(value).some(child => hasPositiveMetric(child, key));
+}
+
+/**
+ * Failures of a report that misses a metric the example has to measure, so an observer that silently writes 0 or
+ * nothing fails the suite
+ *
+ * @param {string} config file name of the config
+ * @param {{file: string, metrics: string[]}} expectation entry of `expectedMetrics`
+ * @param {unknown} document parsed JSON of the report
+ * @returns {string[]} failures
+ */
+export function checkExpectedMetrics(config, {file, metrics}, document) {
+  return metrics
+    .filter(metric => !hasPositiveMetric(document, metric))
+    .map(metric => `${config}: ${file} has no ${metric} above 0`);
 }
 
 /**
@@ -290,6 +334,12 @@ function runConfigs(scratchDir) {
 
     for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {
       failures.push(`${config}: report ${missing} was not written`);
+    }
+
+    const metricExpectation = expectedMetrics[config];
+    const metricsFile = metricExpectation && path.join(scratchDir, metricExpectation.file);
+    if (metricsFile && fs.existsSync(metricsFile)) {
+      failures.push(...checkExpectedMetrics(config, metricExpectation, JSON.parse(fs.readFileSync(metricsFile, 'utf8'))));
     }
   }
 

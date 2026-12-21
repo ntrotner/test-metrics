@@ -1,6 +1,56 @@
 import { test, expect } from '@playwright/test';
 
+const coverageOrigin = 'https://coverage.example';
+
+const coverageFiles: Record<string, {contentType: string; body: string}> = {
+  '/': {
+    contentType: 'text/html',
+    body: '<!doctype html><html><head><title>Coverage</title><link rel="stylesheet" href="/app.css"></head>'
+      + '<body><h1 class="used">Coverage</h1><script src="/app.js"></script></body></html>',
+  },
+  '/app.js': {
+    contentType: 'text/javascript',
+    body: [
+      'function renderGreeting() {',
+      '  document.querySelector(".used").textContent = "Coverage loaded";',
+      '}',
+      'function neverCalled() {',
+      '  const values = [1, 2, 3].map(value => value * 2);',
+      '  document.body.dataset.unused = values.join(",");',
+      '}',
+      'renderGreeting();',
+    ].join('\n'),
+  },
+  '/app.css': {
+    contentType: 'text/css',
+    body: '.used { color: rebeccapurple; }\n.never-matches { color: tomato; margin: 4px; }\n',
+  },
+};
+
+// Runs first, as the stop of the last step of the GitHub test can hold the reporter until this page is closed
+test('Coverage of a page with unused code', async ({ page }) => {
+  await page.route(`${coverageOrigin}/**`, async route => {
+    const file = coverageFiles[new URL(route.request().url()).pathname];
+    if (file === undefined) {
+      await route.fulfill({ status: 404 });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: file.contentType, body: file.body });
+  });
+
+  await test.step('Load page with unused code', async () => {
+    await page.goto(`${coverageOrigin}/`);
+    await expect(page.locator('.used')).toHaveText('Coverage loaded');
+  });
+
+  // The port mode stops the step from the reporter process, so the page has to outlive the step
+  await new Promise(resolve => setTimeout(resolve, 5000));
+});
+
 test('Navigate GitHub profile tabs', async ({ page }) => {
+  // The CSS rule tracking of the coverage observer slows every step of this live page
+  test.setTimeout(120_000);
+
   await test.step('Open profile', async () => {
     await page.goto('https://github.com/ntrotner');
     await expect(page).toHaveTitle(/ntrotner/i);

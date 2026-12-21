@@ -44,6 +44,7 @@ const PlaywrightPerformanceReporterOptions: Options = {
         metrics: [
           new nativeChromiumObservers.allPerformanceMetrics(),
           new nativeChromiumObservers.cpuProfiler({triggerGarbageCollectionOnObserve: false}),
+          new nativeChromiumObservers.coverage(),
           new nativeChromiumObservers.webVitals({attribution: true}),
           new nativeChromiumObservers.navigationTiming(),
           new nativeChromiumObservers.resourceTiming(),

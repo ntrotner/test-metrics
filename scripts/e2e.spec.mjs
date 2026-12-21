@@ -9,13 +9,31 @@ import {
 } from 'node:test';
 import {
   checkExpectedFailure,
+  checkExpectedMetrics,
   expectedFailures,
+  expectedMetrics,
   expectedReports,
   latestVersion,
   parseArguments,
 } from './e2e.mjs';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
+
+/**
+ * The shape of `example-json-aggregate.json` with one step whose stop metrics hold the given coverage keys
+ *
+ * @param {Record<string, unknown>} metric coverage keys of the step
+ * @returns {Record<string, unknown>} parsed aggregate JSON
+ */
+const coverageAggregate = metric => ({
+  'case-id': {
+    'Load page with unused code': {
+      name: 'Load page with unused code',
+      startMetrics: [],
+      stopMetrics: [{metricName: 'coverage', metric}],
+    },
+  },
+});
 
 describe('e2e', () => {
   describe('parseArguments', () => {
@@ -117,6 +135,38 @@ describe('e2e', () => {
       ]);
       assert.deepEqual(checkExpectedFailure(config, expectation, {status: 1, output: violation, results: undefined}), [
         `${config}: the JSON results of Playwright are missing`,
+      ]);
+    });
+  });
+
+  describe('checkExpectedMetrics', () => {
+    const config = 'playwright.config.ts';
+    const expectation = expectedMetrics[config];
+
+    it('expects unused JS and CSS bytes in the aggregate of the main config', () => {
+      assert.deepEqual(expectation, {file: 'example-json-aggregate.json', metrics: ['jsUnusedBytes', 'cssUnusedBytes']});
+    });
+
+    it('passes a report whose nested steps hold every metric above 0', () => {
+      assert.deepEqual(checkExpectedMetrics(config, expectation, coverageAggregate({jsUnusedBytes: 120, cssUnusedBytes: 30})), []);
+    });
+
+    it('fails a metric that is 0', () => {
+      assert.deepEqual(checkExpectedMetrics(config, expectation, coverageAggregate({jsUnusedBytes: 120, cssUnusedBytes: 0})), [
+        `${config}: example-json-aggregate.json has no cssUnusedBytes above 0`,
+      ]);
+    });
+
+    it('fails a missing metric', () => {
+      assert.deepEqual(checkExpectedMetrics(config, expectation, coverageAggregate({cssUnusedBytes: 30})), [
+        `${config}: example-json-aggregate.json has no jsUnusedBytes above 0`,
+      ]);
+    });
+
+    it('fails a metric that is not a number', () => {
+      assert.deepEqual(checkExpectedMetrics(config, expectation, coverageAggregate({jsUnusedBytes: '120', cssUnusedBytes: null})), [
+        `${config}: example-json-aggregate.json has no jsUnusedBytes above 0`,
+        `${config}: example-json-aggregate.json has no cssUnusedBytes above 0`,
       ]);
     });
   });
