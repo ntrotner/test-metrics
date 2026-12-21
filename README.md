@@ -739,10 +739,10 @@ new nativePresenters.comparisonPresenter({
 
 | Behaviour     | Details |
 |---------------|---------|
-| Working copy  | Every `pull` and `push` works in its own shallow clone of the branch in the temporary folder, removed afterwards. The checkout of the project is never touched, so `actions/checkout` needs no `fetch-depth: 0`. |
-| Pull          | Copies every file of `path` on the branch into `historyDir` and keeps local files the branch lacks. A missing branch is an empty history. |
-| Push          | Copies the `written` records into `path`, removes the `deleted` ones, and commits and pushes only if something changed. If another job pushed first, it rebases onto that push and tries again, three attempts in all. It never force-pushes. |
-| Credentials   | A remote name is resolved with `git remote get-url` in the current directory, and the `http.<url>.extraheader` entries of its git config, where `actions/checkout` keeps the token, are copied into the clone. git never prompts for credentials, and credentials in URLs are removed from errors. |
+| Working copy  | Every `pull` and `push` works in its own shallow clone of the branch in the temporary folder, removed afterwards. The checkout of the project is never touched, not even when `GIT_DIR` or `GIT_WORK_TREE` point at it, so `actions/checkout` needs no `fetch-depth: 0`. |
+| Pull          | Copies every file of `path` on the branch into `historyDir` and keeps local files the branch lacks. A missing branch is an empty history, and a `path` that is a symbolic link on the branch is skipped with a warning. |
+| Push          | Copies the `written` records into `path`, removes the `deleted` ones, and commits and pushes only if something changed. If another job pushed first, it rebases onto that push and tries again, three attempts in all; any other rejection fails at once. It never force-pushes, and it refuses a branch whose `path` is a symbolic link. |
+| Credentials   | A remote name is resolved with `git remote get-url` in the current directory, and the `http.<url>.extraheader` entries of its git config, where `actions/checkout` keeps the token, are copied into the clone when `<url>` is a prefix of the remote URL; an unscoped `http.extraheader` only for a remote name, never for a URL given as `remote`. git never prompts for credentials, and credentials in URLs and `extraheader` values are removed from errors. |
 | Read-only     | Without write access, e.g. on pull requests from forks, `pull` works and `push` only logs a warning. |
 | Validation    | `branch`, `remote` and `path` are checked when the store is created, which throws on a branch git rejects, a remote that starts with `-`, or a `path` that is absolute or leaves the repository. |
 
