@@ -6,6 +6,7 @@ import {
 } from '@test-metrics/core';
 import {
   digestFieldSeparator,
+  maxTypeLength,
   storeActionsCountMetric,
   storeActionsDroppedMetric,
   storeActionsPayloadDigestMetric,
@@ -21,7 +22,7 @@ import {
 
 /**
  * Turns the actions a store sent during a test or step into bounded metrics: the count in total and per type,
- * the ordered types as `storeActions:sequence`, an md5 digest over types and payloads as `storeActions:payloadDigest`,
+ * the ordered types, each cut at `maxTypeLength`, as `storeActions:sequence`, an md5 digest over types and payloads as `storeActions:payloadDigest`,
  * and the actions left out by `maxActions` or `maxTypes` as `storeActions:dropped`
  *
  * @param actions in the order the page recorded them
@@ -31,7 +32,7 @@ export function summarizeStoreActions(actions: readonly RecordedStoreAction[], o
   const ignored = options.ignoreTypes.map(pattern => globToRegExp(pattern));
   const kept = actions
     .filter(action => !ignored.some(pattern => pattern.test(action.type)))
-    .map(action => ({type: action.type.replaceAll(unsafeActionTypeCharacters, '_'), payload: action.payload}));
+    .map(action => ({type: action.type.replaceAll(unsafeActionTypeCharacters, '_').slice(0, maxTypeLength), payload: action.payload}));
   const sequence = kept.slice(0, options.maxActions);
   const {counts, dropped} = countTypes(kept.map(action => action.type), options);
 

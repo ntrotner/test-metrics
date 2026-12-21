@@ -8,6 +8,7 @@ import {
   type StoreActionsSummaryOptions,
 } from './store-actions-summary.interfaces';
 import {
+  maxTypeLength,
   summarizeStoreActions,
 } from '.';
 
@@ -35,6 +36,16 @@ describe('Store actions summary', () => {
       'storeActions:count:_Cart__add_item': 2,
       'storeActions:count:_b_x__b_': 1,
       'storeActions:sequence': '_Cart__add_item,_Cart__add_item,_b_x__b_',
+      'storeActions:dropped': 0,
+    });
+  });
+
+  it('cuts a forged long type after sanitising, so the metric names stay bounded', () => {
+    const type = `${'<'.repeat(maxTypeLength)}tail`;
+    expect(summarizeStoreActions([{type}], withoutPayload)).toStrictEqual({
+      'storeActions:count': 1,
+      [`storeActions:count:${'_'.repeat(maxTypeLength)}`]: 1,
+      'storeActions:sequence': '_'.repeat(maxTypeLength),
       'storeActions:dropped': 0,
     });
   });

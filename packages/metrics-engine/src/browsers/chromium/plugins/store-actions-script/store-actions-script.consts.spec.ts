@@ -5,6 +5,9 @@ import {
   it,
 } from 'vitest';
 import {
+  maxTypeLength,
+} from '../../../../helpers/performance/store-actions-summary';
+import {
   maxBufferedActions,
   maxPayloadDepth,
   maxPayloadLength,
@@ -160,6 +163,18 @@ describe('Store actions shim', () => {
       const {actions, truncated} = window.${storeActionsStateKey};
       return {lengths: actions.map(action => action.payload.length <= ${maxPayloadLength}), truncated};
     `)).toStrictEqual({lengths: [true, true], truncated: 2});
+  });
+
+  it('should cut a long action type and count it as truncated', () => {
+    const page = createPage();
+
+    page.run(`
+      const {send} = window.__REDUX_DEVTOOLS_EXTENSION__.connect();
+      send('${'t'.repeat(maxTypeLength * 2)}', {});
+      send({type: 'short'}, {});
+    `);
+
+    expect(page.state()).toMatchObject({actions: [{type: 't'.repeat(maxTypeLength)}, {type: 'short'}], truncated: 1});
   });
 
   it('should count the actions beyond the buffer as overflow', () => {

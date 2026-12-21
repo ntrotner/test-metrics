@@ -1,3 +1,7 @@
+import {
+  maxTypeLength,
+} from '../../../../helpers/performance/store-actions-summary';
+
 /**
  * The page global holding the recorded actions and the counters of the shim
  */
@@ -24,7 +28,7 @@ export const maxBufferedActions = 1000;
  *
  * It is idempotent: evaluated again into the same document, it keeps the buffer. An extension that is
  * already present is kept and flagged as `foreign`. The state a store sends is never read, and a payload
- * is only kept as normalised JSON with sorted keys, cut at `maxPayloadLength`; `send` never throws into the app.
+ * is only kept as normalised JSON with sorted keys, cut at `maxPayloadLength`, and a type is cut at `maxTypeLength`; `send` never throws into the app.
  */
 export const storeActionsShimSource = `
 (() => {
@@ -104,9 +108,10 @@ export const storeActionsShimSource = `
 
       const budget = {remaining: ${maxPayloadLength}, cut: false, failed: false};
       const payload = typeof action === 'string' ? undefined : serialise(action, budget);
-      if (budget.cut) buffer.truncated++;
+      if (budget.cut || type.length > ${maxTypeLength}) buffer.truncated++;
       if (budget.failed) buffer.failed++;
-      buffer.actions.push(payload === undefined ? {type} : {type, payload});
+      const cutType = type.slice(0, ${maxTypeLength});
+      buffer.actions.push(payload === undefined ? {type: cutType} : {type: cutType, payload});
     } catch {
       buffer.failed++;
     }
