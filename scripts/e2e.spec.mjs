@@ -165,6 +165,17 @@ describe('e2e', () => {
         'event log: step-a.json is not a JSON list of {kind, text} entries',
         'event log: step-b.json is not a JSON list of {kind, text} entries',
         'event log: step-c.json is not a JSON list of {kind, text} entries',
+        'event log: no entry of the kind(s) console, error, navigation, request in any step file',
+      ]);
+    });
+
+    it('fails when a kind is missing from every step file', () => {
+      const directory = createEventLogs({
+        'step-a.json': JSON.stringify([{kind: 'request', text: 'GET https://example.com/'}, {kind: 'console', text: 'error:boom'}]),
+        'step-b.json': JSON.stringify([{kind: 'request', text: 'GET https://example.com/data'}]),
+      });
+      assert.deepEqual(checkEventLogs(directory), [
+        'event log: no entry of the kind(s) error, navigation in any step file',
       ]);
     });
   });

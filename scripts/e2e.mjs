@@ -4,7 +4,8 @@
  * Packs `packages/playwright-performance-reporter`, installs the tarball and `@playwright/test@<version>` into the
  * scratch folder `example/.e2e/playwright-<version>/`, runs the example configs there and fails on a
  * non-zero exit of Playwright or a report file that one of the configs declares but that was not written.
- * The main config also has to write the event files of `eventLog`, each a JSON list of `{kind, text}` entries.
+ * The main config also has to write the event files of `eventLog`, each a JSON list of `{kind, text}` entries,
+ * which together hold every kind.
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
  *
  * Usage: node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]
@@ -177,8 +178,9 @@ function isEventLogEntryList(entries) {
 }
 
 /**
- * Failures of the event files of `eventLog`: the folder needs at least one `step*.json`, and each has to parse as a
- * list of `{kind, text}` entries. Their order is not checked, as the order across kinds is best effort.
+ * Failures of the event files of `eventLog`: the folder needs at least one `step*.json`, each has to parse as a
+ * list of `{kind, text}` entries, and together they have to hold every kind, as a step of the example produces all
+ * four. Their order is not checked, as the order across kinds is best effort.
  *
  * @param {string} directory folder of the event files
  * @returns {string[]} failures
@@ -191,9 +193,25 @@ export function checkEventLogs(directory) {
     return [`event log: no step*.json in ${directory}`];
   }
 
-  return files
-    .filter(file => !isEventLogEntryList(readJson(path.join(directory, file))))
-    .map(file => `event log: ${file} is not a JSON list of {kind, text} entries`);
+  const failures = [];
+  const writtenKinds = new Set();
+  for (const file of files) {
+    const entries = readJson(path.join(directory, file));
+    if (isEventLogEntryList(entries)) {
+      for (const {kind} of entries) {
+        writtenKinds.add(kind);
+      }
+    } else {
+      failures.push(`event log: ${file} is not a JSON list of {kind, text} entries`);
+    }
+  }
+
+  const missingKinds = [...eventLogKinds].filter(kind => !writtenKinds.has(kind));
+  if (missingKinds.length > 0) {
+    failures.push(`event log: no entry of the kind(s) ${missingKinds.join(', ')} in any step file`);
+  }
+
+  return failures;
 }
 
 /**
