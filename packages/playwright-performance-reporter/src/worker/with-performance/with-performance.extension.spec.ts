@@ -141,7 +141,7 @@ describe('withPerformance', () => {
     withPerformance(base.test, options);
     const [collectorFixture] = base.collectorFixture;
     const events: string[] = [];
-    mockCollector.mark.mockImplementation(async () => {
+    mockCollector.mark.mockImplementationOnce(async () => {
       await Promise.resolve();
       events.push('measured');
     });
