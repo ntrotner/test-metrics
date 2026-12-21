@@ -23,19 +23,7 @@ export function snapshotByteSize(value: Snapshot): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }
 
-/**
- * Checks a recorded snapshot and returns a copy of it, or `undefined` with one warning when it is no JSON or larger
- * than `maxBytes`, or its name is empty or reserved, so a faulty observer never throws into the measurement
- *
- * @param candidate the recorded name and value, the size limit and the target named in the warning
- */
-export function acceptSnapshot(candidate: SnapshotCandidate): Snapshot | undefined {
-  const {name, value, maxBytes, target} = candidate;
-  if (name === '' || reservedSnapshotKeys.has(name)) {
-    Logger.warning(`Snapshot "${name}" of target ${target} dropped: the name is empty or reserved`);
-    return undefined;
-  }
-
+function checkedCopy({name, value, maxBytes, target}: SnapshotCandidate): Snapshot | undefined {
   if (!isJsonValue(value)) {
     Logger.warning(`Snapshot "${name}" of target ${target} dropped: not a JSON value`);
     return undefined;
@@ -48,6 +36,28 @@ export function acceptSnapshot(candidate: SnapshotCandidate): Snapshot | undefin
   }
 
   return structuredClone(value);
+}
+
+/**
+ * Checks a recorded snapshot and returns a copy of it, or `undefined` with one warning when it is no JSON or larger
+ * than `maxBytes`, its name is empty or reserved, or reading it throws (a getter, a revoked proxy), so a faulty
+ * observer never throws into the measurement
+ *
+ * @param candidate the recorded name and value, the size limit and the target named in the warning
+ */
+export function acceptSnapshot(candidate: SnapshotCandidate): Snapshot | undefined {
+  const {name, target} = candidate;
+  if (name === '' || reservedSnapshotKeys.has(name)) {
+    Logger.warning(`Snapshot "${name}" of target ${target} dropped: the name is empty or reserved`);
+    return undefined;
+  }
+
+  try {
+    return checkedCopy(candidate);
+  } catch (error) {
+    Logger.warning(`Snapshot "${name}" of target ${target} dropped: reading it failed`, String(error));
+    return undefined;
+  }
 }
 
 /**

@@ -62,6 +62,29 @@ describe('snapshot helpers', () => {
     expect(warningSpy.mock.calls).toStrictEqual([['Snapshot "store" of target page-1 dropped: not a JSON value']]);
   });
 
+  it('should drop a value whose getter throws with one warning instead of throwing', () => {
+    const state = {
+      get cart(): never {
+        throw new Error('store disposed');
+      },
+    };
+
+    expect(acceptSnapshot({
+      name: 'store', value: state, maxBytes: 1000, target: 'page-1',
+    })).toBeUndefined();
+    expect(warningSpy.mock.calls).toStrictEqual([['Snapshot "store" of target page-1 dropped: reading it failed', 'Error: store disposed']]);
+  });
+
+  it('should drop a revoked proxy with one warning instead of throwing', () => {
+    const {proxy, revoke} = Proxy.revocable({}, {});
+    revoke();
+
+    expect(acceptSnapshot({
+      name: 'store', value: proxy, maxBytes: 1000, target: 'page-1',
+    })).toBeUndefined();
+    expect(warningSpy).toHaveBeenCalledOnce();
+  });
+
   it('should keep the last value recorded under a name', () => {
     const recorder = createSnapshotRecorder({options: enabled, target: 'page-1'});
     recorder.recordSnapshot('cart', {items: 1});
