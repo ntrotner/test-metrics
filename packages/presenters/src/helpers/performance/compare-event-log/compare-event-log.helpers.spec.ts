@@ -9,6 +9,7 @@ import {
 } from '../../../comparison/comparison.interfaces';
 import {
   compareEventLogs,
+  describeSequenceChange,
 } from '.';
 
 const entityKey = 'case|open page|0';
@@ -69,5 +70,16 @@ describe('compareEventLogs', () => {
 
   it('has no entry without a current signature', () => {
     expect(compareEventLogs(entityKey, runWith('current'), [runWith('a', {signature: 'x'})])).toBeUndefined();
+  });
+
+  it('describes a change by its first divergence, or by both signatures without one', () => {
+    expect([
+      describeSequenceChange({
+        status: 'sequence-changed', current: 'b', baseline: 'a', firstDivergence: {
+          index: 0, baselineLength: 0, currentLength: 0, description: '#1: first',
+        },
+      }),
+      describeSequenceChange({status: 'sequence-changed', current: 'b', baseline: 'a'}),
+    ]).toStrictEqual(['#1: first', 'signature b differs from the baseline a, the event log files could not be compared']);
   });
 });

@@ -43,6 +43,39 @@ const run = (id: string, startedAt: number, duration: number): RunSummary => ({
   },
 });
 
+const hostileEvent = '<img src=x onerror=alert(1)>';
+
+const changedReport: ComparisonReport = {
+  ...report,
+  steps: [
+    {
+      ...report.steps[0]!,
+      sequence: {
+        status: 'sequence-changed',
+        current: 'current-signature',
+        baseline: 'baseline-signature',
+        firstDivergence: {
+          index: 1, baselineLength: 2, currentLength: 2, current: {kind: 'console', text: hostileEvent}, description: `#2: baseline request GET / -> current console ${hostileEvent}`,
+        },
+      },
+    },
+    {
+      ...report.steps[0]!,
+      key: 'case|step|0',
+      kind: 'step',
+      name: 'Open & close',
+      sequence: {status: 'sequence-changed', current: '<current>', baseline: '<baseline>'},
+    },
+    {
+      ...report.steps[0]!,
+      key: 'case|same|0',
+      kind: 'step',
+      name: 'Unchanged step',
+      sequence: {status: 'sequence-unchanged', current: 'same', baseline: 'same'},
+    },
+  ],
+};
+
 const runAxis = {sortValue: (summary: RunSummary) => summary.startedAt, label: (summary: RunSummary) => `run at ${summary.startedAt}`, inlineAssets: false};
 
 /**
@@ -52,6 +85,15 @@ const runAxis = {sortValue: (summary: RunSummary) => summary.startedAt, label: (
  */
 function embeddedData(html: string): unknown {
   return JSON.parse(/<script id="comparisonData" type="application\/json">(.*?)<\/script>/s.exec(html)?.[1] ?? 'null');
+}
+
+/**
+ * Section of the report that lists the changed event sequences, empty without one
+ *
+ * @param html visual report
+ */
+function sequenceSection(html: string): string {
+  return /<section aria-labelledby="sequenceChanges">.*?<\/section>/s.exec(html)?.[0] ?? '';
 }
 
 describe('Comparison template', () => {
@@ -91,6 +133,24 @@ describe('Comparison template', () => {
         },
       },
     });
+  });
+
+  it('should list the first divergence of every changed sequence escaped as html', () => {
+    const html = renderComparisonHtml(changedReport, [], runAxis);
+    const section = sequenceSection(html);
+
+    expect(section).toContain('<h2 id="sequenceChanges">Sequence changes</h2>');
+    expect(section).toContain('#2: baseline request GET / -&gt; current console &lt;img src=x onerror=alert(1)&gt;');
+    expect(section).toContain('Open &amp; close</strong>: signature &lt;current&gt; differs from the baseline &lt;baseline&gt;, the event log files could not be compared');
+    expect(section).not.toContain('Unchanged step');
+    expect(html).not.toContain(hostileEvent);
+  });
+
+  it('should leave out the sequence section without a changed sequence', () => {
+    const unchanged = {...changedReport, steps: changedReport.steps.slice(2)};
+
+    expect(renderComparisonHtml(unchanged, [], runAxis)).not.toContain('Sequence changes');
+    expect(renderComparisonHtml(report, [], runAxis)).not.toContain('Sequence changes');
   });
 
   it('should load Chart.js from the CDN only without inlined assets', () => {

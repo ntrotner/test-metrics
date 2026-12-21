@@ -53,3 +53,14 @@ export function compareEventLogs(entityKey: string, current: RunSummary, baselin
     ...(baselineEventLog.file === undefined ? {} : {baselineFile: baselineEventLog.file}),
   };
 }
+
+/**
+ * One line for a report on a changed event sequence: its first divergent event, or both signatures when the event log
+ * files were not written or could not be read. Not escaped.
+ *
+ * @param sequence event sequence of a test or step compared against the baseline
+ */
+export function describeSequenceChange(sequence: SequenceComparison): string {
+  return sequence.firstDivergence?.description
+    ?? `signature ${sequence.current} differs from the baseline ${sequence.baseline}, the event log files could not be compared`;
+}

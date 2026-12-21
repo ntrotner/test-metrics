@@ -17,6 +17,9 @@ import {
   formatMetricValue,
 } from '../helpers/performance/format-metric-value';
 import {
+  describeSequenceChange,
+} from '../helpers/performance/compare-event-log';
+import {
   type ComparisonReport,
   type StepComparison,
 } from '../comparison/comparison.interfaces';
@@ -220,7 +223,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
       lines.push(`| ${[...this.renderRow(row, metrics, repeat), ...verdict].join(' | ')} |`);
     }
 
-    lines.push(...this.renderBudgets());
+    lines.push(...this.renderSequenceChanges(report), ...this.renderBudgets());
     return `${lines.join('\n')}\n`;
   }
 
@@ -268,6 +271,18 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   }
 
   /**
+   * First divergent event of every test or step whose event sequence changed, only if there are any
+   *
+   * @param report comparison of the run
+   */
+  private renderSequenceChanges(report: ComparisonReport | undefined): string[] {
+    const changes = report?.steps.flatMap(step => step.sequence?.status === 'sequence-changed'
+      ? [`- ${cell(step.name)}: ${cell(describeSequenceChange(step.sequence))}`]
+      : []) ?? [];
+    return changes.length > 0 ? ['', '### Sequence changes', '', ...changes] : [];
+  }
+
+  /**
    * Budget violations and skipped budget rules, each only if there are any
    */
   private renderBudgets(): string[] {
@@ -284,7 +299,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   }
 
   /**
-   * Verdict of a test or step and its most severe change
+   * Verdict of a test or step and its most severe change, marked when its event sequence changed
    *
    * @param step comparison of the test or step
    */
@@ -297,7 +312,8 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
     const detail = change?.relativeChange === undefined
       ? ''
       : ` (${change.relativeChange > 0 ? '+' : ''}${Math.round(change.relativeChange * percent)} % ${metricLabels[change.metric] ?? change.metric})`;
-    return `${verdicts[step.status]}${cell(detail)}`;
+    const sequence = step.sequence?.status === 'sequence-changed' ? ' ⚠ sequence changed' : '';
+    return `${verdicts[step.status]}${cell(detail)}${sequence}`;
   }
 
   /**

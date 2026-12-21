@@ -126,6 +126,45 @@ describe('Markdown summary presenter', () => {
     ].filter(part => !markdown.includes(part))).toStrictEqual([]);
   });
 
+  it('should mark a changed event sequence and list its first divergence escaped', async () => {
+    const comparison = new ComparisonPresenterFixture();
+    comparison.getReport.mockResolvedValue({
+      ...report,
+      steps: [
+        {...report.steps[0], name: 'Profile', sequence: {status: 'sequence-unchanged', current: 'a', baseline: 'a'}},
+        {
+          ...report.steps[1],
+          name: 'Open | profile',
+          sequence: {
+            status: 'sequence-changed', current: 'b', baseline: 'a', firstDivergence: {description: '#1: baseline console log:a|b -> current error Error\n| injected |'},
+          },
+        },
+        {...report.steps[2], name: 'Open tab', sequence: {status: 'sequence-changed', current: 'c', baseline: 'a'}},
+      ],
+    });
+    const {markdown} = await render({comparison: comparison.presenter, metrics: []});
+
+    expect([
+      '| **chromium > example.spec.ts > Profile** | 1.60 s | 🟡 mixed |',
+      String.raw`| Open \| profile | 1.26 s | 🔴 regressed (+23 % LCP) ⚠ sequence changed |`,
+      '| Open tab | 100 ms | 🟢 improved (-10 % TaskDuration) ⚠ sequence changed |',
+      [
+        '### Sequence changes',
+        '',
+        String.raw`- Open \| profile: #1: baseline console log:a\|b -> current error Error \| injected \|`,
+        '- Open tab: signature c differs from the baseline a, the event log files could not be compared',
+      ].join('\n'),
+    ].filter(part => !markdown.includes(part))).toStrictEqual([]);
+  });
+
+  it('should neither mark nor list sequences without a change', async () => {
+    const comparison = new ComparisonPresenterFixture();
+    comparison.getReport.mockResolvedValue(report);
+    const {markdown} = await render({comparison: comparison.presenter, metrics: []});
+
+    expect({suffix: markdown.includes('⚠'), section: markdown.includes('Sequence changes')}).toStrictEqual({suffix: false, section: false});
+  });
+
   it('should render relative violations and skipped budget rules without counting the skips as violations', async () => {
     const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'summary.md', metrics: []});
     await presenter.onBudgetViolations([

@@ -11,6 +11,9 @@ import {
   escapeHtml,
 } from '../helpers/platform/escape-html';
 import {
+  describeSequenceChange,
+} from '../helpers/performance/compare-event-log';
+import {
   type ComparisonReport,
   type RunSummary,
 } from './comparison.interfaces';
@@ -78,6 +81,33 @@ function buildValueMatrix(runs: RunSummary[]): EmbeddedData['values'] {
   }
 
   return values;
+}
+
+/**
+ * Section with the first divergent event of every test or step whose event sequence changed, empty without one.
+ * Rendered on the server, so the event texts never reach the embedded script data.
+ *
+ * @param report machine readable report
+ */
+function renderSequenceChanges(report: ComparisonReport): string {
+  const changedSteps = report.steps.flatMap(step => {
+    if (step.sequence?.status !== 'sequence-changed') {
+      return [];
+    }
+
+    return [`<li><strong>${escapeHtml(step.name)}</strong>: ${escapeHtml(describeSequenceChange(step.sequence))}</li>`];
+  });
+  if (changedSteps.length === 0) {
+    return '';
+  }
+
+  return `<section aria-labelledby="sequenceChanges">
+    <h2 id="sequenceChanges">Sequence changes</h2>
+    <p class="conditions">The order of console, error, navigation and request events differs from the most frequent one of the baseline. Informational, it changes no verdict.</p>
+    <ul class="sequence-changes">
+      ${changedSteps.join('\n      ')}
+    </ul>
+  </section>`;
 }
 
 /**
@@ -346,6 +376,8 @@ export function renderComparisonHtml(report: ComparisonReport, runs: RunSummary[
     .attribution { margin-top: 12px; font-size: 13px; color: var(--muted); }
     .scripts { margin-top: 12px; font-size: 13px; color: var(--muted); }
     .scripts ol { margin: 4px 0 0; padding-left: 20px; }
+    h2 { margin: 0 0 8px; font-size: 18px; }
+    .sequence-changes { margin: 8px 0 0; padding-left: 20px; font-size: 13px; }
   </style>
 </head>
 <body>
@@ -367,6 +399,8 @@ export function renderComparisonHtml(report: ComparisonReport, runs: RunSummary[
     <div id="attribution" class="attribution" hidden></div>
     <div id="scripts" class="scripts" hidden></div>
   </section>
+
+  ${renderSequenceChanges(report)}
 
   <script id="comparisonData" type="application/json">${serializeForScript(embeddedData)}</script>
   <script>${clientScript}</script>
