@@ -4,8 +4,8 @@ import {
   assignConfig,
 } from '@test-metrics/core';
 import {
-  type ChromiumMetricObserver,
-} from '../../../../types/observers.interfaces';
+  PageBufferObserver,
+} from '../page-buffer/page-buffer.observer';
 import {
   evaluatePageObject,
 } from '../../../../helpers/performance/page-evaluation';
@@ -19,9 +19,9 @@ import {
  * The page keeps a single buffer, which is reset on every `onStart`, so each measurement
  * only contains the frames since the latest start.
  */
-export class LongAnimationFramesObserver implements ChromiumMetricObserver {
-  public readonly name = 'longAnimationFrames';
-  public readonly plugins = [];
+export class LongAnimationFramesObserver extends PageBufferObserver {
+  public override readonly name = 'longAnimationFrames';
+  public override readonly plugins = [];
 
   private readonly options: LongAnimationFramesObserverOptions = {
     topScripts: 5,
@@ -29,34 +29,14 @@ export class LongAnimationFramesObserver implements ChromiumMetricObserver {
   };
 
   constructor(options?: Partial<LongAnimationFramesObserverOptions>) {
+    super();
     assignConfig(this.options, options);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, true);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, false);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, false);
   }
 
   /**
    * Evaluate the long animation frames in the page and write them into the accumulator
    */
-  private async common(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
+  protected override async collect(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
     Object.assign(accumulator, await evaluatePageObject(client, this.getLongAnimationFramesExpression(reset)));
   }
 

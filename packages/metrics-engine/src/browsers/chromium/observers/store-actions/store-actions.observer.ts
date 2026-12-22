@@ -6,8 +6,8 @@ import {
   storeActionsDroppedMetric,
 } from '@test-metrics/core';
 import {
-  type ChromiumMetricObserver,
-} from '../../../../types/observers.interfaces';
+  PageBufferObserver,
+} from '../page-buffer/page-buffer.observer';
 import {
   evaluatePageObject,
 } from '../../../../helpers/performance/page-evaluation';
@@ -39,9 +39,9 @@ import {
  * Output keys are `storeActions:count`, `storeActions:count:<type>`, `storeActions:sequence`,
  * `storeActions:payloadDigest` and `storeActions:dropped`, which includes the actions beyond the page buffer.
  */
-export class StoreActionsObserver implements ChromiumMetricObserver {
-  public readonly name = 'storeActions';
-  public readonly plugins = [
+export class StoreActionsObserver extends PageBufferObserver {
+  public override readonly name = 'storeActions';
+  public override readonly plugins = [
     nativeChromiumPlugins.storeActionsScriptPlugin,
   ];
 
@@ -55,37 +55,15 @@ export class StoreActionsObserver implements ChromiumMetricObserver {
   private warned = false;
 
   constructor(options?: Partial<StoreActionsObserverOptions>) {
+    super();
     assignConfig(this.options, options);
   }
 
   /**
-   * Evaluates the shim into the current document, as the registered script only runs in new documents,
-   * and clears the actions recorded so far
-   *
-   * @inheritdoc
+   * Read the page buffer and write its summary into the accumulator; a page without the shim writes nothing.
+   * On reset it evaluates the shim into the current document first, as the registered script only runs in new documents.
    */
-  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, true);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, false);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, false);
-  }
-
-  /**
-   * Read the page buffer and write its summary into the accumulator; a page without the shim writes nothing
-   */
-  private async common(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
+  protected override async collect(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
     const snapshot = await evaluatePageObject(client, this.getSnapshotExpression(reset));
     if (!isStoreActionsSnapshot(snapshot)) {
       return;
