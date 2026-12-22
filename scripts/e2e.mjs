@@ -364,6 +364,21 @@ function prepareScratch(version, withDeps) {
 }
 
 /**
+ * Runs a config of `expectedFailures` and checks that it failed for the expected reason
+ *
+ * @param {string} config file name of the config
+ * @param {{reasons: RegExp[], results: string}} expectation entry of `expectedFailures`
+ * @param {string[]} args arguments of `npx` that run the config
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runExpectedFailure(config, expectation, args, scratchDir) {
+  const {status, output} = runAndCapture('npx', args, scratchDir);
+  const parsed = readResults(path.join(scratchDir, expectation.results));
+  return checkExpectedFailure(config, expectation, {status, output, results: isPlaywrightResults(parsed) ? parsed : undefined});
+}
+
+/**
  * Run every config and collect what failed
  *
  * @param {string} scratchDir folder prepared by `prepareScratch`
@@ -380,10 +395,7 @@ function runConfigs(scratchDir) {
     const args = ['--no-install', 'playwright', 'test', '--config', config];
     const expectation = expectedFailures[config];
     if (expectation) {
-      const {status, output} = runAndCapture('npx', args, scratchDir);
-      const parsed = readResults(path.join(scratchDir, expectation.results));
-      const results = isPlaywrightResults(parsed) ? parsed : undefined;
-      failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
+      failures.push(...runExpectedFailure(config, expectation, args, scratchDir));
     } else {
       const status = run('npx', args, scratchDir);
       if (status !== 0) {
