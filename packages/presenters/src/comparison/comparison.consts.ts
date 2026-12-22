@@ -1,5 +1,6 @@
 import {
   storeActionsDroppedMetric,
+  storeActionsSequenceMetric,
 } from '@test-metrics/core';
 
 /**
@@ -29,4 +30,11 @@ export const ignoredMetrics = new Set([
   'userTimingDroppedNames',
   // Bound of the output of the store actions observer, not a measurement
   storeActionsDroppedMetric,
+]);
+
+/**
+ * Label of a signature metric in the reports, by the metric of its sequence
+ */
+export const signatureLabels: ReadonlyMap<string, string> = new Map([
+  [storeActionsSequenceMetric, 'Store actions'],
 ]);

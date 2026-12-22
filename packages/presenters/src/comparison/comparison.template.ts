@@ -12,7 +12,7 @@ import {
 } from '../helpers/platform/escape-html';
 import {
   describeSignatureChange,
-} from '../helpers/performance/signature-diff';
+} from './signature-change.template';
 import {
   type ComparisonReport,
   type RunSummary,

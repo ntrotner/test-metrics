@@ -18,7 +18,7 @@ import {
 } from '../helpers/performance/format-metric-value';
 import {
   describeSignatureChange,
-} from '../helpers/performance/signature-diff';
+} from '../comparison/signature-change.template';
 import {
   escapeHtml,
 } from '../helpers/platform/escape-html';
