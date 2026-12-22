@@ -3,15 +3,15 @@ import {
   globToRegExp,
   joinSequence,
   md5,
-} from '@test-metrics/core';
-import {
-  digestFieldSeparator,
-  maxTypeLength,
   storeActionsCountMetric,
   storeActionsDroppedMetric,
   storeActionsPayloadDigestMetric,
   storeActionsSequenceMetric,
   storeActionsTypeCountPrefix,
+} from '@test-metrics/core';
+import {
+  digestFieldSeparator,
+  maxTypeLength,
   unsafeActionTypeCharacters,
 } from './store-actions-summary.consts';
 import {

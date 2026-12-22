@@ -3,6 +3,7 @@ import {
   type Metric,
   Logger,
   assignConfig,
+  storeActionsDroppedMetric,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -11,7 +12,6 @@ import {
   evaluatePageObject,
 } from '../../../../helpers/performance/page-evaluation';
 import {
-  storeActionsDroppedMetric,
   summarizeStoreActions,
 } from '../../../../helpers/performance/store-actions-summary';
 import {

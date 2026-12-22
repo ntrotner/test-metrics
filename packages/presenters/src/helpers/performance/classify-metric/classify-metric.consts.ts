@@ -1,3 +1,8 @@
+import {
+  storeActionsCountMetric,
+  storeActionsTypeCountPrefix,
+} from '@test-metrics/core';
+
 /**
  * Numeric attribution of the Web Vitals, which like the Web Vitals describe the whole page
  */
@@ -28,12 +33,12 @@ export const memoryGrowthMetrics = new Set([
  * Counters an observer resets to zero on start, so their growth within a test or step is the count
  */
 export const cumulativeCountMetrics = new Set([
-  'storeActions:count',
+  storeActionsCountMetric,
 ]);
 
 /**
  * Prefixes of counters per type that, like their total in `cumulativeCountMetrics`, restart at zero on start
  */
 export const cumulativeCountMetricPrefixes = [
-  'storeActions:count:',
+  storeActionsTypeCountPrefix,
 ];
