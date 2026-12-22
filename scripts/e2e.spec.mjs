@@ -13,6 +13,8 @@ import {
   expectedFailures,
   expectedMetrics,
   expectedReports,
+  isAggregateReport,
+  isPlaywrightResults,
   latestVersion,
   parseArguments,
 } from './e2e.mjs';
@@ -159,6 +161,36 @@ describe('e2e', () => {
 
     it('reports every metric if the aggregate report is missing', () => {
       assert.equal(checkExpectedMetrics(config, expectation, undefined).length, 3);
+    });
+
+    it('reports every metric if the aggregate report has another shape', () => {
+      assert.equal(checkExpectedMetrics(config, expectation, {test: {step: {stopMetrics: [{metric: {'storeActions:count': 1}}]}}}).length, 3);
+    });
+  });
+  describe('isAggregateReport', () => {
+    const step = {startMetrics: [], stopMetrics: [{metric: {'storeActions:count': 1}}], samplingMetrics: []};
+
+    it('accepts an object of tests with measurements of metric objects', () => {
+      assert.equal(isAggregateReport({test: {step}}), true);
+    });
+
+    it('rejects arrays, missing measurement lists and measurements without a metric object', () => {
+      assert.deepEqual([
+        isAggregateReport([{step}]),
+        isAggregateReport({test: [step]}),
+        isAggregateReport({test: {step: {...step, samplingMetrics: undefined}}}),
+        isAggregateReport({test: {step: {...step, stopMetrics: [{metric: [1]}]}}}),
+        isAggregateReport(null),
+      ], [false, false, false, false, false]);
+    });
+  });
+  describe('isPlaywrightResults', () => {
+    it('accepts results with or without counts', () => {
+      assert.deepEqual([isPlaywrightResults({stats: {expected: 1, unexpected: 0}}), isPlaywrightResults({})], [true, true]);
+    });
+
+    it('rejects arrays and counts that are not numbers', () => {
+      assert.deepEqual([isPlaywrightResults([]), isPlaywrightResults({stats: {expected: '1'}}), isPlaywrightResults({stats: []})], [false, false, false]);
     });
   });
 });

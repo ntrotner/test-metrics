@@ -64,20 +64,67 @@ export const expectedMetrics = {
 };
 
 /**
+ * @typedef {{metric: Record<string, unknown>}} AggregateMeasurement one measurement of a test or step
+ * @typedef {{startMetrics: AggregateMeasurement[], stopMetrics: AggregateMeasurement[], samplingMetrics: AggregateMeasurement[]}} AggregateEntity measurements of a test or step
+ * @typedef {Record<string, Record<string, AggregateEntity>>} AggregateReport entities by test of the JSON aggregate presenter
+ */
+
+/**
+ * Whether a value is a plain object, not null and not an array
+ *
+ * @param {unknown} value parsed JSON
+ * @returns {value is Record<string, unknown>} whether its keys can be read
+ */
+function isRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether a value is an array of measurements that each hold a metric object
+ *
+ * @param {unknown} measurements start, stop or sampling measurements of a test or step
+ * @returns {measurements is AggregateMeasurement[]} whether their metric names can be read
+ */
+function isMeasurements(measurements) {
+  return Array.isArray(measurements) && measurements.every(measurement => isRecord(measurement) && isRecord(measurement.metric));
+}
+
+/**
+ * Whether a value is a test or step of the aggregate report with its three lists of measurements
+ *
+ * @param {unknown} entity test or step of the aggregate report
+ * @returns {entity is AggregateEntity} whether its measurements can be read
+ */
+function isEntity(entity) {
+  return isRecord(entity) && isMeasurements(entity.startMetrics) && isMeasurements(entity.stopMetrics) && isMeasurements(entity.samplingMetrics);
+}
+
+/**
+ * Whether a parsed report has the shape of the JSON aggregate presenter: an object of tests, each an object of
+ * tests and steps whose start, stop and sampling measurements are arrays of objects with a metric object
+ *
+ * @param {unknown} report parsed report
+ * @returns {report is AggregateReport} whether its metrics can be read
+ */
+export function isAggregateReport(report) {
+  return isRecord(report) && Object.values(report).every(entities => isRecord(entities) && Object.values(entities).every(entity => isEntity(entity)));
+}
+
+/**
  * Failures of a config whose aggregate report misses an expected metric in every start, stop and sampling
- * measurement of every test and step
+ * measurement of every test and step; a missing or invalid report misses every metric
  *
  * @param {string} config file name of the config
  * @param {{metrics: string[]}} expectation entry of `expectedMetrics`
- * @param {unknown} aggregate parsed report of the JSON aggregate presenter, undefined if it is missing or invalid
+ * @param {unknown} aggregate parsed report of the JSON aggregate presenter, undefined if it is missing or invalid JSON
  * @returns {string[]} failures
  */
 export function checkExpectedMetrics(config, {metrics}, aggregate) {
   const found = new Set();
-  for (const steps of Object.values(aggregate ?? {})) {
-    for (const performance of Object.values(steps ?? {})) {
-      const measurements = [...performance?.startMetrics ?? [], ...performance?.stopMetrics ?? [], ...performance?.samplingMetrics ?? []];
-      for (const key of measurements.flatMap(measurement => Object.keys(measurement?.metric ?? {}))) {
+  const entities = isAggregateReport(aggregate) ? Object.values(aggregate).flatMap(steps => Object.values(steps)) : [];
+  for (const {startMetrics, stopMetrics, samplingMetrics} of entities) {
+    for (const {metric} of [...startMetrics, ...stopMetrics, ...samplingMetrics]) {
+      for (const key of Object.keys(metric)) {
         found.add(key);
       }
     }
@@ -158,6 +205,26 @@ export function expectedReports(configPath) {
  */
 
 /**
+ * Whether a count of the results is absent or a number
+ *
+ * @param {unknown} count expected or unexpected tests
+ * @returns {count is number | undefined} whether it can be added
+ */
+function isCount(count) {
+  return count === undefined || typeof count === 'number';
+}
+
+/**
+ * Whether parsed results have the shape of Playwright's JSON reporter, as far as the suite reads them
+ *
+ * @param {unknown} results parsed results
+ * @returns {results is PlaywrightResults} whether its counts can be read
+ */
+export function isPlaywrightResults(results) {
+  return isRecord(results) && (results.stats === undefined || (isRecord(results.stats) && isCount(results.stats.expected) && isCount(results.stats.unexpected)));
+}
+
+/**
  * Failures of a config that has to fail: it passes only if Playwright exits non-zero, the output names every expected
  * reason and every test passed, so a failing test, a crash or a skipped rule doesn't count as the expected failure
  *
@@ -216,10 +283,11 @@ function runAndCapture(command, args, cwd) {
 }
 
 /**
- * Parsed JSON report, e.g. the results of Playwright's JSON reporter, or undefined if the file is missing or invalid
+ * Parsed JSON report, e.g. the results of Playwright's JSON reporter, or undefined if the file is missing or invalid;
+ * a guard narrows it before it is read
  *
  * @param {string} file path of the file
- * @returns {any} parsed report
+ * @returns {unknown} parsed report
  */
 function readResults(file) {
   try {
@@ -313,7 +381,8 @@ function runConfigs(scratchDir) {
     const expectation = expectedFailures[config];
     if (expectation) {
       const {status, output} = runAndCapture('npx', args, scratchDir);
-      const results = readResults(path.join(scratchDir, expectation.results));
+      const parsed = readResults(path.join(scratchDir, expectation.results));
+      const results = isPlaywrightResults(parsed) ? parsed : undefined;
       failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
     } else {
       const status = run('npx', args, scratchDir);
