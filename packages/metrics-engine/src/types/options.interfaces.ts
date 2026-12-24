@@ -6,6 +6,7 @@ import {
   type MetricSampling,
   type PresenterWriter,
   type RunMetadata,
+  type SnapshotOptions,
   type StepSelection,
   type SupportedBrowsers,
   type ThrottlingOptions,
@@ -85,4 +86,10 @@ export type Options = {
    * Omit to keep the reporter passive.
    */
   budgets?: BudgetOptions | undefined;
+
+  /**
+   * Named JSON snapshots observers record next to their metrics. Disabled by default, as app state may hold
+   * secrets. Merged per key over `{enabled: false, maxBytes: 65536}`.
+   */
+  snapshots?: Partial<SnapshotOptions> | undefined;
 };

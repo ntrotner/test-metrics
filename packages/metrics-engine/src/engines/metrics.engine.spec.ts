@@ -74,4 +74,12 @@ describe('Metrics engine', () => {
 
     expect(metric).toStrictEqual([{metric1: 123}, {metric2: 456}]);
   });
+
+  it('should hand the snapshot options to the Chromium client', async () => {
+    const snapshotOptions = {enabled: true, maxBytes: 10};
+    const engine = new MetricsEngine(snapshotOptions);
+    await engine.setupBrowser('chromium', {launchOptions: {args: ['--remote-debugging-port=1']}});
+
+    expect(engine['browser']).toMatchObject({snapshotOptions});
+  });
 });

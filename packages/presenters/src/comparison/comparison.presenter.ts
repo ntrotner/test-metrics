@@ -17,14 +17,23 @@ import {
   buildStepComparisons,
   collectEntities,
   compareRuns,
+  compareSignatures,
   splitRuns,
 } from '../helpers/performance/compare-runs';
 import {
   resolveBudgetBaselines,
 } from '../helpers/performance/comparison-baseline';
 import {
+  metadataOf,
   missingMetricsOf,
 } from '../helpers/performance/summarize-run';
+import {
+  type ShardGroups,
+  shardGroupFileOf,
+} from '../helpers/performance/merge-runs';
+import {
+  withEventLogDiff,
+} from '../helpers/platform/event-log-file';
 import {
   toRunRecord,
 } from '../helpers/performance/run-record';
@@ -33,6 +42,9 @@ import {
   loadHistory,
   readStagedRun,
 } from '../helpers/platform/run-history';
+import {
+  type HistoryStoreChange,
+} from '../helpers/platform/history-store';
 import {
   renderComparisonHtml,
 } from './comparison.template';
@@ -88,7 +100,17 @@ export class ComparisonPresenter implements PresenterWriter {
   /**
    * Previous runs, loaded while the tests are running
    */
-  private history: Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> | undefined;
+  private history: Promise<ShardGroups> | undefined;
+
+  /**
+   * Merged shard group the current run belongs to, known once a test with the metadata of its shard was written
+   */
+  private shardGroupFile: string | undefined;
+
+  /**
+   * Condensed run compared instead of the json chunks written to this presenter, e.g. the merged shards of a CI run
+   */
+  private adoptedRun: RunSummary | undefined;
 
   /**
    * Result of closing, to generate the reports only once
@@ -126,6 +148,7 @@ export class ComparisonPresenter implements PresenterWriter {
     bandPercentile: 0.05,
     historyDir: '',
     outputDir: '',
+    historyStore: undefined,
     recentRuns: 3,
     baselineWindow: 20,
     relativeThreshold: 0.1,
@@ -167,6 +190,7 @@ export class ComparisonPresenter implements PresenterWriter {
    * @inheritdoc
    */
   public async write(content: ResultAccumulator): Promise<boolean> {
+    this.shardGroupFile ??= shardGroupFileOf(metadataOf([content]));
     return this.initialize().write(content);
   }
 
@@ -179,6 +203,18 @@ export class ComparisonPresenter implements PresenterWriter {
   }
 
   /**
+   * Compare an already condensed run, e.g. the merged shards of a CI run, instead of the json chunks written to this presenter.
+   * Its record is written under its own file name, so adopting a run of the same name again replaces the record, and the
+   * shard group the run was merged from is never its baseline. Call it before resolving budget rules or closing.
+   *
+   * @param run condensed run without a shard
+   */
+  public adoptRun(run: RunSummary): void {
+    this.adoptedRun = run;
+    this.shardGroupFile = run.file;
+  }
+
+  /**
    * Resolve the baselines of relative budget rules from the compact records of previous runs.
    * The current run is never part of its own baseline, and the required metrics of the comparison don't apply.
    *
@@ -186,14 +222,14 @@ export class ComparisonPresenter implements PresenterWriter {
    */
   public async resolveBudgetRules(input: BudgetResolutionInput): Promise<Array<BudgetRuleResolution | undefined>> {
     const {runs} = await this.loadHistory();
-    return resolveBudgetBaselines(runs.filter(run => run.file !== this.runFile), input, this.settings);
+    return resolveBudgetBaselines(this.baselineCandidates(runs).runs, input, this.settings);
   }
 
   /**
-   * Remove current run from the history and the generated reports
+   * Remove current run from the history and the generated reports, and push its deletion to the store
    */
   public async delete(): Promise<boolean> {
-    if (!this.jsonChunkPresenter) {
+    if (!this.jsonChunkPresenter && !this.adoptedRun) {
       // Reports in the output directory belong to a previous run
       return true;
     }
@@ -204,6 +240,7 @@ export class ComparisonPresenter implements PresenterWriter {
       fs.rmSync(filePath, {force: true, maxRetries: 5, retryDelay: 500});
     }
 
+    await this.pushHistory({written: [], deleted: [this.runFile]});
     return true;
   }
 
@@ -221,9 +258,58 @@ export class ComparisonPresenter implements PresenterWriter {
   /**
    * Read the compact records of previous runs once, while the tests are running
    */
-  private async loadHistory(): Promise<{runs: RunSummary[]; excluded: ExcludedRun[]}> {
-    this.history ??= loadHistory(this.options.historyDir, [this.getRunPath(), this.getVisualReportPath(), this.getJsonReportPath()]);
+  private async loadHistory(): Promise<ShardGroups> {
+    this.history ??= this.readHistory();
     return this.history;
+  }
+
+  /**
+   * Split the history into the runs that can be a baseline of the current run and the excluded ones with their reason.
+   * A partial run lacks the tests of its missing shards, and the shard group of the current run contains the current run.
+   *
+   * @param runs runs of the history
+   */
+  private baselineCandidates(runs: RunSummary[]): {runs: RunSummary[]; excluded: ExcludedRun[]} {
+    return {
+      runs: runs.filter(run => run.file !== this.runFile && this.exclusionReason(run) === undefined),
+      excluded: runs.flatMap(run => {
+        const reason = this.exclusionReason(run);
+        return reason === undefined ? [] : [{file: run.file, reason}];
+      }),
+    };
+  }
+
+  /**
+   * Why a run of the history is never a baseline of the current run, undefined if it can be one
+   *
+   * @param run run of the history
+   */
+  private exclusionReason(run: RunSummary): string | undefined {
+    if (run.partial === true) {
+      return 'Partial run with missing shards';
+    }
+
+    return run.file === this.shardGroupFile ? 'Shard group of the current run' : undefined;
+  }
+
+  /**
+   * Fill the history directory from the store, then read it
+   */
+  private async readHistory(): Promise<ShardGroups> {
+    await this.pullHistory();
+    return loadHistory(this.options.historyDir, [this.getRunPath(), this.getVisualReportPath(), this.getJsonReportPath()]);
+  }
+
+  /**
+   * Download the history from the store, if one is set.
+   * A failure only costs the remote records, so the run continues on the local files.
+   */
+  private async pullHistory(): Promise<void> {
+    try {
+      await this.options.historyStore?.pull(this.options.historyDir);
+    } catch (error) {
+      Logger.warning(`Failed to pull the comparison history: ${String(error)}`);
+    }
   }
 
   /**
@@ -240,20 +326,16 @@ export class ComparisonPresenter implements PresenterWriter {
    * Close the current run and write the reports
    */
   private async finish(): Promise<boolean> {
-    if (!this.jsonChunkPresenter || !this.stagingDir) {
-      // Nothing was measured, so there is nothing to compare
-      return true;
-    }
-
     try {
-      if (!await this.jsonChunkPresenter.close()) {
-        return false;
+      const loaded = await this.currentRun();
+      if (typeof loaded === 'boolean') {
+        return loaded;
       }
 
-      const loaded = await readStagedRun(path.join(this.stagingDir, this.runFile), this.runFile, this.settings.bandPercentile);
       if ('run' in loaded) {
         await fs.promises.writeFile(this.getRunPath(), JSON.stringify(toRunRecord(loaded.run)));
-        await this.pruneHistory(loaded.run);
+        const deleted = await this.pruneHistory(loaded.run);
+        await this.pushHistory({written: [this.runFile], deleted});
       }
 
       const {report, runs} = await this.compare(loaded);
@@ -266,27 +348,70 @@ export class ComparisonPresenter implements PresenterWriter {
       Logger.error(`Failed to compare runs: ${String(error)}`);
       return false;
     } finally {
-      fs.rmSync(this.stagingDir, {recursive: true, force: true});
+      if (this.stagingDir !== undefined) {
+        fs.rmSync(this.stagingDir, {recursive: true, force: true});
+      }
     }
   }
 
   /**
+   * Condensed current run: the adopted one, or the one staged as json chunks
+   *
+   * @returns true if nothing was measured, so there is nothing to compare, false if the staged chunks could not be written
+   */
+  private async currentRun(): Promise<LoadedRun | boolean> {
+    if (this.adoptedRun !== undefined) {
+      return {run: this.adoptedRun};
+    }
+
+    if (!this.jsonChunkPresenter || !this.stagingDir) {
+      return true;
+    }
+
+    if (!await this.jsonChunkPresenter.close()) {
+      return false;
+    }
+
+    return readStagedRun(path.join(this.stagingDir, this.runFile), this.runFile, this.settings.bandPercentile);
+  }
+
+  /**
    * Delete the oldest compact records of this presenter beyond `maxHistoryRuns`, once the current run was written.
-   * Records of other prefixes, legacy json chunks and unreadable files are never deleted.
+   * The shard records of a merged group count as one run and are deleted together. Records of other prefixes,
+   * legacy json chunks, unreadable files and shard groups that could not be merged are never deleted.
    * Failures are ignored, as the next run cleans up again.
    *
    * @param current summary of the current run
+   * @returns names of the deleted records, none if pruning failed
    */
-  private async pruneHistory(current: RunSummary): Promise<void> {
+  private async pruneHistory(current: RunSummary): Promise<string[]> {
     try {
       const pattern = new RegExp(`^${escapeRegExp(this.options.runFilePrefix)}-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}\\.\\d{3}Z\\.json$`);
-      const {runs} = await this.loadHistory();
+      const {runs, members} = await this.loadHistory();
+      const filesOf = (run: RunSummary) => members.get(run.file) ?? [run.file];
       const previous = runs
-        .filter(run => run.file !== current.file && pattern.test(run.file))
+        .filter(run => run.file !== current.file && filesOf(run).every(file => pattern.test(file)))
         .toSorted((a, b) => b.startedAt - a.startedAt);
-      await Promise.all(previous.slice(this.options.maxHistoryRuns - 1).map(async run => fs.promises.rm(path.join(this.options.historyDir, run.file), {force: true})));
+      const deleted = previous.slice(this.options.maxHistoryRuns - 1).flatMap(run => filesOf(run));
+      await Promise.all(deleted.map(async file => fs.promises.rm(path.join(this.options.historyDir, file), {force: true})));
+      return deleted;
     } catch (error) {
       Logger.warning(`Failed to prune the comparison history: ${String(error)}`);
+      return [];
+    }
+  }
+
+  /**
+   * Persist the changes of this run to the store, if one is set.
+   * A failure only costs the remote copy, the local history and the reports stay intact.
+   *
+   * @param change records written and deleted in the history directory
+   */
+  private async pushHistory(change: Omit<HistoryStoreChange, 'directory'>): Promise<void> {
+    try {
+      await this.options.historyStore?.push({directory: this.options.historyDir, ...change});
+    } catch (error) {
+      Logger.warning(`Failed to push the comparison history: ${String(error)}`);
     }
   }
 
@@ -296,7 +421,7 @@ export class ComparisonPresenter implements PresenterWriter {
    * @param loaded current run, condensed from its staged json chunks
    */
   private async compare(loaded: LoadedRun): Promise<{report: ComparisonReport; runs: RunSummary[]}> {
-    const history = await this.loadHistory();
+    const {excluded, ...history} = await this.loadHistory();
 
     const report: ComparisonReport = {
       schemaVersion: 1,
@@ -305,7 +430,7 @@ export class ComparisonPresenter implements PresenterWriter {
       message: '',
       recentRuns: [],
       baselineRuns: [],
-      excludedRuns: history.excluded,
+      excludedRuns: excluded,
       settings: this.settings,
       steps: [],
     };
@@ -320,13 +445,15 @@ export class ComparisonPresenter implements PresenterWriter {
 
     const current = loaded.run;
     report.conditions = conditionsOf(current);
+    const candidates = this.baselineCandidates(history.runs);
     // Budgets use every previous run, the comparison only the ones with the required metrics
-    const completeRuns = history.runs.filter(run => missingMetricsOf(run, this.settings.requiredMetrics).length === 0);
+    const completeRuns = candidates.runs.filter(run => missingMetricsOf(run, this.settings.requiredMetrics).length === 0);
     // Runs under other throttling are not comparable, e.g. a CPU slowdown would look like a regression
     const comparableRuns = completeRuns.filter(run => conditionsOf(run) === report.conditions);
     report.excludedRuns = [
-      ...history.excluded,
-      ...history.runs
+      ...excluded,
+      ...candidates.excluded,
+      ...candidates.runs
         .map(run => ({run, missing: missingMetricsOf(run, this.settings.requiredMetrics)}))
         .filter(({missing}) => missing.length > 0)
         .map(({run, missing}) => ({file: run.file, reason: 'Missing required metrics', missingMetrics: missing})),
@@ -339,12 +466,13 @@ export class ComparisonPresenter implements PresenterWriter {
     report.currentRun = describeRun(current);
     report.recentRuns = recent.map(run => describeRun(run));
     report.baselineRuns = baseline.map(run => describeRun(run));
-    report.steps = buildStepComparisons(collectEntities([...baseline, ...recent]), comparisons);
+    report.signatures = await Promise.all(compareSignatures(recent, baseline, this.settings).map(async signature => withEventLogDiff(signature)));
+    report.steps = buildStepComparisons(collectEntities([...baseline, ...recent]), comparisons, report.signatures);
 
     if (baseline.length === 0) {
       report.status = 'no-baseline';
       report.message = `No previous runs with the required metrics in ${this.options.historyDir}. The current run is the baseline for the next comparison.`;
-      report.steps = report.steps.map(step => ({...step, changes: []}));
+      report.steps = report.steps.map(step => ({...step, changes: [], signatureChanges: []}));
     } else {
       const count = (status: StepComparison['status']) => report.steps.filter(step => step.kind === 'step' && step.status === status).length;
       const stepCount = report.steps.filter(step => step.kind === 'step').length;
@@ -368,6 +496,6 @@ export class ComparisonPresenter implements PresenterWriter {
   }
 
   private getRunPath(): string {
-    return path.join(this.options.historyDir, this.runFile);
+    return path.join(this.options.historyDir, this.adoptedRun?.file ?? this.runFile);
   }
 }

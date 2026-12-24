@@ -108,12 +108,49 @@ describe('Statistics presenter', () => {
     expect(report).not.toHaveProperty(['tests', 0, 'steps', 0, 'metrics', 'title']);
   });
 
+  it('should skip the string values of the app state', async () => {
+    const {report} = await generate([{
+      state: {
+        TEST_CASE_PARENT: {
+          name: 'State', startMetrics: [], stopMetrics: [], samplingMetrics: [], startMeasurement: 0, endMeasurement: 1000,
+        },
+        'open-0': {
+          name: 'open',
+          startMetrics: [],
+          stopMetrics: [{type: 'page', metric: {largestContentfulPaint: 100, 'appState:flags.beta': 'true', 'appState:items.0.id': '7'}}],
+          samplingMetrics: [],
+          startMeasurement: 0,
+          endMeasurement: 100,
+        },
+      },
+    }]);
+
+    expect(report).toMatchObject({tests: [{steps: [{name: 'open', metrics: {largestContentfulPaint: {count: 1, min: 100}}}]}]});
+    expect(report).not.toHaveProperty(['tests', 0, 'steps', 0, 'metrics', 'appState:flags.beta']);
+    expect(report).not.toHaveProperty(['tests', 0, 'steps', 0, 'metrics', 'appState:items.0.id']);
+  });
+
   it('should include retries and custom percentiles on request', async () => {
     const {report} = await generate([...execution('a', 0, 0, 100), ...execution('b', 0, 1, 300)], {includeRetries: true, percentiles: [0.9], pretty: true});
 
     expect(report).toMatchObject({tests: [{executions: 2}]});
     expect(report).toHaveProperty(['tests', 0, 'steps', 2, 'metrics', 'largestContentfulPaint'], expect.objectContaining({count: 2, p90: 282}));
     expect(fs.readFileSync(path.join(outputDir, 'statistics.json'), 'utf8')).toContain('\n  "schemaVersion": 1');
+  });
+
+  it('should leave out the string metrics of the store actions', async () => {
+    const chunks = execution('a', 0, 0, 100).map(chunk => structuredClone(chunk));
+    for (const step of Object.values(chunks[1]!['a']!)) {
+      step.stopMetrics.push({type: 'page', metric: {'storeActions:count': 1, 'storeActions:sequence': 'load', 'storeActions:payloadDigest': 'digest'}});
+    }
+
+    const {report} = await generate(chunks);
+
+    expect({
+      count: JSON.stringify(report).includes('storeActions:count'),
+      sequence: JSON.stringify(report).includes('storeActions:sequence'),
+      digest: JSON.stringify(report).includes('storeActions:payloadDigest'),
+    }).toStrictEqual({count: true, sequence: false, digest: false});
   });
 
   it('should throw on invalid percentiles and delete its output', async () => {

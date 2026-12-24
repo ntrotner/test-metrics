@@ -70,12 +70,36 @@ describe('Chart presenter', () => {
     expect(html).toContain('<li>Open &lt;profile&gt;: <a href="traces/trace-1.json.gz">trace-1.json.gz</a> (traceFile)</li>');
   });
 
+  it('should render the same charts whether the measurements carry snapshots or not', async () => {
+    const parent = {'case-a': {TEST_CASE_PARENT: entry('Profile test', [{id: 'page', metric: {Nodes: 10}}])}};
+    const without = await generate([parent, {'case-a': {step1: entry('Open profile', [{id: 'page', metric: {JSHeapUsedSize: 5}}])}}]);
+    const withSnapshots = await generate([parent, {
+      'case-a': {
+        step1: entry('Open profile', [{id: 'page', metric: {JSHeapUsedSize: 5}, snapshots: {store: {cart: [1, 2]}, JSHeapUsedSize: 'not a number'}}]),
+      },
+    }]);
+
+    expect(withSnapshots).toStrictEqual(without);
+  });
+
   it('should leave out the artifacts section without files', async () => {
     const html = await generate([
       {'case-a': {step1: entry('Open profile', [{id: 'page', metric: {JSHeapUsedSize: 5, someFile: ''}}])}},
     ]);
 
     expect(html).not.toContain('<h2>Artifacts</h2>');
+  });
+
+  it('should chart no dataset for the string metrics of the store actions', async () => {
+    const html = await generate([
+      {'case-a': {step1: entry('Dispatch', [{id: 'page', metric: {'storeActions:count': 1, 'storeActions:sequence': 'load', 'storeActions:payloadDigest': 'digest'}}])}},
+    ]);
+
+    expect({
+      count: html.includes('storeActions:count'),
+      sequence: html.includes('storeActions:sequence'),
+      digest: html.includes('storeActions:payloadDigest'),
+    }).toStrictEqual({count: true, sequence: false, digest: false});
   });
 
   it('should embed Chart.js by default, so the report works offline', async () => {

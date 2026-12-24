@@ -1,6 +1,10 @@
 import {
   type AppliedConditions,
 } from './conditions.interfaces';
+import {
+  type SnapshotMap,
+  type SnapshotRecorder,
+} from './snapshot.interfaces';
 
 /**
  * Common metric type
@@ -31,6 +35,11 @@ type MetricTarget = {
  */
 export type TargetMetric = {
   metric: Metric;
+
+  /**
+   * Snapshots recorded by the observers, only set if at least one was accepted
+   */
+  snapshots?: SnapshotMap | undefined;
 } & Partial<MetricTarget>;
 
 /**
@@ -111,14 +120,14 @@ export type MeasurePlugin<T> = (developmentTools: T) => Promise<unknown>;
 /**
  * Start metric measurement and write the preliminary result into the storage
  */
-export type OnStartMeasure<T> = (accumulator: Metric, developmentTools: T) => Promise<void>;
+export type OnStartMeasure<T> = (accumulator: Metric, developmentTools: T, snapshots: SnapshotRecorder) => Promise<void>;
 
 /**
  * Sampling metric measurement and write the result into the storage
  */
-export type OnSamplingMeasure<T> = (accumulator: Metric, developmentTools: T) => Promise<void>;
+export type OnSamplingMeasure<T> = (accumulator: Metric, developmentTools: T, snapshots: SnapshotRecorder) => Promise<void>;
 
 /**
  * Stop metric measurement and write the result into the storage
  */
-export type OnStopMeasure<T> = (accumulator: Metric, developmentTools: T) => Promise<void>;
+export type OnStopMeasure<T> = (accumulator: Metric, developmentTools: T, snapshots: SnapshotRecorder) => Promise<void>;

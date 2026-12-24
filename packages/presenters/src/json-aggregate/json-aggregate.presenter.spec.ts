@@ -122,6 +122,24 @@ describe('Json aggregate presenter', () => {
     });
   });
 
+  it('should keep the snapshots of two chunks of one step in the entry they were measured in', async () => {
+    const withSnapshots = (value: number, snapshots: TargetMetric['snapshots']): TargetMetric => ({...observation(value), snapshots});
+    const result = await writeAll([
+      chunk('case', 'TEST_CASE_PARENT', {startMetrics: [observation(1)]}),
+      chunk('case', 'step', {startMetrics: [withSnapshots(2, {cart: {items: []}})]}),
+      chunk('case', 'step', {stopMetrics: [withSnapshots(3, {cart: {items: [{sku: 'a-1'}]}, route: '/checkout'})]}),
+      chunk('case', 'TEST_CASE_PARENT', {stopMetrics: [observation(4)]}),
+    ]);
+
+    expect({test: result['case']?.['TEST_CASE_PARENT'], step: result['case']?.['step']}).toStrictEqual({
+      test: chunk('case', 'TEST_CASE_PARENT', {startMetrics: [observation(1)], stopMetrics: [observation(4)]})['case']!['TEST_CASE_PARENT'],
+      step: chunk('case', 'step', {
+        startMetrics: [withSnapshots(2, {cart: {items: []}})],
+        stopMetrics: [withSnapshots(3, {cart: {items: [{sku: 'a-1'}]}, route: '/checkout'})],
+      })['case']!['step'],
+    });
+  });
+
   it('should prefer measured start and end over placeholders of other chunks', async () => {
     const result = await writeAll([
       // Sampling of the parent test assigned to the step while its start metrics are still collected
@@ -217,6 +235,22 @@ describe('Json aggregate presenter', () => {
     await presenter.close();
 
     expect(Object.keys(readResult(outputFile))).toStrictEqual(['case']);
+  });
+
+  it('should fail when content is not an object of tests', async () => {
+    // @ts-expect-error -- content that serializes but is no result accumulator
+    expect(await presenter.write('case')).toBe(false);
+    await presenter.close();
+
+    expect(readResult(outputFile)).toStrictEqual({});
+  });
+
+  it('should resolve false when the file cannot be written', async () => {
+    const unwritable = new nativePresenters.jsonAggregatePresenter({outputDir: path.join(outputDir, 'missing'), outputFile: 'aggregate.json'});
+    await unwritable.write(chunk('case', 'step', {}));
+
+    expect(await unwritable.close()).toBe(false);
+    expect(fs.readdirSync(outputDir)).toStrictEqual([]);
   });
 
   it('should delete file after close', async () => {

@@ -1,6 +1,60 @@
 import { test, expect } from '@playwright/test';
 
+const coverageOrigin = 'https://coverage.example';
+
+const coverageFiles: Record<string, {contentType: string; body: string}> = {
+  '/': {
+    contentType: 'text/html',
+    body: '<!doctype html><html><head><title>Coverage</title><link rel="stylesheet" href="/app.css"></head>'
+      + '<body><h1 class="used">Coverage</h1><script src="/app.js"></script></body></html>',
+  },
+  '/app.js': {
+    contentType: 'text/javascript',
+    body: [
+      'function renderGreeting() {',
+      '  document.querySelector(".used").textContent = "Coverage loaded";',
+      '}',
+      'function neverCalled() {',
+      '  const values = [1, 2, 3].map(value => value * 2);',
+      '  document.body.dataset.unused = values.join(",");',
+      '}',
+      'renderGreeting();',
+    ].join('\n'),
+  },
+  '/app.css': {
+    contentType: 'text/css',
+    body: '.used { color: rebeccapurple; }\n.never-matches { color: tomato; margin: 4px; }\n',
+  },
+};
+
+// Runs first. Measured 2026-12-21 with this test moved after the GitHub test: its step had no coverage keys,
+// as the reporter still waited 30 s on the stop of the GitHub test's last step, which came after that page closed
+test('Coverage of a page with unused code', async ({ page }) => {
+  await page.route(`${coverageOrigin}/**`, async route => {
+    const file = coverageFiles[new URL(route.request().url()).pathname];
+    if (file === undefined) {
+      await route.fulfill({ status: 404 });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: file.contentType, body: file.body });
+  });
+
+  await test.step('Load page with unused code', async () => {
+    // The port mode starts the step from the reporter process, whose CSS domain has to be enabled before the stylesheet loads
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    await page.goto(`${coverageOrigin}/`);
+    await expect(page.locator('.used')).toHaveText('Coverage loaded');
+  });
+
+  // The port mode stops the step from the reporter process, so the page has to outlive the step
+  await new Promise(resolve => setTimeout(resolve, 5000));
+});
+
 test('Navigate GitHub profile tabs', async ({ page }) => {
+  // Measured 2026-12-21 without this timeout: 17.3 s without the coverage observer, 17.6 s with `coverage({css: false})`,
+  // but 33.5 s and a timeout with `coverage()`, whose CSS rule usage tracking of this live page slows every step
+  test.setTimeout(120_000);
+
   await test.step('Open profile', async () => {
     await page.goto('https://github.com/ntrotner');
     await expect(page).toHaveTitle(/ntrotner/i);
@@ -38,5 +92,22 @@ test('Navigate GitHub profile tabs', async ({ page }) => {
       await page.goto('https://github.com/ntrotner');
     }
     await expect(page).toHaveURL(/github\.com\/ntrotner(\/)?(\?.*)?$/);
+  });
+
+  await test.step('Log console, error, navigation and request events', async () => {
+    // The reporter does not await the observers, so events right at the start of a step can precede its measurement
+    await page.waitForTimeout(1000);
+    await page.goto('https://github.com/ntrotner');
+    await page.evaluate(() => {
+      console.error('Example console error');
+      setTimeout(() => {
+        throw new Error('Example uncaught error');
+      }, 0);
+    });
+    await page.evaluate(async () => {
+      await fetch(location.href, { method: 'HEAD' });
+    });
+    // Likewise, give the last events time to arrive before the step ends
+    await page.waitForTimeout(1000);
   });
 });

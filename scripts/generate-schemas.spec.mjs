@@ -66,6 +66,7 @@ const publishedSchemas = [
   'chunk.schema.json',
   'comparison-report.schema.json',
   'run-record.schema.json',
+  'state-comparison-report.schema.json',
   'statistics-report.schema.json',
   'timeline-data.schema.json',
 ];
@@ -103,7 +104,7 @@ const statisticsReport = {
 };
 
 const runRecord = {
-  version: 1,
+  version: 2,
   id: 'run-1',
   file: 'run-1.json',
   startedAt: 0,
@@ -164,6 +165,13 @@ describe('generate-schemas', () => {
     }
   });
 
+  it('keeps the type of every property, which the generator loses for an Omit of an intersection', () => {
+    for (const [fileName, schema] of Object.entries(generated)) {
+      const untyped = walk(schema).filter(value => value?.type === 'object' && value.properties !== undefined && Object.keys(value.properties).length === 0);
+      assert.deepEqual(untyped, [], `${fileName} holds objects without properties`);
+    }
+  });
+
   it('marks the chunk, the aggregate and the timeline data as format version 1', () => {
     const versions = ['chunk.schema.json', 'aggregate.schema.json', 'timeline-data.schema.json'].map(fileName => ({
       keyword: generated[fileName]['x-format-version'],
@@ -205,19 +213,20 @@ describe('generate-schemas', () => {
     assert.deepEqual([validate(timelinePoint), validate([{...timelinePoint, values: ['1']}])], [false, false]);
   });
 
-  it('requires schemaVersion 1 in the comparison and the statistics report and version 1 in the run record', () => {
+  it('requires schemaVersion 1 in the comparison and the statistics report, version 2 in the run record and version 1 in the state comparison report', () => {
     const versions = [
       generated['comparison-report.schema.json'].$defs.ComparisonReport.properties.schemaVersion.const,
       generated['statistics-report.schema.json'].$defs.StatisticsReport.properties.schemaVersion.const,
       generated['run-record.schema.json'].$defs.RunRecord.properties.version.const,
+      generated['state-comparison-report.schema.json'].$defs.StateComparisonReport.properties.version.const,
     ];
-    assert.deepEqual(versions, [1, 1, 1]);
+    assert.deepEqual(versions, [1, 1, 2, 1]);
   });
 
   it('marks no format version on the documents that carry their own version key', () => {
-    const versions = ['comparison-report.schema.json', 'statistics-report.schema.json', 'run-record.schema.json']
+    const versions = ['comparison-report.schema.json', 'statistics-report.schema.json', 'run-record.schema.json', 'state-comparison-report.schema.json']
       .map(fileName => 'x-format-version' in generated[fileName]);
-    assert.deepEqual(versions, [false, false, false]);
+    assert.deepEqual(versions, [false, false, false, false]);
   });
 
   it('accepts a comparison report with unknown fields and rejects one without schemaVersion or with an unknown status', () => {
@@ -243,8 +252,14 @@ describe('generate-schemas', () => {
     assert.deepEqual([validate(report), validate({...statisticsReport, schemaVersion: 2})], [true, false]);
   });
 
-  it('accepts a version 1 run record and rejects version 2', () => {
+  it('accepts a version 2 run record, also of a shard or a partial merge, and rejects version 1', () => {
     const validate = createValidator().compile(generated['run-record.schema.json']);
-    assert.deepEqual([validate(runRecord), validate({...runRecord, version: 2})], [true, false]);
+    const results = [
+      validate(runRecord),
+      validate({...runRecord, shard: {current: 1, total: 2}}),
+      validate({...runRecord, partial: true}),
+      validate({...runRecord, version: 1}),
+    ];
+    assert.deepEqual(results, [true, true, true, false]);
   });
 });

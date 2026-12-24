@@ -34,7 +34,7 @@ const comparisonTypes = 'packages/presenters/src/comparison/comparison.interface
 /**
  * Published schemas. A file without a version key in its documents carries `formatVersion`; a breaking change of such
  * a format adds a `<name>.v2.schema.json` instead of changing the existing file. The other documents state their
- * version themselves, `schemaVersion` or, in the run record, `version`.
+ * version themselves, `schemaVersion` or, in the run record and the state comparison report, `version`.
  */
 const schemaFiles = [
   {
@@ -75,6 +75,12 @@ const schemaFiles = [
     source: {path: comparisonTypes, type: 'RunRecord'},
     isArray: false,
     description: 'Compact record of a run in the history folder of comparisonPresenter, versioned by version',
+  },
+  {
+    name: 'state-comparison-report',
+    source: {path: 'packages/presenters/src/state-comparison/state-comparison.interfaces.ts', type: 'StateComparisonReport'},
+    isArray: false,
+    description: 'JSON file of stateComparisonPresenter: the paths of the application state that differ from the baseline, versioned by version',
   },
 ];
 

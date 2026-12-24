@@ -1,6 +1,7 @@
 import {
   EventEmitter,
 } from 'node:events';
+import process from 'node:process';
 import {
   type FullConfig,
   type FullResult,
@@ -16,8 +17,11 @@ import {
   defaultDebuggingPort,
   type AppliedConditions,
   type RunMetadata,
+  type SnapshotOptions,
   Logger,
   collectRunMetadata,
+  shardCurrentMetadataKey,
+  shardTotalMetadataKey,
 } from '@test-metrics/core';
 import {
   type Options,
@@ -25,6 +29,7 @@ import {
   type BrowserMetricObserver,
   type ProjectSettings,
   MetricsEngine,
+  resolveSnapshotOptions,
 } from '@test-metrics/metrics-engine';
 import {
   measurementsAttachmentName,
@@ -48,6 +53,7 @@ import {
   notifyBudgetEvaluation,
   parseWorkerMeasurements,
   presentersOf,
+  resolveBudgetAnnotation,
   withHookMeasurement,
   writeToPresenters,
   BudgetLedger,
@@ -63,6 +69,11 @@ import {
  * Playwright reporter that measures the configured metrics on every test and step and hands the chunks to the presenters
  */
 export class PerformanceReporter implements Reporter {
+  /**
+   * Snapshot options of the user, merged per key over the defaults
+   */
+  protected readonly snapshotOptions: SnapshotOptions;
+
   /*
    * Metrics engine to retrieve metrics from the browser of the first worker
    */
@@ -128,11 +139,22 @@ export class PerformanceReporter implements Reporter {
     }
 
     this.metadata = collectRunMetadata(options.metadata);
-    this.metricsEngine = new MetricsEngine();
+    this.snapshotOptions = resolveSnapshotOptions(options.snapshots);
+    this.metricsEngine = new MetricsEngine(this.snapshotOptions);
     this.presenters = presentersOf(options.presenters);
   }
 
-  public onBegin(_config: FullConfig, _suite: Suite): void {}
+  /**
+   * Record the shard of a sharded run (`--shard`) in the metadata of every test, so merges and the history can group shards
+   *
+   * @param config resolved config of the run
+   * @param _suite root suite of the run
+   */
+  public onBegin(config: FullConfig, _suite: Suite): void {
+    if (config.shard !== null) {
+      Object.assign(this.metadata, {[shardCurrentMetadataKey]: String(config.shard.current), [shardTotalMetadataKey]: String(config.shard.total)});
+    }
+  }
 
   /**
    * Measure with an already connected browser client instead of connecting via the debugging port.
@@ -151,7 +173,7 @@ export class PerformanceReporter implements Reporter {
 
     // Enforce budgets before closing presenters, so a failing presenter can't skip it.
     // The status is also returned, as Playwright may pass a copy of the result.
-    const verdict = await this.budgetLedger.evaluate(this.presenters);
+    const verdict = await this.budgetLedger.evaluate(this.presenters, resolveBudgetAnnotation(this.options.budgets?.annotate, process.env));
     if (verdict) {
       if (verdict.failsRun && result.status === 'passed') {
         result.status = 'failed';
@@ -467,7 +489,7 @@ export class PerformanceReporter implements Reporter {
     const index = this.options.debuggingPort?.perWorker ? result.parallelIndex : 0;
     let worker = this.workers.get(index);
     if (!worker) {
-      worker = {metricsEngine: index === 0 ? this.metricsEngine : new MetricsEngine(), hookQueue: Promise.resolve()};
+      worker = {metricsEngine: index === 0 ? this.metricsEngine : new MetricsEngine(this.snapshotOptions), hookQueue: Promise.resolve()};
       this.workers.set(index, worker);
     }
 

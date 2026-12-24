@@ -7,9 +7,11 @@
 ```ts
 budgets: {
   onViolation: 'fail',
+  annotate: 'auto', // GitHub Actions annotations, false turns them off
   rules: [
     {metric: 'largestContentfulPaint', max: 2500},                         // static limit, every execution
     {metric: 'cumulativeLayoutShift', max: 0.1, namePattern: '*checkout*'}, // glob on the test or step name
+    {metric: 'jsUnusedPercent', max: 60},                                  // needs the coverage observer
     {metric: 'largestContentfulPaint', max: 2500, aggregate: 'p75'},       // condense repeats first
     {metric: 'largestContentfulPaint', relative: {max: 0.1}},              // at most 10% above the baseline
     {metric: 'performanceScore', relative: {min: 0.05}, aggregate: 'median'},
@@ -36,6 +38,7 @@ budgets: {
 - `aggregate: 'each'`: each test or step has its own baseline, matched across runs by test and step name; repeats within a run are condensed to their median first. Other aggregates: one baseline for the whole rule.
 - Every earlier run counts, including failed ones, so a regression that stays becomes the baseline over time. The current run is never part of its own baseline.
 - A baseline of `0` gives a limit of `0`.
+- Sharded runs (`--shard=i/n`, port mode): a shard's relative rules only see that shard's history. Evaluate them on the merged run with `mergeShards({dirs, historyDir, budgets})`, which logs and annotates them like the reporter (`annotate`), returns `budgets: {violations, skipped}` and does not fail by itself; static rules keep working in every shard. Partial merges and incomplete shard groups are never a baseline, and a run's own shard group is never part of its baseline.
 
 ### What a violation looks like
 
@@ -48,6 +51,20 @@ Budget rule skipped: metric "largestContentfulPaint" p95 relative to the baselin
 ```
 
 Presenters receive `BudgetViolation` (`metric`, `name`, `actual`, `limit`, `direction`, `unit`, `aggregate`, `executions`, `relative: {baseline, allowed, change, condition, baselineRuns}`) through `onBudgetViolations`, and `BudgetSkip` through `onBudgetSkipped`.
+
+### Annotations on GitHub Actions
+
+`annotate: 'auto'` (default) writes, when `GITHUB_ACTIONS` is exactly `'true'`, one workflow command per violation and skipped rule to stdout, after the log lines and without the log prefix. `annotate: false` never does. The run status, the log lines and the Markdown summary don't change.
+
+| Event | Line |
+|---|---|
+| Violation, `onViolation: 'fail'` | `::error title=Budget violation::<message>` |
+| Violation, `onViolation: 'warn'` | `::warning title=Budget violation::<message>` |
+| Skipped rule | `::notice title=Budget skipped::<message>` |
+
+- `<message>` is the log line (`Budget violation: ...`, `Budget rule skipped: ...`) with `%` → `%25`, CR → `%0D`, LF → `%0A` (`%` first), so a relative violation reads `50%25 allowed` in the raw log. The title also escapes `:` and `,`; a `:` in the message stays literal.
+- GitHub shows at most 10 annotations per level per step and 50 per job and hides the rest silently (actions/toolkit docs). The log and the Markdown summary are the full record.
+- Annotations belong to the run, not to a file or line: budgets are evaluated once after all tests.
 
 ## Conditions
 

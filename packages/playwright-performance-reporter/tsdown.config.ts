@@ -7,6 +7,7 @@ export default defineConfig({
     index: 'src/index.ts',
     // eslint-disable-next-line @typescript-eslint/naming-convention -- output path of the entry
     'worker/index': 'src/worker/index.ts',
+    cli: 'src/helpers/platform/merge-bin/merge-bin.helpers.ts',
   },
   outDir: 'lib',
   format: 'esm',

@@ -131,6 +131,13 @@
           ],
           "type": "object"
         },
+        "signatures": {
+          "description": "Verdicts of the signature metrics of every test and step, informational only",
+          "items": {
+            "$ref": "#/$defs/SignatureComparison"
+          },
+          "type": "array"
+        },
         "status": {
           "enum": [
             "ok",
@@ -214,6 +221,189 @@
         "score"
       ],
       "type": "string"
+    },
+    "SignatureChange": {
+      "description": "How the signature of a test or step changed against the baseline; `sequenceChanged` if only the hashes of the sequences are known to differ",
+      "enum": [
+        "added",
+        "removed",
+        "reordered",
+        "payloadChanged",
+        "sequenceChanged"
+      ],
+      "type": "string"
+    },
+    "SignatureComparison": {
+      "description": "Verdict of a signature metric with the test or step it belongs to",
+      "properties": {
+        "added": {
+          "description": "Entries the recent sequence has more often than the baseline, in their recent order",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "addedCount": {
+          "description": "Number of added entries, including those beyond the list",
+          "type": "number"
+        },
+        "baselineFile": {
+          "description": "File with the entries of the changed baseline sequence, of the latest run with it, if one was written",
+          "type": "string"
+        },
+        "changes": {
+          "description": "Empty if the signature did not change",
+          "items": {
+            "$ref": "#/$defs/SignatureChange"
+          },
+          "type": "array"
+        },
+        "entityKey": {
+          "type": "string"
+        },
+        "entityName": {
+          "type": "string"
+        },
+        "firstDivergence": {
+          "$ref": "#/$defs/SignatureDivergence",
+          "description": "Only for a signature whose entries were read from its files"
+        },
+        "metric": {
+          "description": "Metric of the sequence, see `signatureMetrics`",
+          "type": "string"
+        },
+        "recentFile": {
+          "description": "File with the entries of the changed recent sequence, of the latest run with it, if one was written",
+          "type": "string"
+        },
+        "removed": {
+          "description": "Entries the baseline sequence has more often than the recent one, in their baseline order",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "removedCount": {
+          "description": "Number of removed entries, including those beyond the list",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "new",
+            "missing",
+            "unchanged",
+            "changed"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "added",
+        "addedCount",
+        "changes",
+        "entityKey",
+        "entityName",
+        "metric",
+        "removed",
+        "removedCount",
+        "status"
+      ],
+      "type": "object"
+    },
+    "SignatureDivergence": {
+      "description": "First entry where the recent sequence leaves the baseline; a side that has already ended has no entry",
+      "properties": {
+        "baseline": {
+          "type": "string"
+        },
+        "baselineLength": {
+          "type": "number"
+        },
+        "index": {
+          "type": "number"
+        },
+        "recent": {
+          "type": "string"
+        },
+        "recentLength": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "index",
+        "baselineLength",
+        "recentLength"
+      ],
+      "type": "object"
+    },
+    "SignatureVerdict": {
+      "description": "Verdict of a signature metric of a test or step, e.g. the dispatched store actions, which never changes the status of a step: the mode of the recent runs against the mode of the baseline",
+      "properties": {
+        "added": {
+          "description": "Entries the recent sequence has more often than the baseline, in their recent order",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "addedCount": {
+          "description": "Number of added entries, including those beyond the list",
+          "type": "number"
+        },
+        "baselineFile": {
+          "description": "File with the entries of the changed baseline sequence, of the latest run with it, if one was written",
+          "type": "string"
+        },
+        "changes": {
+          "description": "Empty if the signature did not change",
+          "items": {
+            "$ref": "#/$defs/SignatureChange"
+          },
+          "type": "array"
+        },
+        "firstDivergence": {
+          "$ref": "#/$defs/SignatureDivergence",
+          "description": "Only for a signature whose entries were read from its files"
+        },
+        "metric": {
+          "description": "Metric of the sequence, see `signatureMetrics`",
+          "type": "string"
+        },
+        "recentFile": {
+          "description": "File with the entries of the changed recent sequence, of the latest run with it, if one was written",
+          "type": "string"
+        },
+        "removed": {
+          "description": "Entries the baseline sequence has more often than the recent one, in their baseline order",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "removedCount": {
+          "description": "Number of removed entries, including those beyond the list",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "new",
+            "missing",
+            "unchanged",
+            "changed"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "added",
+        "addedCount",
+        "changes",
+        "metric",
+        "removed",
+        "removedCount",
+        "status"
+      ],
+      "type": "object"
     },
     "StepComparison": {
       "description": "Comparison of a test or step against the baseline",
@@ -346,6 +536,13 @@
         "order": {
           "description": "Position of the step within its test in order of execution, starting at 1. The test itself is 0.",
           "type": "number"
+        },
+        "signatureChanges": {
+          "description": "Signature metrics of the test or step that are not unchanged, without any effect on its status",
+          "items": {
+            "$ref": "#/$defs/SignatureVerdict"
+          },
+          "type": "array"
         },
         "status": {
           "$ref": "#/$defs/StepStatus"

@@ -66,6 +66,42 @@
       "description": "Accumulator for results that could be deep merged",
       "type": "object"
     },
+    "Snapshot": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/Snapshot"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/Snapshot"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "JSON value an observer attaches to a test or step next to its numeric metrics, e.g. a store state. Only what survives `JSON.stringify` unchanged: no functions, `undefined`, non-finite numbers or class instances."
+    },
+    "SnapshotMap": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Snapshot"
+      },
+      "description": "Snapshots of one target by their name",
+      "type": "object"
+    },
     "TargetMetric": {
       "description": "Metric type specific for targets",
       "properties": {
@@ -80,6 +116,10 @@
         },
         "metric": {
           "$ref": "#/$defs/Metric"
+        },
+        "snapshots": {
+          "$ref": "#/$defs/SnapshotMap",
+          "description": "Snapshots recorded by the observers, only set if at least one was accepted"
         },
         "title": {
           "type": "string"

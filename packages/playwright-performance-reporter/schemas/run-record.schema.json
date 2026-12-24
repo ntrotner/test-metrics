@@ -53,6 +53,20 @@
           "description": "Position of the step within its test in order of execution, starting at 1. The test itself is 0.",
           "type": "number"
         },
+        "signatures": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Latest value of every signature metric, its payload digest and the file of its entries (see `signatureMetrics`), compared as strings",
+          "type": "object"
+        },
+        "snapshots": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SnapshotMap"
+          },
+          "description": "Latest snapshot per target and name, if observers recorded any",
+          "type": "object"
+        },
         "stepName": {
           "type": "string"
         },
@@ -186,11 +200,20 @@
           "description": "Information about the run, e.g. commit and machine, if recorded by the reporter",
           "type": "object"
         },
+        "partial": {
+          "const": true,
+          "description": "Set on a merge of shards that lacks some of them, which is never used as a baseline",
+          "type": "boolean"
+        },
+        "shard": {
+          "$ref": "#/$defs/ShardPosition",
+          "description": "Shard that measured the run, if it ran with `--shard`. A merged run has none."
+        },
         "startedAt": {
           "type": "number"
         },
         "version": {
-          "const": 1,
+          "const": 2,
           "type": "number"
         }
       },
@@ -201,6 +224,58 @@
         "startedAt",
         "version"
       ],
+      "type": "object"
+    },
+    "ShardPosition": {
+      "description": "Position of a shard in a sharded run (`--shard=current/total`), both one-based",
+      "properties": {
+        "current": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "current",
+        "total"
+      ],
+      "type": "object"
+    },
+    "Snapshot": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/Snapshot"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/Snapshot"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "JSON value an observer attaches to a test or step next to its numeric metrics, e.g. a store state. Only what survives `JSON.stringify` unchanged: no functions, `undefined`, non-finite numbers or class instances."
+    },
+    "SnapshotMap": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Snapshot"
+      },
+      "description": "Snapshots of one target by their name",
       "type": "object"
     },
     "WebVitalsAttribution": {

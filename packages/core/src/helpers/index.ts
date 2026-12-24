@@ -1,4 +1,5 @@
 export * from './performance/budget';
+export * from './performance/event-log';
 export * from './network/conditions';
 export * from './platform/config';
 export * from './network/har';
@@ -8,8 +9,10 @@ export * from './performance/metric-names';
 export * from './platform/observers';
 export * from './performance/performance-score';
 export * from './platform/sanitizer';
+export * from './performance/signature-sequence';
 export * from './performance/statistics';
 export * from './platform/logger';
 export * from './platform/metadata';
 export * from './platform/result-accumulator';
 export * from './performance/time';
+export * from './performance/snapshot';

@@ -113,6 +113,19 @@ const buildRun = (start: number): ResultAccumulator[] => {
   ];
 };
 
+/**
+ * The chunks of `buildRun` whose step ends with string signatures and a snapshot as well
+ */
+const signedRun = (start: number, sequence: string): ResultAccumulator[] => buildRun(start).map(chunk => {
+  const step = chunk['case']?.['step'];
+  if (step === undefined || step.stopMetrics.length === 0) {
+    return chunk;
+  }
+
+  const signed = {id: 'page', metric: {'storeActions:sequence': sequence, eventLogSignature: sequence}, snapshots: {cart: {items: [1, null, 'a']}}};
+  return {case: {step: {...step, stopMetrics: [...step.stopMetrics, signed]}}};
+});
+
 describe('JSON schemas', () => {
   let outputDir: string;
 
@@ -172,33 +185,27 @@ describe('JSON schemas', () => {
     expect(records).toStrictEqual([{valid: true, errors: []}, {valid: true, errors: []}]);
   });
 
-  it('should accept a run record of version 1 as written by earlier releases', () => {
-    const record = `{
-      "version": 1,
-      "id": "performance-run-2026-12-13T14-44-00.000Z",
-      "file": "performance-run-2026-12-13T14-44-00.000Z.json",
-      "startedAt": 1797172240000,
-      "conditions": "unthrottled",
-      "metadata": {"commit": "eb52763", "branch": "main", "platform": "linux"},
-      "entities": {
-        "a30a6eba|Open profile|0": {
-          "key": "a30a6eba|Open profile|0",
-          "kind": "step",
-          "testId": "a30a6eba",
-          "testName": " > chromium > example.spec.ts > Navigate GitHub profile tabs",
-          "stepName": "Open profile",
-          "order": 1,
-          "duration": 1930,
-          "metrics": {
-            "largestContentfulPaint": {"kind": "total", "value": 1620, "lower": 1620, "median": 1620, "upper": 1620, "observations": 1}
-          },
-          "finalMetrics": {"largestContentfulPaint": [1620]},
-          "attribution": {"lcp": {"element": "img.avatar", "url": "https://avatars.githubusercontent.com/u/1"}}
-        }
-      }
-    }`;
+  it('should accept the signatures and snapshots of the reports and run records', async () => {
+    const historyDir = path.join(outputDir, 'history');
+    const aggregate = await present(new nativePresenters.jsonAggregatePresenter({outputDir, outputFile: 'aggregate.json'}), 'aggregate.json', signedRun(1000, 'load'));
+    await present(new nativePresenters.comparisonPresenter({historyDir, outputDir, runFilePrefix: 'first-run'}), 'performance-comparison.json', signedRun(1000, 'load'));
+    const report = await present(new nativePresenters.comparisonPresenter({historyDir, outputDir, runFilePrefix: 'second-run'}), 'performance-comparison.json', signedRun(5000, 'save'));
+    const [record] = fs.readdirSync(historyDir).toSorted().map(file => parseFile(path.join(historyDir, file)));
 
-    expect(validate('run-record.schema.json', JSON.parse(record))).toStrictEqual({valid: true, errors: []});
+    expect([validate('aggregate.schema.json', aggregate), validate('comparison-report.schema.json', report), validate('run-record.schema.json', record)])
+      .toStrictEqual(Array.from({length: 3}, () => ({valid: true, errors: []})));
+    expect(report).toMatchObject({signatures: [{metric: 'storeActions:sequence', status: 'changed'}, {metric: 'eventLogSignature', status: 'changed'}]});
+    expect(record).toMatchObject({entities: {'case|open page|0': {signatures: {eventLogSignature: 'load'}, snapshots: {page: {cart: {items: [1, null, 'a']}}}}}});
+  });
+
+  it('should accept the report written by the state comparison presenter', async () => {
+    const stateRun = (beta: string): ResultAccumulator[] => [{case: {step: performance('open page', {stopMetrics: [{id: 'page', metric: {'appState:flags.beta': beta}}]})}}];
+    const options = {baselineFile: path.join(outputDir, 'state-baseline.json'), outputDir, outputFile: 'state.json'};
+    await present(new nativePresenters.stateComparisonPresenter(options), 'state.json', stateRun('false'));
+    const report = await present(new nativePresenters.stateComparisonPresenter(options), 'state.json', stateRun('true'));
+
+    expect(validate('state-comparison-report.schema.json', report)).toStrictEqual({valid: true, errors: []});
+    expect(JSON.stringify(report)).toContain('"flags.beta":{"before":"false","after":"true"}');
   });
 
   it('should accept a chunk with the metrics of a custom observer', async () => {
@@ -227,7 +234,7 @@ describe('JSON schemas', () => {
 
   it('should reject a run record of another version', () => {
     expect(validate('run-record.schema.json', {
-      version: 2, id: 'run', file: 'run.json', startedAt: 0, entities: {},
+      version: 1, id: 'run', file: 'run.json', startedAt: 0, entities: {},
     })).toStrictEqual({valid: false, errors: ['/version must be equal to constant']});
   });
 

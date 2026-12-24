@@ -26,6 +26,23 @@ export class ChromiumCDPFixture {
     setSamplingInterval: vi.fn().mockReturnValue(Promise.resolve({})),
     start: vi.fn().mockReturnValue(Promise.resolve({})),
     stop: vi.fn().mockReturnValue(Promise.resolve({profile: {nodes: [], startTime: 0, endTime: 0}})),
+    startPreciseCoverage: vi.fn().mockReturnValue(Promise.resolve({timestamp: 0})),
+    takePreciseCoverage: vi.fn().mockReturnValue(Promise.resolve({result: []})),
+    stopPreciseCoverage: vi.fn().mockReturnValue(Promise.resolve({})),
+    disable: vi.fn().mockReturnValue(Promise.resolve({})),
+  };
+
+  public CSS = {
+    styleSheetAdded: vi.fn().mockReturnValue(() => {}),
+    styleSheetRemoved: vi.fn().mockReturnValue(() => {}),
+    getStyleSheetText: vi.fn().mockReturnValue(Promise.resolve({text: ''})),
+    startRuleUsageTracking: vi.fn().mockReturnValue(Promise.resolve({})),
+    stopRuleUsageTracking: vi.fn().mockReturnValue(Promise.resolve({ruleUsage: []})),
+  };
+
+  public Debugger = {
+    enable: vi.fn().mockReturnValue(Promise.resolve({debuggerId: ''})),
+    getScriptSource: vi.fn().mockReturnValue(Promise.resolve({scriptSource: ''})),
   };
 
   public Performance = {
@@ -37,6 +54,17 @@ export class ChromiumCDPFixture {
     responseReceived: vi.fn().mockReturnValue(() => {}),
     loadingFinished: vi.fn().mockReturnValue(() => {}),
     loadingFailed: vi.fn().mockReturnValue(() => {}),
+  };
+
+  public Runtime = {
+    consoleAPICalled: vi.fn().mockReturnValue(() => {}),
+    exceptionThrown: vi.fn().mockReturnValue(() => {}),
+  };
+
+  public Page = {
+    frameNavigated: vi.fn().mockReturnValue(() => {}),
+    enable: vi.fn().mockReturnValue(Promise.resolve({})),
+    addScriptToEvaluateOnNewDocument: vi.fn().mockReturnValue(Promise.resolve({identifier: '1'})),
   };
 
   public Tracing = {
