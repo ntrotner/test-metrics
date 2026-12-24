@@ -1,10 +1,10 @@
-import {
-  once,
-} from 'node:events';
 import path from 'node:path';
 import fs, {
   type WriteStream,
 } from 'node:fs';
+import {
+  finished,
+} from 'node:stream/promises';
 import {
   type PresenterWriter,
   type ResultAccumulator,
@@ -35,6 +35,11 @@ export class JsonChunkPresenter implements PresenterWriter {
   private fileStream: WriteStream | undefined;
 
   /**
+   * Whether the whole report reached the file, settled once the file writer finished or failed. It never rejects.
+   */
+  private outcome: Promise<boolean> | undefined;
+
+  /**
    * Whether an entry was written: the first one opens the array, the others are separated by a comma
    */
   private hasEntries = false;
@@ -63,56 +68,69 @@ export class JsonChunkPresenter implements PresenterWriter {
 
     const chunk = `${this.hasEntries ? ',' : '['}${json}`;
     this.hasEntries = true;
-    const fileStream = this.openFile();
-    if (!fileStream.write(chunk)) {
-      await once(fileStream, 'drain');
-    }
-
-    return true;
-  }
-
-  /**
-   * Finish json stream
-   */
-  public async close(): Promise<boolean> {
-    if (this.fileStream?.writableEnded) {
-      return true;
-    }
-
-    this.isClosed = true;
+    const {fileStream} = this.openFile();
+    // A failed stream never drains, but it still calls back every write
     return new Promise(resolve => {
-      try {
-        const fileStream = this.openFile();
-        fileStream.end(this.hasEntries ? ']' : '[]');
-        fileStream.once('finish', () => {
-          resolve(true);
-        });
-      } catch (error) {
-        Logger.error(String(error));
-        resolve(false);
-      }
+      fileStream.write(chunk, error => {
+        resolve(!error);
+      });
     });
   }
 
   /**
-   * Delete created file
+   * Finish json stream
+   *
+   * @returns false if the report could not be written, also when it is closed again
    */
-  public async delete(): Promise<boolean> {
-    try {
-      await this.close();
-    } catch {
-      return false;
+  public async close(): Promise<boolean> {
+    const {fileStream, outcome} = this.openFile();
+    if (!this.isClosed) {
+      this.isClosed = true;
+      fileStream.end(this.hasEntries ? ']' : '[]');
     }
 
-    fs.rmSync(this.filePath, {maxRetries: 5, retryDelay: 500});
-    return true;
+    return outcome;
   }
 
   /**
-   * File writer of the report, which replaces the file of an earlier run when it is opened
+   * Delete created file
+   *
+   * @returns false if the report could not be written or deleted
    */
-  private openFile(): WriteStream {
+  public async delete(): Promise<boolean> {
+    const isWritten = await this.close();
+    try {
+      // A stream that failed to open left no file behind
+      fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
+    } catch (error) {
+      Logger.error('Could not delete the JSON chunks', this.filePath, String(error));
+      return false;
+    }
+
+    return isWritten;
+  }
+
+  /**
+   * File writer of the report, which replaces the file of an earlier run when it is opened, and its outcome
+   */
+  private openFile(): {fileStream: WriteStream; outcome: Promise<boolean>} {
     this.fileStream ??= fs.createWriteStream(this.filePath, {flags: 'w'});
-    return this.fileStream;
+    this.outcome ??= this.watch(this.fileStream);
+    return {fileStream: this.fileStream, outcome: this.outcome};
+  }
+
+  /**
+   * Handle the error of the file writer from the start: without a listener it ends the process and every other report
+   *
+   * @param fileStream file writer that was just opened
+   */
+  private async watch(fileStream: WriteStream): Promise<boolean> {
+    try {
+      await finished(fileStream);
+      return true;
+    } catch (error) {
+      Logger.error('Could not write the JSON chunks', this.filePath, String(error));
+      return false;
+    }
   }
 }
