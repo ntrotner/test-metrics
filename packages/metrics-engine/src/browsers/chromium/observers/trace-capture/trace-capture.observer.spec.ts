@@ -61,6 +61,7 @@ describe('Trace capture observer', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     fs.rmSync(outputDir, {recursive: true, force: true});
   });
 
@@ -181,6 +182,41 @@ describe('Trace capture observer', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('should fail the stop at once and leave no timer or listener behind if tracing cannot be ended', async () => {
+    vi.useFakeTimers();
+    const unsubscribe = vi.fn();
+    mockClient.Tracing.tracingComplete.mockReturnValue(unsubscribe);
+    mockClient.Tracing.end.mockRejectedValueOnce(new Error('WebSocket is not open: readyState 3 (CLOSED)'));
+    const observer = new nativeChromiumObservers.traceCapture({outputDir});
+    await observer.onStart({}, client);
+
+    await expect(observer.onStop({}, client)).rejects.toThrow('TraceCaptureObserver.onStop command failed: Error: WebSocket is not open');
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    // A completion timeout that is still running would reject unhandled here and fail the test run
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expect(observer.onStart({}, client)).resolves.toBeUndefined();
+  });
+
+  it('should fail the stop in time if Chrome never answers the end of the trace', async () => {
+    vi.useFakeTimers();
+    const {promise: ended, reject: rejectEnd} = Promise.withResolvers<never>();
+    mockClient.Tracing.end.mockReturnValueOnce(ended);
+    const observer = new nativeChromiumObservers.traceCapture({outputDir});
+    await observer.onStart({}, client);
+
+    await Promise.all([
+      expect(observer.onStop({}, client)).rejects.toThrow('Trace was not completed in time'),
+      vi.advanceTimersByTimeAsync(30_000),
+    ]);
+
+    // The late answer must not go unhandled either, which would fail the test run
+    rejectEnd(new Error('WebSocket connection closed'));
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(observer.onStart({}, client)).resolves.toBeUndefined();
   });
 
   it('should allow a new start after a failed start', async () => {

@@ -3,6 +3,7 @@ import {
   EventEmitter,
 } from 'node:events';
 import {
+  afterEach,
   beforeEach,
   describe,
   expect,
@@ -31,8 +32,10 @@ import {
  * CDP session like Playwright's, which answers commands from a map
  */
 class SessionFixture extends EventEmitter {
+  public readonly failingCommands = new Set(['Failing.command']);
+
   public send = vi.fn(async (method: string, _parameters?: Record<string, unknown>): Promise<unknown> => {
-    if (method === 'Failing.command') {
+    if (this.failingCommands.has(method)) {
       throw new Error('Target closed');
     }
 
@@ -82,6 +85,10 @@ describe('CDP session client', () => {
 
   beforeEach(() => {
     session = new SessionFixture();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('should send commands as promise or with a callback', async () => {
@@ -180,6 +187,21 @@ describe('CDP session client', () => {
       started: coverageStarts,
       enabledBeforeStart: new Set(coveragePluginEnables),
     });
+  });
+
+  it('should go on without metrics when a trace cannot be ended', async () => {
+    vi.useFakeTimers();
+    const developmentTools = new ChromiumSessionClient();
+    session.failingCommands.add('Tracing.end');
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'about:blank'}, createCdpSessionClient(session));
+    const observer = new nativeChromiumObservers.traceCapture();
+
+    await developmentTools.getMetric(observer, 'onStart');
+    await expect(developmentTools.getMetric(observer, 'onStop')).resolves.toStrictEqual([]);
+
+    expect(session.send).toHaveBeenCalledWith('Tracing.end', undefined);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(session.listenerCount('Tracing.tracingComplete')).toBe(0);
   });
 
   it('should throttle pages with the conditions', async () => {
