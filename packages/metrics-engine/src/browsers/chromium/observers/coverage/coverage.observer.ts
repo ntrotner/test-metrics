@@ -65,14 +65,11 @@ export class CoverageObserver implements ChromiumMetricObserver {
    */
   public async onStart(_accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     await startLocked('CoverageObserver', this.startLock, async () => {
-      if (this.options.js) {
-        await developmentTools.Debugger.enable({});
-        await developmentTools.Profiler.startPreciseCoverage({callCount: false, detailed: this.options.detailed});
-      }
-
-      if (this.options.css) {
-        this.trackStyleSheets(developmentTools);
-        await developmentTools.CSS.startRuleUsageTracking();
+      try {
+        await this.startCoverage(developmentTools);
+      } catch (error: unknown) {
+        await this.stopAfterFailedStart(developmentTools);
+        throw error;
       }
     });
   }
@@ -96,6 +93,39 @@ export class CoverageObserver implements ChromiumMetricObserver {
   }
 
   /**
+   * Starts the precise JS coverage and the CSS rule usage tracking of the sides that are turned on
+   *
+   * @param developmentTools CDP client of the page
+   */
+  private async startCoverage(developmentTools: CDP.Client): Promise<void> {
+    if (this.options.js) {
+      await developmentTools.Debugger.enable({});
+      await developmentTools.Profiler.startPreciseCoverage({callCount: false, detailed: this.options.detailed});
+    }
+
+    if (this.options.css) {
+      this.trackStyleSheets(developmentTools);
+      await developmentTools.CSS.startRuleUsageTracking();
+    }
+  }
+
+  /**
+   * Stops what a failed start may have started, so the page doesn't keep counting until the next step; the stylesheet
+   * listeners stay, as Chromium announces each stylesheet only once and a later start on the page still needs them
+   *
+   * @param developmentTools CDP client of the page
+   */
+  private async stopAfterFailedStart(developmentTools: CDP.Client): Promise<void> {
+    if (this.options.js) {
+      await this.stopAfterFailure('precise coverage', async () => developmentTools.Profiler.stopPreciseCoverage());
+    }
+
+    if (this.options.css) {
+      await this.stopAfterFailure('CSS rule usage tracking', async () => developmentTools.CSS.stopRuleUsageTracking());
+    }
+  }
+
+  /**
    * Takes the JS coverage; when that fails, it still stops the CSS rule usage tracking, so the page doesn't keep
    * tracking after the step, and rethrows the failure of the JS coverage
    *
@@ -112,7 +142,7 @@ export class CoverageObserver implements ChromiumMetricObserver {
       return {scripts, scriptLengths};
     } catch (error: unknown) {
       if (this.options.css) {
-        await this.stopRuleUsageAfterFailure(developmentTools);
+        await this.stopAfterFailure('CSS rule usage tracking', async () => developmentTools.CSS.stopRuleUsageTracking());
       }
 
       throw error;
@@ -120,16 +150,17 @@ export class CoverageObserver implements ChromiumMetricObserver {
   }
 
   /**
-   * Stops the CSS rule usage tracking after the JS coverage failed; a failure here is only logged, as the failure of
-   * the JS coverage is the one the step reports
+   * Stops a tracking after an earlier command failed; a failure here is only logged, as the earlier failure is the one
+   * the step reports
    *
-   * @param developmentTools CDP client of the page
+   * @param tracking what the command stops, for the log
+   * @param stop the CDP command that stops it
    */
-  private async stopRuleUsageAfterFailure(developmentTools: CDP.Client): Promise<void> {
+  private async stopAfterFailure(tracking: string, stop: () => Promise<unknown>): Promise<void> {
     try {
-      await developmentTools.CSS.stopRuleUsageTracking();
+      await stop();
     } catch (error: unknown) {
-      Logger.warning('CoverageObserver could not stop the CSS rule usage tracking after the JS coverage failed', String(error));
+      Logger.warning(`CoverageObserver could not stop the ${tracking} after a failure`, String(error));
     }
   }
 
@@ -154,9 +185,12 @@ export class CoverageObserver implements ChromiumMetricObserver {
     let response: unknown;
     try {
       response = await developmentTools.Profiler.takePreciseCoverage();
-    } finally {
-      await developmentTools.Profiler.stopPreciseCoverage();
+    } catch (error: unknown) {
+      await this.stopAfterFailure('precise coverage', async () => developmentTools.Profiler.stopPreciseCoverage());
+      throw error;
     }
+
+    await developmentTools.Profiler.stopPreciseCoverage();
 
     if (!isPreciseCoverageResult(response)) {
       throw new Error('Profiler.takePreciseCoverage returned an unexpected payload');

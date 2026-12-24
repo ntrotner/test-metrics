@@ -1,8 +1,13 @@
 import {
+  afterEach,
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
+import {
+  Logger,
+} from '@test-metrics/core';
 import {
   ChromiumCDPFixture,
 } from '../../chromium.client.fixture';
@@ -15,10 +20,6 @@ import {
 import {
   CoverageObserver,
 } from './coverage.observer';
-import {
-  rejectionOf,
-  sourceOrMissing,
-} from './coverage.observer.fixture';
 
 const appScript = {
   scriptId: '1',
@@ -27,6 +28,40 @@ const appScript = {
     {ranges: [{startOffset: 0, endOffset: 100, count: 1}]},
     {ranges: [{startOffset: 50, endOffset: 80, count: 0}]},
   ],
+};
+
+const missingScriptId = '5';
+
+const scriptLength = 100;
+
+/**
+ * The error a promise rejects with, or undefined if it resolves, so a spec can compare the whole error with its cause
+ *
+ * @param promise promise of the command under test
+ */
+const rejectionOf = async (promise: Promise<unknown>): Promise<unknown> => {
+  try {
+    await promise;
+  } catch (error: unknown) {
+    return error;
+  }
+
+  return undefined;
+};
+
+/**
+ * Stands in for Debugger.getScriptSource: the missing script is gone, as if the page had dropped it, every other one
+ * has the script length
+ *
+ * @param request parameters of the command
+ * @param request.scriptId id of the script in V8
+ */
+const sourceOrMissing = async ({scriptId}: {scriptId: string}): Promise<{scriptSource: string}> => {
+  if (scriptId === missingScriptId) {
+    throw new Error(`No script for id: ${missingScriptId}`);
+  }
+
+  return {scriptSource: 'x'.repeat(scriptLength)};
 };
 
 const pageStyleSheet = {header: {styleSheetId: 's', origin: 'regular'}};
@@ -83,6 +118,10 @@ const coveredPage = () => {
 };
 
 describe('CoverageObserver', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('should write the used and unused characters of JS and CSS', async () => {
     const cdp = coveredPage();
     const observer = new nativeChromiumObservers.coverage();
@@ -216,24 +255,27 @@ describe('CoverageObserver', () => {
     });
   });
 
-  it('should leave out a stylesheet whose text cannot be read and count no CSS without a start', async () => {
+  it('should leave out a stylesheet whose text cannot be read', async () => {
     const cdp = coveredPage();
     cdp.CSS.getStyleSheetText.mockRejectedValueOnce(new Error('No style sheet with given id found'));
     const observer = new nativeChromiumObservers.coverage({js: false});
-    const afterFailedRead = {};
-    const withoutStart = {};
+    const accumulator = {};
 
     await observer.onStart({}, cdp.client);
-    await observer.onStop(afterFailedRead, cdp.client);
-    await observer.onStop(withoutStart, new ChromiumCDPFixture().client);
+    await observer.onStop(accumulator, cdp.client);
 
-    expect({afterFailedRead, withoutStart}).toStrictEqual({
-      afterFailedRead: {
-        cssTotalBytes: 0, cssUsedBytes: 0, cssUnusedBytes: 0, cssUnusedPercent: 0,
-      },
-      withoutStart: {
-        cssTotalBytes: 0, cssUsedBytes: 0, cssUnusedBytes: 0, cssUnusedPercent: 0,
-      },
+    expect(accumulator).toStrictEqual({
+      cssTotalBytes: 0, cssUsedBytes: 0, cssUnusedBytes: 0, cssUnusedPercent: 0,
+    });
+  });
+
+  it('should count no CSS on a page it never started on', async () => {
+    const accumulator = {};
+
+    await new nativeChromiumObservers.coverage({js: false}).onStop(accumulator, new ChromiumCDPFixture().client);
+
+    expect(accumulator).toStrictEqual({
+      cssTotalBytes: 0, cssUsedBytes: 0, cssUnusedBytes: 0, cssUnusedPercent: 0,
     });
   });
 
@@ -257,6 +299,43 @@ describe('CoverageObserver', () => {
 
     expect(error).toStrictEqual(new Error('CoverageObserver.onStart command failed: Error: Profiler is busy', {cause}));
     await expect(observer.onStart({}, cdp.client)).resolves.toBeUndefined();
+  });
+
+  it('should stop precise coverage and the CSS rule usage tracking when the start fails, logging a failed stop', async () => {
+    const cdp = coveredPage();
+    const cause = new Error('CSS agent is not enabled');
+    cdp.CSS.startRuleUsageTracking.mockRejectedValueOnce(cause);
+    cdp.CSS.stopRuleUsageTracking.mockRejectedValueOnce(new Error('Rule usage tracking is not started'));
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+
+    const error = await rejectionOf(new nativeChromiumObservers.coverage().onStart({}, cdp.client));
+
+    expect({
+      error,
+      preciseCoverageStops: cdp.Profiler.stopPreciseCoverage.mock.calls.length,
+      ruleUsageStops: cdp.CSS.stopRuleUsageTracking.mock.calls.length,
+      warnings: warning.mock.calls,
+    }).toStrictEqual({
+      error: new Error('CoverageObserver.onStart command failed: Error: CSS agent is not enabled', {cause}),
+      preciseCoverageStops: 1,
+      ruleUsageStops: 1,
+      warnings: [['CoverageObserver could not stop the CSS rule usage tracking after a failure', 'Error: Rule usage tracking is not started']],
+    });
+  });
+
+  it('should report the failure of taking the coverage when stopping precise coverage fails too', async () => {
+    const cdp = coveredPage();
+    const cause = new Error('Target closed');
+    cdp.Profiler.takePreciseCoverage.mockRejectedValueOnce(cause);
+    cdp.Profiler.stopPreciseCoverage.mockRejectedValueOnce(new Error('Precise coverage has not been started'));
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+
+    const error = await rejectionOf(new nativeChromiumObservers.coverage({css: false}).onStop({}, cdp.client));
+
+    expect({error, warnings: warning.mock.calls}).toStrictEqual({
+      error: new Error('CoverageObserver.onStop command failed: Error: Target closed', {cause}),
+      warnings: [['CoverageObserver could not stop the precise coverage after a failure', 'Error: Precise coverage has not been started']],
+    });
   });
 
   it('should stop precise coverage when taking it fails and wrap the error with its cause', async () => {
@@ -341,7 +420,7 @@ describe('CoverageObserver', () => {
         {...appScript, scriptId: '2', url: 'chrome-extension://abc/content.js'},
         {...appScript, scriptId: '3', url: 'about:blank'},
         {...appScript, scriptId: '4', url: ''},
-        {...appScript, scriptId: '5', url: 'https://coverage.example/gone.js'},
+        {...appScript, scriptId: missingScriptId, url: 'https://coverage.example/gone.js'},
       ],
     });
     cdp.Debugger.getScriptSource.mockImplementation(sourceOrMissing);
@@ -353,7 +432,7 @@ describe('CoverageObserver', () => {
       sources: cdp.Debugger.getScriptSource.mock.calls,
       accumulator,
     }).toStrictEqual({
-      sources: [[{scriptId: '1'}], [{scriptId: '4'}], [{scriptId: '5'}]],
+      sources: [[{scriptId: '1'}], [{scriptId: '4'}], [{scriptId: missingScriptId}]],
       accumulator: {
         jsTotalBytes: 200, jsUsedBytes: 140, jsUnusedBytes: 60, jsUnusedPercent: 30,
       },
