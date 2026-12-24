@@ -53,6 +53,12 @@ describe('Retention verdict helpers', () => {
     ]))).toStrictEqual({classes: new Map([['<div>', 2], ['<span>', 1], ['Text', 1]]), detachedNodes: 3});
   });
 
+  it('should not take a string for a detached node because of its text', () => {
+    expect(countRetainedObjects(heapSnapshotJson([
+      {name: 'Detached from server', type: 'string'},
+    ]))).toStrictEqual({classes: new Map(), detachedNodes: 0});
+  });
+
   it.each([
     ['unparsable', '"T0KEN" T0KEN'],
     ['truncated', heapSnapshotJson([{name: 'T0KEN'}]).slice(0, -5)],

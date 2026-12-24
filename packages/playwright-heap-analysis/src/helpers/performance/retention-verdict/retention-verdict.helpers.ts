@@ -28,7 +28,8 @@ export function countRetainedObjects(json: string): RetainedObjects {
   let detachedNodes = 0;
   try {
     forEachRetainedHeapNode(json, (node, type) => {
-      if (type === 'native' && (excludedNatives.has(node.className) || engineNative.test(node.className))) {
+      // Also keeps strings out of the detached nodes: the name of a string is its text, which may start like one of them
+      if (!countedTypes.has(type) || (type === 'native' && (excludedNatives.has(node.className) || engineNative.test(node.className)))) {
         return;
       }
 
@@ -36,10 +37,8 @@ export function countRetainedObjects(json: string): RetainedObjects {
         detachedNodes++;
       }
 
-      if (countedTypes.has(type)) {
-        const className = cleanClassName(node.className);
-        classes.set(className, (classes.get(className) ?? 0) + 1);
-      }
+      const className = cleanClassName(node.className);
+      classes.set(className, (classes.get(className) ?? 0) + 1);
     });
   } catch {
     // Neither logged nor kept as the cause: the message of JSON.parse quotes the snapshot, which holds data of the page
