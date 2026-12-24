@@ -751,7 +751,7 @@ The presenters are available as `nativePresenters.<name>`. The sources are in [`
 | `otlpPresenter`         | The final metric values of every test and step as OTLP gauges, sent to an OTLP/HTTP collector, written to a JSON file, or both | `OtlpPresenterOptions`, see below |
 | `stateComparisonPresenter` | Compares the `appState:*` keys of every test and step with a committed JSON baseline, path by path, and writes a JSON and a Markdown report of the added, removed and changed paths ([format](#state-comparison-report-format)) | `StateComparisonPresenterOptions`, see [below](#statecomparisonpresenter) |
 
-`timelineDataPresenter` and `chartPresenter` open their file in the constructor, `jsonChunkPresenter` with the first measurement. Make sure `outputDir` exists. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `otlpPresenter` builds its request on `close()` as well and writes `file` without creating its folder. `comparisonPresenter`, `junitPresenter` and `csvPresenter` create their folders themselves.
+`timelineDataPresenter` and `chartPresenter` open their file in the constructor, `jsonChunkPresenter` with the first measurement. Make sure `outputDir` exists. If the file of `jsonChunkPresenter` cannot be written, it logs the error once and the run goes on without that report. `jsonAggregatePresenter` keeps the merged result in memory and only creates its file on `close()`, so `outputDir` must exist by the end of the run. `otlpPresenter` builds its request on `close()` as well and writes `file` without creating its folder. `comparisonPresenter`, `junitPresenter` and `csvPresenter` create their folders themselves.
 
 #### `comparisonPresenter`
 
@@ -1732,7 +1732,7 @@ Marks are measured only in the [fixture mode](#capturing-the-state-at-a-point) w
 Set `maxListeners` in `Options`, for example to `20`, or to `0` for no limit.
 
 **`ENOENT` when the reporter starts.**
-`outputDir` of `timelineDataPresenter` or `chartPresenter` does not exist. Create it first. `jsonChunkPresenter` reports the same error with the first measurement, `jsonAggregatePresenter` when it is closed at the end of the run.
+`outputDir` of `timelineDataPresenter` or `chartPresenter` does not exist. Create it first. `jsonChunkPresenter` logs the same error with the first measurement and the run goes on without its report, `jsonAggregatePresenter` reports it when it is closed at the end of the run.
 
 **Comparison report says `invalid-current-run`.**
 The run lacks one of the `requiredMetrics`. Add `allPerformanceMetrics`, `networkActivity` and `cpuProfiler`, or set `requiredMetrics` to metrics you collect.

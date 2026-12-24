@@ -122,7 +122,7 @@ export default defineConfig({
 - Units differ: `allPerformanceMetrics` reports `*Duration`/`*Time` in **seconds**, the other observers in milliseconds, sizes in bytes. Budgets compare in the native unit.
 - Budgets check the final (`onStop`) values only, never sampling values. A metric no observer emits only logs a warning.
 - Heavy observers (`heapDump`, `heapObjectsTracking`, `heapDiff`, `traceCapture`, `cpuProfiler`, `coverage`) slow the page down. Use them to diagnose, not in every CI run, and never on frequent `pw:api` steps.
-- `jsonChunkPresenter`, `timelineDataPresenter` and `chartPresenter` open their file at construction: `outputDir` must exist.
+- `timelineDataPresenter` and `chartPresenter` open their file at construction, `jsonChunkPresenter` with the first measurement: `outputDir` must exist. `jsonChunkPresenter` logs a file it cannot write once, and the run goes on without that report.
 - Snapshots are off by default and land in reports and the history: record no secrets, tokens or personal data.
 - `deleteOnFailure: true` deletes every report of a failed run, including a budget failure and the compact history record. Keep it `false` when the reports are needed to investigate.
 - Comparison and relative budgets only use runs under the same `conditions` and need `minBaselineRuns` (3) earlier runs: keep `historyDir` between runs on the same runner type; on CI runners that start empty, set `historyStore` (`gitBranchHistoryStore({branch})` or a custom `HistoryStore`, see [references/reports.md](references/reports.md)).
@@ -152,7 +152,7 @@ Every JSON file has a JSON Schema in the package (`playwright-performance-report
 | Empty `startMetrics` / `stopMetrics` | No `devices[...]` preset (`defaultBrowserType`), no port, more than one worker in port mode, or observers not under `browsers.chromium` |
 | No step entries | No `test.step()` in the specs; select other steps with `steps` |
 | No entry for a `captureState` mark | Not the fixture mode or not Chromium, the call isn't awaited, or the name doesn't match `steps.titlePattern` |
-| `ENOENT` at start | `outputDir` of a presenter doesn't exist |
+| `ENOENT` at start, or `Could not write the JSON chunks` with the first measurement | `outputDir` of a presenter doesn't exist |
 | Comparison `invalid-current-run` | A `requiredMetrics` entry isn't collected |
 | Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept (no `historyStore` on CI) |
 | Summary of a sharded run lacks tests, `Shard group ... incomplete` in `excludedRuns` | Shards not merged, or a shard missing; run `playwright-performance-reporter merge` over every shard folder |
