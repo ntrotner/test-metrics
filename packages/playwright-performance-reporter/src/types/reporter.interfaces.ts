@@ -24,4 +24,6 @@ export type ReportedTestResult = Pick<TestResult, 'parallelIndex' | 'retry' | 'a
  */
 export type ReportedTestStep = Pick<TestStep, 'category' | 'title' | 'titlePath' | 'startTime'> & {
   parent?: ReportedTestStep | undefined;
+  mark?: boolean | undefined;
+  occurrence?: number | undefined;
 };

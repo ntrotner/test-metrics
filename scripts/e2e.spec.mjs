@@ -12,9 +12,11 @@ import {
   checkExpectedFailure,
   checkExpectedMetrics,
   checkHistoryStoreRun,
+  checkMarkReported,
   checkMergedShards,
   checkPublicDeclarations,
   expectedFailures,
+  expectedMarks,
   expectedMetrics,
   expectedReports,
   latestVersion,
@@ -45,6 +47,15 @@ const coverageAggregate = metric => ({
     },
   },
 });
+
+/**
+ * JSON aggregate of one test case with a test and a step entry
+ *
+ * @param {string} name name of the step entry
+ */
+function aggregateReport(name) {
+  return JSON.stringify({case: {test: {name: 'Open the stars tab'}, step: {name}}});
+}
 
 describe('e2e', () => {
   describe('parseArguments', () => {
@@ -375,6 +386,31 @@ describe('e2e', () => {
     it('fails a history with only shard 1 that is not reported as an incomplete group', () => {
       assert.deepEqual(checkMergedShards(merge({comparison: {excludedRuns: []}})), [
         'shards: the comparison does not exclude the incomplete shard group of the history',
+      ]);
+    });
+  });
+
+  describe('checkMarkReported', () => {
+    const config = 'playwright.fixture-mode.config.ts';
+    const expectation = expectedMarks[config];
+
+    it('expects the mark of the fixture mode example in its aggregate', () => {
+      assert.deepEqual(expectation, {report: 'example-fixture-mode.json', name: 'after-profile'});
+    });
+
+    it('passes a report with an entry named after the mark', () => {
+      assert.deepEqual(checkMarkReported(config, expectation, aggregateReport('after-profile')), []);
+    });
+
+    it('fails a report without an entry named after the mark', () => {
+      assert.deepEqual(checkMarkReported(config, expectation, aggregateReport('Open profile')), [
+        `${config}: example-fixture-mode.json has no entry named "after-profile"`,
+      ]);
+    });
+
+    it('fails a report that is not valid JSON', () => {
+      assert.deepEqual(checkMarkReported(config, expectation, '{'), [
+        `${config}: example-fixture-mode.json is not valid JSON`,
       ]);
     });
   });

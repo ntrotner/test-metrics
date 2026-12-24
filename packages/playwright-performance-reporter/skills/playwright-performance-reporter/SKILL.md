@@ -34,6 +34,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Test reports of GitLab and other CI tools | `junitPresenter({outputDir, outputFile, violationsAs?})` | JUnit XML: a testcase per test and step with its metrics, a budget violation as `<failure type="BudgetViolation">` (shows a passed test as failed; `violationsAs: 'system-out'` avoids it) |
 | Metrics in a spreadsheet or BI tool | `csvPresenter({outputDir, outputFile, metrics?})` | CSV `test,step,metric,value,unit`, a row per test or step and metric, raw values in their native unit |
 | Metrics in an observability backend | `otlpPresenter({endpoint, headers, file})` | One OTLP gauge per metric with a data point per test and step, sent to an OTLP/HTTP collector or written as JSON |
+| The state at one point, e.g. heap after login | `await captureState('after-login')` in a test of `withPerformance` (fixture mode, Chromium) | One entry named after the mark with the `onTestStep` observers' metrics |
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
 | Parallel workers | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
 | Sharding (`--shard=i/n`) | Port mode: every shard keeps `comparisonPresenter` and `jsonAggregatePresenter`, then `npx playwright-performance-reporter merge <dir...> --history <dir>` (or `mergeShards()`). Fixture mode: `--reporter=blob` + `npx playwright merge-reports` | One aggregate, comparison, summary and history record of the whole suite; see [Sharding](#sharding) |
@@ -51,7 +52,7 @@ Pick one before writing observers; it decides how the browser is reached.
 | Port per worker | `debuggingPort: {perWorker: true, base: 9222}` in the options, specs import `test` from `base.extend(perWorkerDebuggingPort({base: 9222}))` of `playwright-performance-reporter/worker` | Several workers on one machine |
 | Fixture | `mode: 'fixture'` in the options, specs import `test` from `withPerformance(base, options)` of `playwright-performance-reporter/worker`, options in their own module shared by config and fixture | Any number of workers, sharding through `--reporter=blob` + `merge-reports` (the records carry no shard), API tests, measurements that must be awaited |
 
-Port mode measures asynchronously: Playwright doesn't wait, so the next step may already run while a stop measurement is taken (`endMeasurementOffset` shows the drift), and slow `onStop` observers of the last step can miss the closed page. Fixture mode awaits every measurement and its `onTest` stop metrics contain data.
+Port mode measures asynchronously: Playwright doesn't wait, so the next step may already run while a stop measurement is taken (`endMeasurementOffset` shows the drift), and slow `onStop` observers of the last step can miss the closed page. Fixture mode awaits every measurement and its `onTest` stop metrics contain data. Only the fixture mode gives tests the `captureState(name)` test fixture, which must be awaited; it is measured in Chromium only, resolves without measuring in Firefox and WebKit, and port mode doesn't report it. The name `captureState` is reserved: `withPerformance` replaces a fixture of that name from an earlier `extend`.
 
 ## Sharding
 
@@ -143,6 +144,7 @@ How to query them: [references/reports.md](references/reports.md). Step by step 
 | `Port for Chromium not found` | `--remote-debugging-port=<port>` missing in `use.launchOptions.args` |
 | Empty `startMetrics` / `stopMetrics` | No `devices[...]` preset (`defaultBrowserType`), no port, more than one worker in port mode, or observers not under `browsers.chromium` |
 | No step entries | No `test.step()` in the specs; select other steps with `steps` |
+| No entry for a `captureState` mark | Not the fixture mode or not Chromium, the call isn't awaited, or the name doesn't match `steps.titlePattern` |
 | `ENOENT` at start | `outputDir` of a presenter doesn't exist |
 | Comparison `invalid-current-run` | A `requiredMetrics` entry isn't collected |
 | Comparison `no-baseline` / `low-confidence`, relative rule skipped | Fewer than `minBaselineRuns` earlier runs under the same conditions, or `historyDir` not kept (no `historyStore` on CI) |
