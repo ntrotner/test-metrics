@@ -10,7 +10,7 @@
     "clean": "rm -rf ./packages/playwright-performance-reporter/lib/",
     "cm": "cz",
     "lint": "turbo run lint:root",
-    "lint:root": "oxlint && xo ./packages/ ./scripts/ --fix",
+    "lint:root": "oxlint && xo ./packages/ ./scripts/ --fix && node scripts/check-boundaries.mjs",
     "prepare": "husky",
     "test": "pnpm run test:unit && pnpm run test:e2e",
     "test:e2e": "turbo run test:e2e:root",
