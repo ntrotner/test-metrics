@@ -1,42 +1,20 @@
-/* eslint-disable @typescript-eslint/naming-convention -- mirrors the heap snapshot format */
 import {
   describe,
   expect,
   it,
 } from 'vitest';
 import {
+  heapSnapshotJson,
+} from '../../../fixtures';
+import {
   countRetainedObjects,
   findRetentionViolations,
   formatRetentionViolations,
 } from './retention-verdict.helpers';
 
-type Node = {name: string; type?: string; detached?: boolean};
-
-const nodeTypes = ['hidden', 'object', 'native', 'synthetic', 'string', 'closure'];
-
-/**
- * Snapshot whose root holds every given node
- */
-const snapshot = (nodes: Node[]) => JSON.stringify({
-  snapshot: {
-    meta: {
-      node_fields: ['type', 'name', 'id', 'self_size', 'edge_count', 'detachedness'],
-      node_types: [nodeTypes],
-      edge_fields: ['type', 'name_or_index', 'to_node'],
-      edge_types: [['property', 'weak']],
-    },
-  },
-  nodes: [
-    [nodeTypes.indexOf('synthetic'), 0, 1, 0, nodes.length, 0],
-    ...nodes.map(({type = 'object', detached = false}, index) => [nodeTypes.indexOf(type), index + 1, index + 2, 8, 0, detached ? 2 : 0]),
-  ].flat(),
-  edges: nodes.flatMap((_, index) => [0, 0, (index + 1) * 6]),
-  strings: ['', ...nodes.map(({name}) => name)],
-});
-
 describe('Retention verdict helpers', () => {
   it('should count objects and natives by their clean class name', () => {
-    expect(countRetainedObjects(snapshot([
+    expect(countRetainedObjects(heapSnapshotJson([
       {name: 'Cart'},
       {name: 'Cart'},
       {name: '<div data-token="T0KEN">', type: 'native'},
@@ -49,14 +27,14 @@ describe('Retention verdict helpers', () => {
   it('should skip the natives of the engine, but count an object with such a name', () => {
     const names = ['InternalNode', 'PerformanceEventTiming', 'PerformanceResourceTiming', 'PerformancePaintTiming', 'LargestContentfulPaint'];
 
-    expect(countRetainedObjects(snapshot([
+    expect(countRetainedObjects(heapSnapshotJson([
       ...names.map(name => ({name, type: 'native', detached: true})),
       {name: 'InternalNode'},
     ]))).toStrictEqual({classes: new Map([['InternalNode', 1]]), detachedNodes: 0});
   });
 
   it('should count the detached nodes of all tags together', () => {
-    expect(countRetainedObjects(snapshot([
+    expect(countRetainedObjects(heapSnapshotJson([
       {name: '<div>', type: 'native', detached: true},
       {name: 'Detached <span class="a">', type: 'native'},
       {name: 'Text', type: 'native', detached: true},
@@ -66,10 +44,10 @@ describe('Retention verdict helpers', () => {
 
   it.each([
     ['unparsable', '"T0KEN" T0KEN'],
-    ['truncated', snapshot([{name: 'T0KEN'}]).slice(0, -5)],
+    ['truncated', heapSnapshotJson([{name: 'T0KEN'}]).slice(0, -5)],
     ['empty', ''],
     ['without nodes', JSON.stringify({token: 'T0KEN'})],
-    ['without edges', snapshot([{name: 'T0KEN'}]).replace('"edges"', '"T0KEN"')],
+    ['without edges', heapSnapshotJson([{name: 'T0KEN'}]).replace('"edges"', '"T0KEN"')],
   ])('should not quote a snapshot that is %s', (_, json) => {
     let failure: unknown;
     try {
@@ -98,14 +76,14 @@ describe('Retention verdict helpers', () => {
   });
 
   it('should pass a cache that replaces its entries', () => {
-    const cache = () => countRetainedObjects(snapshot(Array.from({length: 50}, () => ({name: 'Entry'}))));
+    const cache = () => countRetainedObjects(heapSnapshotJson(Array.from({length: 50}, () => ({name: 'Entry'}))));
 
     expect(findRetentionViolations(cache(), cache(), 10)).toStrictEqual([]);
   });
 
   it('should report detached nodes in total, although no tag reaches the limit', () => {
     const tags = ['<div>', '<span>', '<p>'];
-    const after = countRetainedObjects(snapshot(tags.map(name => ({name, type: 'native', detached: true}))));
+    const after = countRetainedObjects(heapSnapshotJson(tags.map(name => ({name, type: 'native', detached: true}))));
 
     expect(findRetentionViolations({classes: new Map(), detachedNodes: 0}, after, 3)).toStrictEqual([{kind: 'detached', count: 3, growth: 3}]);
   });

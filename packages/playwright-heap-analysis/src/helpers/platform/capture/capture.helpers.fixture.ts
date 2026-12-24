@@ -1,9 +1,9 @@
 import {
+  type CDPSession,
+} from '@playwright/test';
+import {
   vi,
 } from 'vitest';
-import {
-  type SnapshotSession,
-} from './capture.interfaces';
 
 type ChunkListener = (event: {chunk: string}) => void;
 
@@ -20,25 +20,36 @@ export class CDPSessionFixture {
   /**
    * Answers a snapshot command like Chromium: all chunks arrive before the command returns
    */
-  public send = vi.fn(async (method: string, _parameters?: unknown) => {
+  public send = vi.fn(async (method: string, _parameters?: unknown): Promise<unknown> => {
     if (method === 'HeapProfiler.takeHeapSnapshot') {
       this.emitChunks();
     }
+
+    return method === 'Browser.getVersion' ? {product: 'HeadlessChrome/145.0.7632.6', userAgent: 'agent'} : undefined;
   });
+
+  public detach = vi.fn(async () => {});
 
   private readonly listeners = new Set<ChunkListener>();
 
-  constructor(private readonly chunks: string[] = []) {}
+  private readonly snapshots: string[][];
 
   /**
-   * The fixture as the session it stands in for, to hand it to the capture
+   * @param snapshots chunks of each snapshot, in the order they are taken
    */
-  public get session(): SnapshotSession {
-    return this as unknown as SnapshotSession;
+  constructor(...snapshots: string[][]) {
+    this.snapshots = snapshots;
+  }
+
+  /**
+   * The fixture as the session it stands in for, to hand it to the code under test
+   */
+  public get session(): CDPSession {
+    return this as unknown as CDPSession;
   }
 
   private emitChunks(): void {
-    for (const chunk of this.chunks) {
+    for (const chunk of this.snapshots.shift() ?? []) {
       for (const listener of this.listeners) {
         listener({chunk});
       }

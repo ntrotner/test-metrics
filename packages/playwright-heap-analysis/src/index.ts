@@ -1,2 +1,2 @@
-export * from './helpers/performance/retention-verdict';
-export * from './helpers/platform/capture';
+export {expectNoRetainedObjects} from './helpers/platform/check';
+export type {RetentionCheckOptions, RetentionCheckResult} from './helpers/platform/check';
