@@ -1,0 +1,15 @@
+<!doctype html>
+<title>console</title>
+<label>Search <input></label>
+<button type="button">Open</button>
+<script>
+  class LoggedRecord {
+    constructor(search) {
+      this.search = search;
+    }
+  }
+
+  document.querySelector('button').addEventListener('click', () => {
+    console.log(new LoggedRecord(document.querySelector('input').value));
+  });
+</script>

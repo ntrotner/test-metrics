@@ -1,0 +1,18 @@
+<!doctype html>
+<title>bounded-cache</title>
+<label>Search <input></label>
+<button type="button">Open</button>
+<script>
+  class ReplacedRecord {
+    constructor(search) {
+      this.search = search;
+    }
+  }
+
+  // Full from the start: every click replaces the oldest record, so the instances change but not their amount
+  const cache = Array.from({length: 5}, () => new ReplacedRecord(''));
+  document.querySelector('button').addEventListener('click', () => {
+    cache.shift();
+    cache.push(new ReplacedRecord(document.querySelector('input').value));
+  });
+</script>

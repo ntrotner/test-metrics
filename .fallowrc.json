@@ -3,7 +3,7 @@
   "resolve": {
     "conditions": ["@test-metrics/source"]
   },
-  "publicPackages": ["playwright-performance-reporter"],
+  "publicPackages": ["playwright-performance-reporter", "playwright-heap-analysis"],
   "includeEntryExports": true,
   "supportEntry": ["xo.config.ts"],
   "ignorePatterns": ["!packages/*/src/browsers/*/observers/coverage/**"],
@@ -35,7 +35,8 @@
       {"name": "core", "patterns": ["packages/core/**"]},
       {"name": "metrics-engine", "patterns": ["packages/metrics-engine/**"]},
       {"name": "presenters", "patterns": ["packages/presenters/**"]},
-      {"name": "playwright-performance-reporter", "patterns": ["packages/playwright-performance-reporter/**"]}
+      {"name": "playwright-performance-reporter", "patterns": ["packages/playwright-performance-reporter/**"]},
+      {"name": "playwright-heap-analysis", "patterns": ["packages/playwright-heap-analysis/**"]}
     ],
     "rules": [
       {"from": "core", "allow": []},
@@ -45,7 +46,8 @@
       {
         "from": "playwright-performance-reporter",
         "allow": ["core", "metrics-engine", "metrics-engine-tests", "presenters"]
-      }
+      },
+      {"from": "playwright-heap-analysis", "allow": ["core"]}
     ],
     "coverage": {
       "requireAllFiles": true,
@@ -66,8 +68,12 @@
       "zones": ["core", "metrics-engine", "metrics-engine-tests", "presenters"]
     },
     "playwright-performance-reporter": {
-      "reason": "A private package never depends on a published one",
-      "zones": ["core", "metrics-engine", "metrics-engine-tests", "presenters"]
+      "reason": "A package never depends on a published one",
+      "zones": ["core", "metrics-engine", "metrics-engine-tests", "presenters", "playwright-heap-analysis"]
+    },
+    "playwright-heap-analysis": {
+      "reason": "A package never depends on a published one",
+      "zones": ["core", "metrics-engine", "metrics-engine-tests", "presenters", "playwright-performance-reporter"]
     }
   },
   "rules": {
