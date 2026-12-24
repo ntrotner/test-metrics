@@ -8,7 +8,7 @@ import {
 } from '../../../types/reporter.interfaces';
 
 /**
- * Create a filter of the steps to measure, by default every `test.step()`
+ * Create a filter of the steps to measure, by default every `test.step()`; marks pass any categories and parents
  *
  * @param selection steps to measure
  * @returns whether a step is measured
@@ -25,6 +25,11 @@ export function createStepFilter(selection: StepSelection = {}): (step: Reported
   const isSelected = (step: ReportedTestStep) => categories.has(step.category) && titlePattern.test(step.title);
 
   return step => {
+    // A mark is asked for explicitly by the test, so only its title can deselect it
+    if (step.mark === true) {
+      return titlePattern.test(step.title);
+    }
+
     if (!isSelected(step)) {
       return false;
     }

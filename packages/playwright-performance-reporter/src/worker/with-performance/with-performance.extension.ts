@@ -1,3 +1,6 @@
+import type {
+  TestType,
+} from '@playwright/test';
 import {
   type Options,
 } from '@test-metrics/metrics-engine';
@@ -11,7 +14,11 @@ import {
   isExtensionOf,
 } from './with-performance.guards';
 import {
+  type BaseTestArgs,
   type BaseTestType,
+  type BaseWorkerArgs,
+  type CaptureState,
+  type PerformanceTestArgs,
 } from './with-performance.interfaces';
 
 /**
@@ -23,6 +30,7 @@ let activeCollector: PerformanceCollector | undefined;
  * Measure every test inside its worker on Playwright's CDP session, for the reporter option `mode: 'fixture'`.
  * Works with any amount of workers and with sharding, as no debugging port is needed.
  * `test.step()` of the returned test type measures the step, so apply it after all other `extend` calls.
+ * Its tests get the fixture `captureState`, see {@link CaptureState}.
  *
  * @example
  * import {test as base} from '@playwright/test';
@@ -34,9 +42,12 @@ let activeCollector: PerformanceCollector | undefined;
  * @param base test type to extend
  * @param options same options as passed to the reporter
  */
-export function withPerformance<T extends BaseTestType>(base: T, options: Options): T {
+export function withPerformance<TestArgs extends BaseTestArgs, WorkerArgs extends BaseWorkerArgs>(
+  base: TestType<TestArgs, WorkerArgs>,
+  options: Options,
+): TestType<TestArgs & PerformanceTestArgs, WorkerArgs> {
   const baseTest: BaseTestType = base;
-  const test = baseTest.extend<{performanceCollector: PerformanceCollector | undefined}>({
+  const test = baseTest.extend<{performanceCollector: PerformanceCollector | undefined; captureState: CaptureState}>({
     // The requests of the API request context are recorded for `requestTiming`
     async request({request, performanceCollector}, use) {
       await use(performanceCollector ? performanceCollector.wrapApiRequest(request) : request);
@@ -60,6 +71,12 @@ export function withPerformance<T extends BaseTestType>(base: T, options: Option
         await testInfo.attach(measurementsAttachmentName, {body: JSON.stringify(chunks), contentType: 'application/json'});
       }
     }, {auto: true}],
+    async captureState({performanceCollector}, use) {
+      let collector = performanceCollector;
+      await use(async name => collector?.mark(name));
+      // A call kept past the test must not measure into its ended collector
+      collector = undefined;
+    },
   });
 
   const originalStep = test.step;

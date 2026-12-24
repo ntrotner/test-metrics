@@ -8,6 +8,8 @@ import {
   testCaseParent,
   type Metric,
   type ResultAccumulator,
+  type SnapshotMap,
+  type TargetMetric,
   type TestPerformance,
 } from '@test-metrics/core';
 import {
@@ -130,6 +132,30 @@ describe('Summarize run', () => {
       expect(run).not.toHaveProperty('metadata');
     });
 
+    const runWithMetadata = (metadata: Record<string, string>) => summarizeRun([{
+      case: {
+        [testCaseParent]: performance('checkout', {startMeasurement: 1000, endMeasurement: 2000, metadata}),
+      },
+    }], {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0});
+
+    it('should lift the shard of the metadata into the run', () => {
+      const run = runWithMetadata({commit: 'abc', shardCurrent: '2', shardTotal: '3'});
+
+      expect({shard: run.shard, metadata: run.metadata}).toStrictEqual({shard: {current: 2, total: 3}, metadata: {commit: 'abc'}});
+    });
+
+    it.each([
+      ['only the current shard', {shardCurrent: '2'}],
+      ['only the total', {shardTotal: '3'}],
+      ['a shard beyond the total', {shardCurrent: '4', shardTotal: '3'}],
+      ['a shard that is no number', {shardCurrent: 'two', shardTotal: '3'}],
+      ['a shard that starts at 0', {shardCurrent: '0', shardTotal: '3'}],
+    ])('should give no shard for %s and drop its keys', (_, shard) => {
+      const run = runWithMetadata({commit: 'abc', ...shard});
+
+      expect({shard: run.shard, metadata: run.metadata}).toStrictEqual({shard: undefined, metadata: {commit: 'abc'}});
+    });
+
     it('should condense counters by their growth and totals by their latest value', () => {
       const {entities} = summarizeRun([{
         case: {
@@ -225,6 +251,91 @@ describe('Summarize run', () => {
       const {case: summary} = summarizeEntities(attributed({loafTopScripts: JSON.stringify([script])}, {loafTopScripts}), 0.05);
 
       expect(summary).not.toHaveProperty('longAnimationFrameScripts');
+    });
+  });
+
+  describe('snapshots', () => {
+    const snapshotted = (id: string, snapshots: SnapshotMap): TargetMetric[] => [{id, metric: {JSHeapUsedSize: 1}, snapshots}];
+    const bare = (id: string): TargetMetric[] => [{id, metric: {JSHeapUsedSize: 1}}];
+    // A test from 0 to 1000 whose cart is recorded at start, sampling and stop; sampling and stop share the end time
+    const timedRun = (measured: typeof snapshotted): ResultAccumulator[] => [
+      {
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0, endMeasurement: 1000, stopMetrics: measured('page', {cart: 'stop', JSHeapUsedSize: 'stop'}),
+          }),
+        },
+      },
+      {
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0,
+            endMeasurement: 1000,
+            startMetrics: measured('page', {cart: 'start', user: {name: 'ada'}}),
+            samplingMetrics: measured('page', {cart: 'sampling'}),
+          }),
+        },
+      },
+      {
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0, endMeasurement: 500, samplingMetrics: measured('page', {cart: 'early'}),
+          }),
+        },
+      },
+    ];
+    const timedChunks = timedRun(snapshotted);
+    const expected = {page: {cart: 'stop', JSHeapUsedSize: 'stop', user: {name: 'ada'}}};
+
+    it('should keep the latest snapshot per target and name by measurement time', () => {
+      expect(summarizeEntities(timedChunks, 0.05)['case']?.snapshots).toStrictEqual(expected);
+    });
+
+    it('should keep the latest snapshot regardless of chunk order', () => {
+      expect(summarizeEntities(timedChunks.toReversed(), 0.05)['case']?.snapshots).toStrictEqual(expected);
+    });
+
+    it('should keep the snapshots of each target apart', () => {
+      const {case: summary} = summarizeEntities([{
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0,
+            endMeasurement: 1000,
+            stopMetrics: [...snapshotted('page', {cart: 1}), {metric: {}, snapshots: {cart: 2}}],
+          }),
+        },
+      }], 0.05);
+
+      expect(summary?.snapshots).toStrictEqual({page: {cart: 1}, default: {cart: 2}});
+    });
+
+    it('should keep snapshots and targets named like members of Object.prototype', () => {
+      const {case: summary} = summarizeEntities([{
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0,
+            endMeasurement: 1000,
+            startMetrics: snapshotted('toString', {toString: 'start', valueOf: 1}),
+            stopMetrics: snapshotted('toString', {toString: 'stop', hasOwnProperty: true}),
+          }),
+        },
+      }], 0.05);
+
+      expect(summary?.snapshots).toStrictEqual({toString: {toString: 'stop', valueOf: 1, hasOwnProperty: true}});
+    });
+
+    it('should leave out the snapshots without any', () => {
+      expect(summarizeEntities(checkoutRun, 0.05)['case']).not.toHaveProperty('snapshots');
+    });
+
+    it('should keep snapshots out of the metrics and final values', () => {
+      const {case: withSnapshots} = summarizeEntities(timedChunks, 0.05);
+      const {case: withoutSnapshots} = summarizeEntities(timedRun(bare), 0.05);
+      const {snapshots, ...rest} = withSnapshots!;
+
+      expect({rest, snapshots, finalMetrics: rest.finalMetrics}).toStrictEqual({
+        rest: withoutSnapshots, snapshots: expected, finalMetrics: {JSHeapUsedSize: [1]},
+      });
     });
   });
 });

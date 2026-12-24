@@ -11,6 +11,9 @@ export {
   nativeChromiumObservers,
 } from './browsers/chromium/observers';
 export {
+  resolveSnapshotOptions,
+} from './helpers/performance/snapshot';
+export {
   registerRequestSource,
 } from './helpers/network/request-source';
 export {

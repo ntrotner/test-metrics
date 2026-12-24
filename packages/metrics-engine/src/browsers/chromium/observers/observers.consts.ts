@@ -5,6 +5,9 @@ import {
   AllPerformanceMetricsObserver,
 } from './all-performance-metrics/all-performance-metrics.observer';
 import {
+  CoverageObserver,
+} from './coverage/coverage.observer';
+import {
   CpuProfilerObserver,
 } from './cpu-profiler/cpu-profiler.observer';
 import {
@@ -59,6 +62,7 @@ import {
 export const nativeChromiumObservers = {
   allPerformanceMetrics: AllPerformanceMetricsObserver,
   appState: AppStateObserver,
+  coverage: CoverageObserver,
   cpuProfiler: CpuProfilerObserver,
   heapDiff: HeapDiffObserver,
   heapDump: HeapDumpObserver,

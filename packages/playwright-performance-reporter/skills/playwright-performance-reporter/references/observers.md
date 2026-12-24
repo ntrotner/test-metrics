@@ -10,6 +10,7 @@ Every observer is a class of `nativeChromiumObservers`, created with `new` and r
 |---|---|
 | How much memory, DOM, layout, script time? | `allPerformanceMetrics`, `usedJsHeapSize`, `totalJsHeapSize` |
 | Where does CPU time go? | `cpuProfiler` |
+| How much shipped JS and CSS does a step never run? | `coverage` |
 | How fast does the page render, and why not faster? | `webVitals({attribution: true})`, `navigationTiming` |
 | What blocks the main thread? | `longTasks` (that it was blocked, TBT), `longAnimationFrames` (which scripts) |
 | What does the network cost? | `networkActivity` (CDP view, HAR, third parties), `resourceTiming` (browser view, phases, cache) |
@@ -26,6 +27,7 @@ Every observer is a class of `nativeChromiumObservers`, created with `new` and r
 | `allPerformanceMetrics` | Every counter of CDP `Performance.getMetrics`: `Nodes`, `Documents`, `Frames`, `JSEventListeners`, `LayoutObjects`, `LayoutCount`, `RecalcStyleCount`, `LayoutDuration`, `RecalcStyleDuration`, `ScriptDuration`, `V8CompileDuration`, `TaskDuration`, `ThreadTime`, `ProcessTime`, `JSHeapUsedSize`, `JSHeapTotalSize`, ... | counts; `*Duration`/`*Time` **seconds**; `JSHeap*` bytes | start, sampling, stop | `ObserverOptions` |
 | `usedJsHeapSize` / `totalJsHeapSize` | `usedJsHeapSize` / `totalJsHeapSize` | bytes | start, sampling, stop | `ObserverOptions` |
 | `cpuProfiler` | `cpuProfileDuration`, `cpuProfileSampleCount`, `cpuProfileActiveTime`, `cpuProfileScriptTime`, `cpuProfileGarbageCollectorTime`, `cpuProfileProgramTime`, `cpuProfileIdleTime` | ms | stop (start begins profiling) | `{samplingIntervalInMicroseconds?: 1000, triggerGarbageCollectionOnObserve?: true}` |
+| `coverage` | `jsTotalBytes`, `jsUsedBytes`, `jsUnusedBytes`, `jsUnusedPercent`, `cssTotalBytes`, `cssUsedBytes`, `cssUnusedBytes`, `cssUnusedPercent`; a side turned off writes no keys | UTF-16 characters (not bytes), percent 0 to 100 with two decimals, `0` when the total is `0` | stop (start begins coverage) | `{js?: true, css?: true, detailed?: false, triggerGarbageCollectionOnObserve?: false}` |
 | `webVitals` | `largestContentfulPaint`, `firstContentfulPaint`, `cumulativeLayoutShift`, `interactionToNextPaint`; with `attribution`: `lcpElement`, `lcpUrl`, `lcpRenderDelay`, `lcpSize`, `clsLargestShiftSource`, `clsLargestShiftValue`, `inpTarget`, `inpEventType`, `inpInputDelay`, `inpProcessingDuration`, `inpPresentationDelay` | ms since time origin, CLS score, selectors as strings | start, sampling, stop | `{attribution?: false}` |
 | `longTasks` | `longTaskCount`, `totalLongTasksDuration`, `totalBlockingTime`, `maxLongTaskDuration` | count, ms | start (0), sampling, stop | none |
 | `longAnimationFrames` | `loafSupported`, `loafCount`, `totalLoafDuration`, `totalLoafBlockingDuration`, `maxLoafDuration`, `totalForcedStyleAndLayoutDuration`, `loafTopScripts` (JSON string of `[{sourceURL, sourceFunctionName, invoker, invokerType, duration, forcedStyleAndLayoutDuration, count}]`), `loafFrames` (with `includeFrames`) | count, ms | start (0), sampling, stop | `{topScripts?: 5, includeFrames?: false}` |
@@ -53,6 +55,16 @@ Every observer is a class of `nativeChromiumObservers`, created with `new` and r
 - `appState` captures nothing without `expression`, which is only your option and never built from page data. It evaluates it once per stop of `onTestStep` and `onTest` (`onStart` and `onSampling` do nothing). The result has to be an object or an array: a throw, a non-serializable value or any other result writes no keys. Paths join segments with `.` and arrays by index; values are strings (numbers and bigints via `String`, booleans `'true'`/`'false'`, `null` `'null'`, empty containers `'{}'`/`'[]'`), `undefined`, functions and symbols are skipped. Leaves beyond `maxPaths` and containers deeper than `maxDepth` are dropped in insertion order, so the same state keeps the same paths.
 - `appState` values are captured raw. The default secret mask (`[masked]` for path segments like `token`, `password`, `secret`, `authorization`, `cookie`, `apiKey`; it matches path segments only, so a secret under a neutral key such as `headers: [{name: 'token', value: 'abc'}]` or `header: 'Bearer abc'` stays in clear text and needs `maskPaths`), `ignorePaths` and `maskPaths` apply only in `stateComparisonPresenter`; other presenters such as `jsonChunkPresenter` write the raw values, and the baseline is committed, so capture only what you need, e.g. `window.__store.getState().features`. Numeric consumers (`statisticsPresenter`, `comparisonPresenter`, `markdownSummaryPresenter`, the compact record) skip these string keys.
 - `requestTiming` only records the `request` fixture of the `test` returned by `withPerformance`, not `page.request` or `request.newContext()`. Its values appear on a virtual target of type `playwright`.
+- `captureState(name)` of the fixture mode measures a mark: the `onTestStep` observers take start and stop back to back, so the entry named after the mark (nested as `Step > name` inside a `test.step()`) holds the state at that point in `stopMetrics`. Counters and sizes such as `JSHeapUsedSize` or `usedJsHeapSize` are what it is for; range observers (`cpuProfiler`, `longTasks`, `heapGrowth`, `traceCapture`) cover close to nothing, and sampling usually takes no value. Every call is its own entry, also for a repeated name; `steps.categories` doesn't drop marks, `steps.titlePattern` does.
+- `coverage` (opt-in): `new nativeChromiumObservers.coverage()` in `onTestStep`, budget `{metric: 'jsUnusedPercent', max: 60}`. No per-file breakdown, use the DevTools Coverage panel for that. Limits:
+  - Only scripts and stylesheets alive at stop count; a navigation within the step drops the earlier document, no deltas per navigation.
+  - JS total: source length of every covered script (`Debugger.getScriptSource` at stop), inline and URL-less scripts (Playwright's init scripts) included; `extension:`, `chrome-extension:` and `about:` scripts and unreadable sources are skipped.
+  - CSS total: Chromium reports only matched rules (their ranges alone would never show unused CSS), so it is the text length of the page's `regular` stylesheets (`CSS.getStyleSheetText`) added since the observer's first start on the page, minus removed ones; a stylesheet without a matched rule is wholly unused, and `cssUnusedPercent` is the share of stylesheet text, comments and whitespace included, outside the matched rules. A stylesheet loaded before that first start has no text and counts on neither side (not in `cssTotalBytes`, not in `cssUsedBytes`), nor does one whose text cannot be read, so start the step before the page loads its CSS; in port mode the step starts a moment late, so wait briefly before loading.
+  - Units are UTF-16 characters, not bytes on the wire.
+  - Precise coverage disables some V8 optimizations and CSS tracking slows style recalculation; `detailed: true` (block coverage) costs more. Diagnose with it, not every CI run.
+  - One instance per hook, in `onTest` or `onTestStep`, never `sampling` (taking coverage resets it, `onSampling` does nothing); a second start while one runs throws `Start already running`.
+  - Runs together with `cpuProfiler`: it never sends `Profiler.disable`, the only call where V8 couples the two, and in the example both write values in the same step. If either reports nothing, use separate steps.
+  - Chromium only, tested in port mode; the fixture mode is unverified.
 - `traceCapture` writes the trace to a file and only its path to the output. Load it in Chrome DevTools, Performance panel, "Load profile". Tracing slows the page down.
 - `heapGrowth` and `heapDiff` force a garbage collection; `heapDiff` snapshots stall the page for up to seconds. To find a leak: repeat the suspicious step with `repeatEach`, budget `{metric: 'heapGrowthBytes', max: 1024 * 1024, aggregate: 'median'}`, and when it grows add `heapDiff` to see the surviving classes, e.g. `Detached <div>`, and `writeSnapshots: true` to inspect retainers in the Memory panel. Compare growth across repeats, as caches and lazy code grow once.
 
@@ -77,4 +89,20 @@ export class DomElementCount implements ChromiumMetricObserver {
 }
 ```
 
-`client` is a connected `chrome-remote-interface` client for one target, so any CDP domain is available. If an observer throws, its measurement of that target is skipped. Plugins of `nativeChromiumPlugins`: `performanceDomainPlugin`, `heapProfilerDomainPlugin`, `profilerDomainPlugin`, `networkDomainPlugin`, `heapGarbageCollectorPlugin`, `createThrottlingPlugin(conditions)`.
+`client` is a connected `chrome-remote-interface` client for one target, so any CDP domain is available. The third argument of every hook is a `SnapshotRecorder`, see below. If an observer throws, its measurement of that target is skipped. Plugins of `nativeChromiumPlugins`: `performanceDomainPlugin`, `heapProfilerDomainPlugin`, `profilerDomainPlugin`, `cssDomainPlugin` (`DOM.enable`, then `CSS.enable`), `networkDomainPlugin`, `heapGarbageCollectorPlugin`, `createThrottlingPlugin(conditions)`.
+
+## Snapshots
+
+Structured app data (a store state, an action list, a DOM summary) goes into a named JSON snapshot instead of flattened string metrics. Enable it with `snapshots: {enabled: true}` (default `{enabled: false, maxBytes: 65536}`, merged per key) and record in any hook:
+
+```ts
+async onStop(accumulator: Metric, client: CDP.Client, snapshots: SnapshotRecorder) {
+  const {result} = await client.Runtime.evaluate({expression: 'window.store.getState()', returnByValue: true});
+  snapshots.recordSnapshot('storeState', result.value);
+}
+```
+
+- Accepted: strings, finite numbers, booleans, `null`, arrays and plain objects up to 64 levels deep. Dropped with one warning naming the snapshot and target, never thrown: functions, symbols, `bigint`, `undefined`, `NaN`, `Infinity`, cycles, `Map`, `Set`, `Date`, class instances, the keys `__proto__`/`constructor`/`prototype`, an empty name, and more than `maxBytes` UTF-8 bytes of JSON.
+- The value is copied; the last write of a name in a hook wins. Two observers using one name are not told apart, the run record keeps the latest.
+- The recorder is always passed and does nothing while disabled; two-parameter observers keep working. Only Chromium records snapshots (port and fixture mode).
+- App state may hold secrets: snapshots end up in the JSON reports and the history, so record only what may be stored there.

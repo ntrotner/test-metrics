@@ -32,6 +32,7 @@ Match the metric to the evidence the run already has, and to the observer that w
 | `interactionToNextPaint` | `inpTarget`, `inpEventType`, input delay vs processing vs presentation delay | `webVitals({attribution: true})` |
 | `totalBlockingTime`, `TaskDuration`, `ScriptDuration`, `cpuProfile*` | `longAnimationFrameScripts` of the record, `loafTopScripts` (url, function, invoker, duration) | `longAnimationFrames({topScripts: 10})`, `cpuProfiler()`, `traceCapture()` for the full picture |
 | `totalNetwork*`, `totalTransferSize` | `networkActivities` of the step, `totalNetwork<Type>*` per resource type, third-party totals, the HAR file and the `waterfallPresenter` page | `networkActivity({har: {outputDir: './har'}})`, `resourceTiming()` |
+| `jsUnusedBytes`, `jsUnusedPercent`, `cssUnusedBytes`, `cssUnusedPercent` | `jsTotalBytes` / `cssTotalBytes` (more code shipped) against `jsUsedBytes` / `cssUsedBytes` (less of it ran), `totalNetworkScriptTransferSize` and `totalNetworkStylesheetTransferSize` for the new files | `coverage()`, `networkActivity()`; the DevTools Coverage panel for the file and line |
 | `JSHeapUsedSize`, `usedJsHeapSize`, `Nodes`, `JSEventListeners` | Heap over time in `samplingMetrics`, growth between steps | `heapGrowth()`, `heapDiff({topClasses: 20, writeSnapshots: true})` with `repeatEach` |
 | `requestDuration:<endpoint>`, `requestFailedCount` | `slowestRequests` of `requestTiming` | `requestTiming({endpoints})` in fixture mode |
 | `userTiming:measure:<name>` | The marks around the measure | `userTiming()` with the marks of the app |

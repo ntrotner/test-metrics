@@ -103,6 +103,12 @@ export type BudgetOptions = {
    * 'fail' (default) fails the run when any rule is violated, 'warn' only logs the violation
    */
   onViolation?: 'fail' | 'warn' | undefined;
+
+  /**
+   * 'auto' (default) also writes each violation and skipped rule as a GitHub Actions annotation when `GITHUB_ACTIONS`
+   * is `'true'`, `false` never does
+   */
+  annotate?: 'auto' | false | undefined;
 };
 
 /**
