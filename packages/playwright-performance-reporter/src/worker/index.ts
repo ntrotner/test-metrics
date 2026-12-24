@@ -8,5 +8,8 @@ export {
   withPerformance,
 } from './with-performance/with-performance.extension';
 export {
+  type CaptureState,
+} from './with-performance/with-performance.interfaces';
+export {
   defaultDebuggingPort,
 } from '@test-metrics/core';

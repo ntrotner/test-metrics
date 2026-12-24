@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "entries": {
+    " > chromium > app-state.spec.ts > Check out": {
+      "features.newCheckout": "true",
+      "items.0.id": "1",
+      "items.0.name": "Book",
+      "items.1.id": "2",
+      "items.1.name": "Pen",
+      "token": "[masked]"
+    },
+    " > chromium > app-state.spec.ts > Check out :: Enable the new checkout": {
+      "features.newCheckout": "false",
+      "items.0.id": "1",
+      "items.0.name": "Book",
+      "items.1.id": "2",
+      "items.1.name": "Pen",
+      "token": "[masked]"
+    },
+    " > chromium > app-state.spec.ts > Check out :: Load the cart": {
+      "features.newCheckout": "false",
+      "items.0.id": "1",
+      "items.0.name": "Book",
+      "items.1.id": "2",
+      "items.1.name": "Pen",
+      "token": "[masked]"
+    }
+  }
+}

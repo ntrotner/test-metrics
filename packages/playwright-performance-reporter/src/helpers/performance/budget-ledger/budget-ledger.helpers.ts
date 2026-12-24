@@ -92,9 +92,10 @@ export class BudgetLedger {
    * Evaluate and log the budgets of the run
    *
    * @param presenters presenters of the reporter, the first that resolves baselines serves the relative rules
+   * @param annotate whether to also write the violations and skipped rules as GitHub Actions annotations
    * @returns undefined without budgets or when the evaluation failed, which is logged
    */
-  public async evaluate(presenters: PresenterWriter[]): Promise<BudgetVerdict | undefined> {
+  public async evaluate(presenters: PresenterWriter[], annotate: boolean): Promise<BudgetVerdict | undefined> {
     if (!this.budgets) {
       return undefined;
     }
@@ -103,7 +104,7 @@ export class BudgetLedger {
       const shouldFail = (this.budgets.onViolation ?? 'fail') === 'fail';
       const {rules} = this.budgets;
       const evaluation = evaluateBudgetRules(this.samples, rules, await this.resolveBudgetRules(rules, presenters));
-      logBudgetEvaluation(evaluation, shouldFail);
+      logBudgetEvaluation(evaluation, shouldFail, annotate);
       return {evaluation, failsRun: shouldFail && evaluation.violations.length > 0};
     } catch (error) {
       Logger.error('Error evaluating budgets', String(error));

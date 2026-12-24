@@ -5,8 +5,8 @@ import {
   globToRegExp,
 } from '@test-metrics/core';
 import {
-  type ChromiumMetricObserver,
-} from '../../../../types/observers.interfaces';
+  PageBufferObserver,
+} from '../page-buffer/page-buffer.observer';
 import {
   evaluatePageObject,
 } from '../../../../helpers/performance/page-evaluation';
@@ -21,9 +21,9 @@ import {
  * Output keys are `<prefix>:<type>:<name>`, the duration of a measure, the start time of a mark,
  * and the render time of an element, all in milliseconds. The latest entry of a name wins.
  */
-export class UserTimingObserver implements ChromiumMetricObserver {
-  public readonly name = 'userTiming';
-  public readonly plugins = [];
+export class UserTimingObserver extends PageBufferObserver {
+  public override readonly name = 'userTiming';
+  public override readonly plugins = [];
 
   private readonly options: UserTimingObserverOptions = {
     namePattern: '*',
@@ -33,34 +33,14 @@ export class UserTimingObserver implements ChromiumMetricObserver {
   };
 
   constructor(options?: Partial<UserTimingObserverOptions>) {
+    super();
     assignConfig(this.options, options);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, true);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, false);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, false);
   }
 
   /**
    * Evaluate the user timings in the page and write them into the accumulator
    */
-  private async common(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
+  protected override async collect(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
     Object.assign(accumulator, await evaluatePageObject(client, this.getUserTimingExpression(reset)));
   }
 

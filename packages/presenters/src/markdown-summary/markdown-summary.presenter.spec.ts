@@ -41,6 +41,22 @@ const chunks: ResultAccumulator[] = [
   {case: entry('test', 1000, 2600, [])},
 ];
 
+/**
+ * Copy of a chunk whose stop measurements carry snapshots, one of them named like a rendered metric
+ *
+ * @param chunk chunk of the test `case`
+ */
+function withSnapshots(chunk: ResultAccumulator): ResultAccumulator {
+  const copy = structuredClone(chunk);
+  for (const step of Object.values(copy['case'] ?? {})) {
+    for (const measurement of step.stopMetrics) {
+      measurement.snapshots = {store: {cart: [{sku: 'a-1', quantity: 2}]}, largestContentfulPaint: 'not a number'};
+    }
+  }
+
+  return copy;
+}
+
 const report = {
   status: 'ok',
   message: 'Compared 2 step(s): 1 regressed',
@@ -108,6 +124,31 @@ describe('Markdown summary presenter', () => {
     ].join('\n'));
   });
 
+  it('should skip the string values of the app state, even as a column', async () => {
+    const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'summary.md', metrics: ['appState:flags.beta', 'largestContentfulPaint']});
+    await presenter.write({case: entry('Open tab', 2400, 2500, [{type: 'page', metric: {largestContentfulPaint: 640, 'appState:flags.beta': 'true'}}])});
+
+    expect(await presenter.close()).toBe(true);
+    expect(fs.readFileSync(path.join(outputDir, 'summary.md'), 'utf8').split('\n').slice(4, 7)).toStrictEqual([
+      '| Test / step | Duration | appState:flags.beta | LCP |',
+      '|---|---:|---:|---:|',
+      '| Open tab | 100 ms | – | 640 ms |',
+    ]);
+  });
+
+  it('should render the same summary whether the measurements carry snapshots or not', async () => {
+    const {markdown: without} = await render();
+    const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'with-snapshots.md'});
+    for (const chunk of chunks) {
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
+      await presenter.write(withSnapshots(chunk));
+    }
+
+    await presenter.close();
+
+    expect(fs.readFileSync(path.join(outputDir, 'with-snapshots.md'), 'utf8')).toStrictEqual(without);
+  });
+
   it('should add the verdicts of the comparison and the budget violations', async () => {
     const comparison = new ComparisonPresenterFixture();
     comparison.getReport.mockResolvedValue(report);
@@ -126,43 +167,23 @@ describe('Markdown summary presenter', () => {
     ].filter(part => !markdown.includes(part))).toStrictEqual([]);
   });
 
-  it('should mark a changed event sequence and list its first divergence escaped', async () => {
+  it('should list the escaped signature changes of the steps after the table', async () => {
     const comparison = new ComparisonPresenterFixture();
-    comparison.getReport.mockResolvedValue({
-      ...report,
-      steps: [
-        {...report.steps[0], name: 'Profile', sequence: {status: 'sequence-unchanged', current: 'a', baseline: 'a'}},
-        {
-          ...report.steps[1],
-          name: 'Open | profile',
-          sequence: {
-            status: 'sequence-changed', current: 'b', baseline: 'a', firstDivergence: {description: '#1: baseline console log:a|b -> current error Error\n| injected |'},
-          },
-        },
-        {...report.steps[2], name: 'Open tab', sequence: {status: 'sequence-changed', current: 'c', baseline: 'a'}},
-      ],
-    });
+    const signatureChanges = [{
+      metric: 'storeActions:sequence', status: 'changed', changes: ['added'], added: ['<b>loadUser</b>'], addedCount: 1, removed: [], removedCount: 0,
+    }];
+    comparison.getReport.mockResolvedValue({...report, steps: [report.steps[0], {...report.steps[1], name: 'Open | profile', signatureChanges}, report.steps[2]]});
     const {markdown} = await render({comparison: comparison.presenter, metrics: []});
 
-    expect([
-      '| **chromium > example.spec.ts > Profile** | 1.60 s | 🟡 mixed |',
-      String.raw`| Open \| profile | 1.26 s | 🔴 regressed (+23 % LCP) ⚠ sequence changed |`,
-      '| Open tab | 100 ms | 🟢 improved (-10 % TaskDuration) ⚠ sequence changed |',
-      [
-        '### Sequence changes',
-        '',
-        String.raw`- Open \| profile: #1: baseline console log:a\|b -> current error Error \| injected \|`,
-        '- Open tab: signature c differs from the baseline a, the event log files could not be compared',
-      ].join('\n'),
-    ].filter(part => !markdown.includes(part))).toStrictEqual([]);
+    expect(markdown.endsWith('\n### Sequence changes\n\n' + String.raw`- Open \| profile: Store actions: added &lt;b&gt;loadUser&lt;/b&gt; (+1)` + '\n')).toBe(true);
   });
 
-  it('should neither mark nor list sequences without a change', async () => {
+  it('should leave out the signature changes without any', async () => {
     const comparison = new ComparisonPresenterFixture();
     comparison.getReport.mockResolvedValue(report);
     const {markdown} = await render({comparison: comparison.presenter, metrics: []});
 
-    expect({suffix: markdown.includes('⚠'), section: markdown.includes('Sequence changes')}).toStrictEqual({suffix: false, section: false});
+    expect(markdown).not.toContain('Sequence changes');
   });
 
   it('should render relative violations and skipped budget rules without counting the skips as violations', async () => {
@@ -244,6 +265,46 @@ describe('Markdown summary presenter', () => {
 
     expect(markdown).toContain('| **chromium > example.spec.ts > Profile (repeat 1)** | 1.60 s | – | 🟡 mixed |\n| Open tab | 100 ms | 640 ms | 🟢 improved (-10 % TaskDuration) |');
     expect(markdown).toContain('| **chromium > example.spec.ts > Profile (repeat 2)** | 1.60 s | – | 🟡 mixed |\n| Open tab | 100 ms | 5.64 s | 🟢 improved (-10 % TaskDuration) |');
+  });
+
+  it('should label the coverage metrics in the header and in the changes of a verdict', async () => {
+    const comparison = new ComparisonPresenterFixture();
+    comparison.getReport.mockResolvedValue({
+      status: 'ok',
+      message: 'Compared 1 step(s): 1 regressed',
+      steps: [{
+        key: 'case|Load page|0', kind: 'step', status: 'regressed', changes: [{metric: 'jsUnusedBytes', relativeChange: 0.5}],
+      }],
+    });
+    const coverageChunk = {
+      case: entry('Load page', 1000, 1100, [{
+        metric: {
+          jsUnusedPercent: 33.33, cssUnusedPercent: 50, jsUnusedBytes: 4096, cssUnusedBytes: 2048,
+        },
+      }]),
+    };
+    const tableLines = async (options: Partial<ConstructorParameters<typeof nativePresenters.markdownSummaryPresenter>[0]>, outputFile: string) => {
+      const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile, ...options});
+      await presenter.write(coverageChunk);
+      await presenter.close();
+      return fs.readFileSync(path.join(outputDir, outputFile), 'utf8').split('\n').filter(line => line.startsWith('|'));
+    };
+
+    expect({
+      coverage: await tableLines({metrics: ['jsUnusedPercent', 'cssUnusedPercent', 'jsUnusedBytes', 'cssUnusedBytes'], comparison: comparison.presenter}, 'coverage.md'),
+      defaults: await tableLines({}, 'defaults.md'),
+    }).toStrictEqual({
+      coverage: [
+        '| Test / step | Duration | JS unused % | CSS unused % | JS unused | CSS unused | Verdict |',
+        '|---|---:|---:|---:|---:|---:|---|',
+        '| Load page | 100 ms | 33.33 | 50 | 4.0 kB | 2.0 kB | 🔴 regressed (+50 % JS unused) |',
+      ],
+      defaults: [
+        '| Test / step | Duration | LCP | TBT | JS heap | Transfer |',
+        '|---|---:|---:|---:|---:|---:|',
+        '| Load page | 100 ms | – | – | – | – |',
+      ],
+    });
   });
 
   it('should append to the GitHub Actions job summary and write only once', async () => {

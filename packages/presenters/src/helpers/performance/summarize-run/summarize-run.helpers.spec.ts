@@ -8,6 +8,8 @@ import {
   testCaseParent,
   type Metric,
   type ResultAccumulator,
+  type SnapshotMap,
+  type TargetMetric,
   type TestPerformance,
 } from '@test-metrics/core';
 import {
@@ -15,12 +17,6 @@ import {
   type MetricSummary,
   type RunSummary,
 } from '../../../comparison/comparison.interfaces';
-import {
-  isRunRecord,
-} from '../../../comparison/comparison.guards';
-import {
-  toRunRecord,
-} from '../run-record';
 import {
   missingMetricsOf,
   summarizeEntities,
@@ -136,6 +132,30 @@ describe('Summarize run', () => {
       expect(run).not.toHaveProperty('metadata');
     });
 
+    const runWithMetadata = (metadata: Record<string, string>) => summarizeRun([{
+      case: {
+        [testCaseParent]: performance('checkout', {startMeasurement: 1000, endMeasurement: 2000, metadata}),
+      },
+    }], {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0});
+
+    it('should lift the shard of the metadata into the run', () => {
+      const run = runWithMetadata({commit: 'abc', shardCurrent: '2', shardTotal: '3'});
+
+      expect({shard: run.shard, metadata: run.metadata}).toStrictEqual({shard: {current: 2, total: 3}, metadata: {commit: 'abc'}});
+    });
+
+    it.each([
+      ['only the current shard', {shardCurrent: '2'}],
+      ['only the total', {shardTotal: '3'}],
+      ['a shard beyond the total', {shardCurrent: '4', shardTotal: '3'}],
+      ['a shard that is no number', {shardCurrent: 'two', shardTotal: '3'}],
+      ['a shard that starts at 0', {shardCurrent: '0', shardTotal: '3'}],
+    ])('should give no shard for %s and drop its keys', (_, shard) => {
+      const run = runWithMetadata({commit: 'abc', ...shard});
+
+      expect({shard: run.shard, metadata: run.metadata}).toStrictEqual({shard: undefined, metadata: {commit: 'abc'}});
+    });
+
     it('should condense counters by their growth and totals by their latest value', () => {
       const {entities} = summarizeRun([{
         case: {
@@ -154,6 +174,24 @@ describe('Summarize run', () => {
         TaskDuration: {...flat('cumulative', 40, 2), rate: 20},
         cpuProfileActiveTime: flat('total', 120, 1),
       });
+    });
+
+    it('should carry the latest value of every signature metric, without other string metrics', () => {
+      const {entities} = summarizeRun([{
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0,
+            endMeasurement: 2000,
+            startMetrics: page({'storeActions:count': 0, 'storeActions:sequence': '', 'storeActions:payloadDigest': 'empty'}),
+            samplingMetrics: page({'storeActions:sequence': 'user/load', 'storeActions:payloadDigest': 'first'}),
+            stopMetrics: page({
+              'storeActions:count': 2, 'storeActions:sequence': 'user/load,user/loaded', 'storeActions:payloadDigest': 'last', lcpElement: 'img',
+            }),
+          }),
+        },
+      }], {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0});
+
+      expect(entities['case']?.signatures).toStrictEqual({'storeActions:sequence': 'user/load,user/loaded', 'storeActions:payloadDigest': 'last'});
     });
   });
 
@@ -182,6 +220,15 @@ describe('Summarize run', () => {
     const script = {
       sourceURL: 'https://shop.com/app.js', sourceFunctionName: 'render', invoker: 'click', invokerType: 'event-listener', duration: 120, forcedStyleAndLayoutDuration: 30, count: 2,
     };
+
+    it('should skip the string values of the app state', () => {
+      const {case: summary} = summarizeEntities(attributed(
+        {JSHeapUsedSize: 100, 'appState:flags.beta': 'false'},
+        {JSHeapUsedSize: 300, 'appState:flags.beta': 'true', 'appState:items.0.id': '7'},
+      ), 0.05);
+
+      expect(Object.keys(summary!.metrics)).toStrictEqual(['entityDuration', 'JSHeapUsedSize']);
+    });
 
     it('should take each Web Vitals attribution from its latest observation', () => {
       const {case: summary} = summarizeEntities(attributed(
@@ -225,59 +272,88 @@ describe('Summarize run', () => {
     });
   });
 
-  describe('event log', () => {
-    // One step whose eventLog observer ran twice, the second stop being the latest
-    const eventLogRun = (secondStop: Metric): ResultAccumulator[] => [{
-      case: {
-        step: performance('open', {
-          startMeasurement: 1000,
-          endMeasurement: 2000,
-          startMetrics: page({totalEventLogEvents: 0}),
-          stopMetrics: page({
-            totalEventLogEvents: 3, eventLogSignature: 'older', eventLogFile: 'event-logs/step-1.json',
+  describe('snapshots', () => {
+    const snapshotted = (id: string, snapshots: SnapshotMap): TargetMetric[] => [{id, metric: {JSHeapUsedSize: 1}, snapshots}];
+    const bare = (id: string): TargetMetric[] => [{id, metric: {JSHeapUsedSize: 1}}];
+    // A test from 0 to 1000 whose cart is recorded at start, sampling and stop; sampling and stop share the end time
+    const timedRun = (measured: typeof snapshotted): ResultAccumulator[] => [
+      {
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0, endMeasurement: 1000, stopMetrics: measured('page', {cart: 'stop', JSHeapUsedSize: 'stop'}),
           }),
-        }),
+        },
       },
-    }, {
-      case: {
-        step: performance('open', {startMeasurement: 2000, endMeasurement: 3000, stopMetrics: page(secondStop)}),
+      {
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0,
+            endMeasurement: 1000,
+            startMetrics: measured('page', {cart: 'start', user: {name: 'ada'}}),
+            samplingMetrics: measured('page', {cart: 'sampling'}),
+          }),
+        },
       },
-    }];
+      {
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0, endMeasurement: 500, samplingMetrics: measured('page', {cart: 'early'}),
+          }),
+        },
+      },
+    ];
+    const timedChunks = timedRun(snapshotted);
+    const expected = {page: {cart: 'stop', JSHeapUsedSize: 'stop', user: {name: 'ada'}}};
 
-    it('should carry the latest signature, file and amount of events of a step', () => {
-      const {'case|open|0': summary} = summarizeEntities(eventLogRun({
-        totalEventLogEvents: 4, eventLogSignature: 'latest', eventLogFile: 'event-logs/step-2.json',
-      }), 0.05);
-
-      expect(summary?.eventLog).toStrictEqual({signature: 'latest', file: 'event-logs/step-2.json', totalEvents: 4});
+    it('should keep the latest snapshot per target and name by measurement time', () => {
+      expect(summarizeEntities(timedChunks, 0.05)['case']?.snapshots).toStrictEqual(expected);
     });
 
-    it('should carry a signature without a file', () => {
-      const {'case|open|0': summary} = summarizeEntities(eventLogRun({eventLogSignature: 'latest'}), 0.05);
-
-      expect(summary?.eventLog).toStrictEqual({signature: 'latest'});
+    it('should keep the latest snapshot regardless of chunk order', () => {
+      expect(summarizeEntities(timedChunks.toReversed(), 0.05)['case']?.snapshots).toStrictEqual(expected);
     });
 
-    it('should leave out the event log without a signature', () => {
-      const {'case|open|0': summary} = summarizeEntities(checkoutRun, 0.05);
+    it('should keep the snapshots of each target apart', () => {
+      const {case: summary} = summarizeEntities([{
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0,
+            endMeasurement: 1000,
+            stopMetrics: [...snapshotted('page', {cart: 1}), {metric: {}, snapshots: {cart: 2}}],
+          }),
+        },
+      }], 0.05);
 
-      expect(summary).not.toHaveProperty('eventLog');
+      expect(summary?.snapshots).toStrictEqual({page: {cart: 1}, default: {cart: 2}});
     });
 
-    it('should keep the numeric summaries next to the event log', () => {
-      const withSignature = summarizeEntities(eventLogRun({totalEventLogEvents: 4, eventLogSignature: 'latest'}), 0.05);
-      const withoutSignature = summarizeEntities(eventLogRun({totalEventLogEvents: 4}), 0.05);
+    it('should keep snapshots and targets named like members of Object.prototype', () => {
+      const {case: summary} = summarizeEntities([{
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0,
+            endMeasurement: 1000,
+            startMetrics: snapshotted('toString', {toString: 'start', valueOf: 1}),
+            stopMetrics: snapshotted('toString', {toString: 'stop', hasOwnProperty: true}),
+          }),
+        },
+      }], 0.05);
 
-      expect(withSignature['case|open|0']?.metrics).toStrictEqual(withoutSignature['case|open|0']?.metrics);
+      expect(summary?.snapshots).toStrictEqual({toString: {toString: 'stop', valueOf: 1, hasOwnProperty: true}});
     });
 
-    it('should keep the event log through a compact record', () => {
-      const run = summarizeRun(eventLogRun({eventLogSignature: 'latest', eventLogFile: 'step-2.json'}), {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0});
-      const written = JSON.stringify(toRunRecord(run));
-      const parsed: unknown = JSON.parse(written);
+    it('should leave out the snapshots without any', () => {
+      expect(summarizeEntities(checkoutRun, 0.05)['case']).not.toHaveProperty('snapshots');
+    });
 
-      expect(isRunRecord(parsed)).toBe(true);
-      expect(parsed).toMatchObject({entities: {'case|open|0': {eventLog: {signature: 'latest', file: 'step-2.json'}}}});
+    it('should keep snapshots out of the metrics and final values', () => {
+      const {case: withSnapshots} = summarizeEntities(timedChunks, 0.05);
+      const {case: withoutSnapshots} = summarizeEntities(timedRun(bare), 0.05);
+      const {snapshots, ...rest} = withSnapshots!;
+
+      expect({rest, snapshots, finalMetrics: rest.finalMetrics}).toStrictEqual({
+        rest: withoutSnapshots, snapshots: expected, finalMetrics: {JSHeapUsedSize: [1]},
+      });
     });
   });
 });

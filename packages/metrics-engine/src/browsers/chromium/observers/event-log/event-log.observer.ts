@@ -10,7 +10,9 @@ import {
   type EventLogEntry,
   type EventLogEntryInput,
   type EventLogKind,
+  eventLogFileMetric,
   eventLogKinds,
+  eventLogSignatureMetric,
   globToRegExp,
   Logger,
   type Metric,
@@ -92,9 +94,9 @@ export class EventLogObserver implements ChromiumMetricObserver {
   public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
     this.common(accumulator, developmentTools);
     const entries = this.windows.get(developmentTools)?.entries ?? [];
-    accumulator['eventLogSignature'] = computeEventLogSignature(entries);
+    accumulator[eventLogSignatureMetric] = computeEventLogSignature(entries);
     if (this.outputDir !== undefined && entries.length > 0) {
-      accumulator['eventLogFile'] = await this.writeEventLog(entries, this.outputDir);
+      accumulator[eventLogFileMetric] = await this.writeEventLog(entries, this.outputDir);
     }
   }
 

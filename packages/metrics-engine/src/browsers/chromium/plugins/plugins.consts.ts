@@ -1,4 +1,7 @@
 import {
+  cssDomainPlugin,
+} from './css-domain/css-domain.plugin';
+import {
   heapGarbageCollectorPlugin,
 } from './heap-garbage-collect/heap-garbage-collect.plugin';
 import {
@@ -22,8 +25,12 @@ import {
 import {
   runtimeDomainPlugin,
 } from './runtime-domain/runtime-domain.plugin';
+import {
+  storeActionsScriptPlugin,
+} from './store-actions-script/store-actions-script.plugin';
 
 export const nativeChromiumPlugins = {
+  cssDomainPlugin,
   heapGarbageCollectorPlugin,
   heapProfilerDomainPlugin,
   networkDomainPlugin,
@@ -31,5 +38,6 @@ export const nativeChromiumPlugins = {
   performanceDomainPlugin,
   profilerDomainPlugin,
   runtimeDomainPlugin,
+  storeActionsScriptPlugin,
   createThrottlingPlugin,
 } as const;

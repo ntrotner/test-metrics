@@ -1,7 +1,13 @@
 import {
-  type EventLogEntry,
   type MetricUnit,
+  type SnapshotMap,
 } from '@test-metrics/core';
+import {
+  type SignatureDiff,
+} from '../helpers/performance/signature-diff/signature-diff.interfaces';
+import {
+  type HistoryStore,
+} from '../helpers/platform/history-store';
 import {
   type runRecordVersion,
 } from './comparison.consts';
@@ -19,6 +25,12 @@ export type ComparisonPresenterOptions = {
    * Folder for the comparison reports
    */
   outputDir: string;
+
+  /**
+   * Remote copy of `historyDir`, e.g. on ephemeral CI runners. It fills `historyDir` before the history is read.
+   * A failing store is logged as a warning and the run continues on the local files. Defaults to none, only the local folder.
+   */
+  historyStore?: HistoryStore | undefined;
 
   /**
    * Prefix of the compact record of the current run. Defaults to `performance-run`.
@@ -200,29 +212,14 @@ export type EntitySummary = ComparisonEntity & {
   finalMetrics?: Record<string, number[]> | undefined;
 
   /**
-   * Signature of the ordered events of the latest `eventLog` measurement, with its file if one was written
+   * Latest value of every signature metric, its payload digest and the file of its entries (see `signatureMetrics`), compared as strings
    */
-  eventLog?: EventLogSummary | undefined;
-};
-
-/**
- * Ordered events of a test or step, from the latest `eventLog` measurement
- */
-export type EventLogSummary = {
-  /**
-   * Hash of the normalised event sequence (`eventLogSignature`)
-   */
-  signature: string;
+  signatures?: Record<string, string> | undefined;
 
   /**
-   * Event log file (`eventLogFile`), only written with the `outputDir` of the observer
+   * Latest snapshot per target and name, if observers recorded any
    */
-  file?: string | undefined;
-
-  /**
-   * Amount of events of the window (`totalEventLogEvents`), including those beyond `maxEvents`
-   */
-  totalEvents?: number | undefined;
+  snapshots?: Record<string, SnapshotMap> | undefined;
 };
 
 /**
@@ -273,6 +270,14 @@ export type LongAnimationFrameScript = {
 };
 
 /**
+ * Position of a shard in a sharded run (`--shard=current/total`), both one-based
+ */
+export type ShardPosition = {
+  current: number;
+  total: number;
+};
+
+/**
  * Condensed result of a single run
  */
 export type RunSummary = {
@@ -290,6 +295,16 @@ export type RunSummary = {
    * Information about the run, e.g. commit and machine, if recorded by the reporter
    */
   metadata?: Record<string, string> | undefined;
+
+  /**
+   * Shard that measured the run, if it ran with `--shard`. A merged run has none.
+   */
+  shard?: ShardPosition | undefined;
+
+  /**
+   * Set on a merge of shards that lacks some of them, which is never used as a baseline
+   */
+  partial?: true | undefined;
   entities: Record<string, EntitySummary>;
 };
 
@@ -358,6 +373,31 @@ export type MetricComparison = {
 };
 
 /**
+ * Verdict of a signature metric of an entity, e.g. the dispatched store actions, which never changes the status of a step:
+ * the mode of the recent runs against the mode of the baseline
+ */
+export type SignatureComparison = SignatureDiff & {
+  entityKey: string;
+  entityName: string;
+
+  /**
+   * Metric of the sequence, see `signatureMetrics`
+   */
+  metric: string;
+  status: 'new' | 'missing' | 'unchanged' | 'changed';
+
+  /**
+   * File with the entries of the changed baseline sequence, of the latest run with it, if one was written
+   */
+  baselineFile?: string | undefined;
+
+  /**
+   * File with the entries of the changed recent sequence, of the latest run with it, if one was written
+   */
+  recentFile?: string | undefined;
+};
+
+/**
  * Machine readable comparison report
  */
 export type ComparisonReport = {
@@ -392,6 +432,11 @@ export type ComparisonReport = {
    * Tests and their steps in order of execution, including their significant changes
    */
   steps: StepComparison[];
+
+  /**
+   * Verdicts of the signature metrics of every test and step, informational only
+   */
+  signatures?: SignatureComparison[] | undefined;
 };
 
 /**
@@ -418,61 +463,7 @@ export type StepComparison = ComparisonEntity & {
   changes: Array<Omit<MetricComparison, 'entityKey' | 'entityName'>>;
 
   /**
-   * Event sequence of the current run against the most frequent one of the baseline, informational only:
-   * it changes neither the status nor the message
+   * Signature metrics of the test or step that are not unchanged, without any effect on its status
    */
-  sequence?: SequenceComparison | undefined;
-};
-
-/**
- * Whether the event sequence of a test or step differs from the baseline
- */
-type SequenceStatus = 'sequence-changed' | 'sequence-unchanged';
-
-/**
- * First event where the current run leaves the baseline; a side that has already ended has no event
- */
-type SequenceDivergence = {
-  index: number;
-  baseline?: EventLogEntry;
-  current?: EventLogEntry;
-  baselineLength: number;
-  currentLength: number;
-
-  /**
-   * One line for a report, not escaped
-   */
-  description: string;
-};
-
-/**
- * Event sequence of a test or step in the current run compared against the baseline
- */
-export type SequenceComparison = {
-  status: SequenceStatus;
-
-  /**
-   * Signature of the current run
-   */
-  current: string;
-
-  /**
-   * Most frequent signature of the baseline runs, the newest one on a tie
-   */
-  baseline: string;
-
-  /**
-   * Event log file of the current run
-   */
-  currentFile?: string | undefined;
-
-  /**
-   * Event log file of the newest baseline run with the baseline signature
-   */
-  baselineFile?: string | undefined;
-
-  /**
-   * Only when the sequence changed and both files could be read
-   */
-  firstDivergence?: SequenceDivergence | undefined;
+  signatureChanges?: Array<Omit<SignatureComparison, 'entityKey' | 'entityName'>> | undefined;
 };

@@ -9,8 +9,10 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import {
+  Logger,
   median,
   percentile,
   metricUnit,
@@ -45,7 +47,9 @@ import {
   classifyMetric,
 } from '../helpers/performance/classify-metric';
 import {
-  type ComparisonReport,
+  HistoryStoreFixture,
+} from '../helpers/platform/history-store/history-store.fixture';
+import {
   type MetricComparison,
   type RunSummary,
 } from './comparison.interfaces';
@@ -203,6 +207,41 @@ function withRenamedStep(chunks: ResultAccumulator[], name: string): ResultAccum
 }
 
 /**
+ * Chunks of a run whose step `step` of the test `case` dispatched the given store actions
+ *
+ * @param chunks chunks of a run of the test `case`
+ * @param sequence dispatched action types, joined
+ */
+function withStoreActions(chunks: ResultAccumulator[], sequence: string): ResultAccumulator[] {
+  return chunks.map(chunk => {
+    const copy = structuredClone(chunk);
+    for (const stop of copy['case']?.['step']?.stopMetrics ?? []) {
+      Object.assign(stop.metric, {'storeActions:sequence': sequence, 'storeActions:payloadDigest': 'digest'});
+    }
+
+    return copy;
+  });
+}
+
+/**
+ * Chunks of a run whose every measurement carries snapshots, one of them named like a compared metric
+ *
+ * @param chunks chunks of a run of the test `case`
+ */
+function withSnapshots(chunks: ResultAccumulator[]): ResultAccumulator[] {
+  return chunks.map(chunk => {
+    const copy = structuredClone(chunk);
+    for (const step of Object.values(copy['case'] ?? {})) {
+      for (const measurement of [...step.startMetrics, ...step.stopMetrics, ...step.samplingMetrics]) {
+        measurement.snapshots = {store: {cart: [{sku: 'a-1', quantity: 2}]}, TaskDuration: 'not a number'};
+      }
+    }
+
+    return copy;
+  });
+}
+
+/**
  * Latest measurement of the step `step` of the test `case` with stop metrics
  *
  * @param chunks chunks of a run of the test `case`
@@ -214,6 +253,23 @@ function latestStopOfStep(chunks: ResultAccumulator[]): TestPerformance {
   }
 
   return step;
+}
+
+/**
+ * Chunks of a run whose stop measurements of the step `step` also carry the string values of the app state
+ *
+ * @param chunks chunks of a run of the test `case`
+ * @param beta value of the flag `flags.beta`
+ */
+function withAppState(chunks: ResultAccumulator[], beta: string): ResultAccumulator[] {
+  return chunks.map(chunk => {
+    const step = chunk['case']?.['step'];
+    if (step === undefined || step.stopMetrics.length === 0) {
+      return chunk;
+    }
+
+    return {case: {step: {...step, stopMetrics: [...step.stopMetrics, target({'appState:flags.beta': beta, 'appState:items.0.id': '7'})]}}};
+  });
 }
 
 /**
@@ -289,7 +345,7 @@ describe('Comparison presenter', () => {
     });
     const statusOf = (...comparisons: MetricComparison[]) => buildStepComparisons([{
       key: 'case', kind: 'test', testId: 'case', testName: 'test', order: 0,
-    }], comparisons, {recent: [], baseline: []})[0]!.status;
+    }], comparisons)[0]!.status;
 
     it('should treat a higher performance score as improvement', () => {
       expect(statusOf(comparison('performanceScore', 'increased'))).toBe('improved');
@@ -527,9 +583,9 @@ describe('Comparison presenter', () => {
       const legacy = JSON.stringify(buildRun(baselineInputs[2]));
       writeHistory('legacy.json', legacy);
       writeHistory('truncated.json', '{"version":');
-      writeHistory('future.json', {...toRunRecord(summarizeRun(buildRun(baselineInputs[0]), {file: 'future.json', bandPercentile: 0.05, fallbackStartedAt: 0})), version: 2});
-      writeHistory('object.json', {version: 1, not: 'a run'});
-      writeHistory('ignored.json', {version: 1, not: 'a run'});
+      writeHistory('v1.json', {...toRunRecord(summarizeRun(buildRun(baselineInputs[0]), {file: 'v1.json', bandPercentile: 0.05, fallbackStartedAt: 0})), version: 1});
+      writeHistory('object.json', {version: 2, not: 'a run'});
+      writeHistory('ignored.json', {version: 2, not: 'a run'});
       writeHistory('notes.txt', 'ignored');
 
       const history = await loadHistory(historyDir, [path.join(historyDir, 'ignored.json')]);
@@ -537,17 +593,17 @@ describe('Comparison presenter', () => {
       expect(history.runs.map(run => run.id)).toStrictEqual(['a-valid', 'b-valid']);
       expect(history.runs[0]).not.toHaveProperty('version');
       expect(history.excluded).toStrictEqual([
-        {file: 'future.json', reason: 'Unsupported run record version 2'},
         {file: 'legacy.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'},
         {file: 'object.json', reason: 'Not a compact run record, e.g. raw history of an earlier version'},
         expect.objectContaining({file: 'truncated.json'}),
+        {file: 'v1.json', reason: 'Unsupported run record version 1'},
       ]);
       // Legacy history is neither converted nor deleted
       expect(fs.readFileSync(path.join(historyDir, 'legacy.json'), 'utf8')).toBe(legacy);
     });
 
     it('should return an empty history for a missing directory', async () => {
-      expect(await loadHistory(path.join(historyDir, 'unknown'), [])).toStrictEqual({runs: [], excluded: []});
+      expect(await loadHistory(path.join(historyDir, 'unknown'), [])).toStrictEqual({runs: [], excluded: [], members: new Map()});
     });
   });
 
@@ -679,6 +735,17 @@ describe('Comparison presenter', () => {
       expect(report.status).toBe('low-confidence');
       expect(step('case|open page|0')).toStrictEqual(expect.objectContaining({status: 'missing', duration: expect.objectContaining({status: 'missing'}) as unknown}));
       expect(step('case|renamed step|0')?.status).toBe('new');
+    });
+
+    it('should skip the string values of the app state', async () => {
+      writeRun('run-0.json', withAppState(buildRun(baselineInputs[0]), 'false'));
+
+      const {closed, report} = await runPresenter(withAppState(buildRun(baselineInputs[1]), 'true'));
+
+      expect(closed).toBe(true);
+      expect(report.steps.find(step => step.key === 'case|open page|0')?.status).toBe('unchanged');
+      expect(JSON.stringify(report)).not.toContain('appState');
+      expect(fs.readdirSync(historyDir).map(file => fs.readFileSync(path.join(historyDir, file), 'utf8')).join('')).not.toContain('appState');
     });
 
     it('should only compare runs measured under the same conditions', async () => {
@@ -868,6 +935,93 @@ describe('Comparison presenter', () => {
       expect(html).not.toContain('</script><script>alert(1)');
     });
 
+    it('should report changed store actions without changing the status of the step', async () => {
+      for (const [index, input] of baselineInputs.entries()) {
+        writeRun(`run-${index}.json`, withStoreActions(buildRun(input), 'load'));
+      }
+
+      const {report, html} = await runPresenter(withStoreActions(buildRun({...baselineInputs[0], start: 10_000}), 'load,<b>loadUser</b>'));
+      const openPage = report.steps.find(step => step.key === 'case|open page|0');
+
+      expect({
+        signatures: report.signatures?.map(({entityKey, status, changes, added}) => ({
+          entityKey, status, changes, added,
+        })),
+        status: openPage?.status,
+        signatureChanges: openPage?.signatureChanges?.map(({metric, status}) => ({metric, status})),
+      }).toStrictEqual({
+        signatures: [{
+          entityKey: 'case|open page|0', status: 'changed', changes: ['added'], added: ['<b>loadUser</b>'],
+        }],
+        status: 'unchanged',
+        signatureChanges: [{metric: 'storeActions:sequence', status: 'changed'}],
+      });
+      expect(html).toContain('Store actions: added &lt;b&gt;loadUser&lt;/b&gt; (+1)');
+    });
+
+    it('should report no store action changes without a baseline', async () => {
+      const {report} = await runPresenter(withStoreActions(buildRun(baselineInputs[0]), 'load'));
+
+      expect(report.steps.map(step => step.signatureChanges)).toStrictEqual(report.steps.map(() => []));
+    });
+
+    describe('event log', () => {
+      const navigation = {kind: 'navigation', text: 'https://shop.com/'};
+      const request = {kind: 'request', text: 'GET https://shop.com/api'};
+      const consoleError = {kind: 'console', text: 'error:<b>failed</b>'};
+
+      // Event log file next to the history, as the observer writes it with an `outputDir`
+      const writeEventLog = (file: string, entries: unknown[]) => {
+        const filePath = path.join(path.dirname(historyDir), file);
+        fs.writeFileSync(filePath, JSON.stringify(entries));
+        return filePath;
+      };
+
+      const compareEventLog = async (baseline: {signature: string; file?: string}, current: {signature: string; file?: string}) => {
+        fs.rmSync(historyDir, {recursive: true, force: true});
+        fs.mkdirSync(historyDir);
+        for (const [index, input] of baselineInputs.entries()) {
+          writeRun(`run-${index}.json`, withEventLog(buildRun(input), baseline));
+        }
+
+        const {report, html} = await runPresenter(withEventLog(buildRun({...baselineInputs[0], start: 10_000, taskDuration: 2}), current));
+        return {report, html, changes: report.steps.find(step => step.key === 'case|open page|0')?.signatureChanges};
+      };
+
+      it('should report a changed sequence without changing the verdict or the message', async () => {
+        const changed = await compareEventLog({signature: 'baseline'}, {signature: 'current'});
+        const unchanged = await compareEventLog({signature: 'baseline'}, {signature: 'baseline'});
+        const verdictOf = ({message, steps}: typeof changed.report) => ({message, statuses: steps.map(step => step.status)});
+
+        expect(verdictOf(changed.report)).toStrictEqual(verdictOf(unchanged.report));
+        expect([changed.changes, unchanged.changes]).toStrictEqual([[{
+          metric: 'eventLogSignature', status: 'changed', changes: ['sequenceChanged'], added: [], addedCount: 0, removed: [], removedCount: 0,
+        }], []]);
+      });
+
+      it('should name the first divergent event when both event logs can be read', async () => {
+        const baselineFile = writeEventLog('baseline-events.json', [navigation, request]);
+        const recentFile = path.relative(process.cwd(), writeEventLog('current-events.json', [navigation, consoleError, request]));
+        const {changes, html} = await compareEventLog({signature: 'baseline', file: baselineFile}, {signature: 'current', file: recentFile});
+
+        expect(changes).toStrictEqual([{
+          metric: 'eventLogSignature',
+          status: 'changed',
+          changes: ['added'],
+          added: ['console "error:<b>failed</b>"'],
+          addedCount: 1,
+          removed: [],
+          removedCount: 0,
+          baselineFile,
+          recentFile,
+          firstDivergence: {
+            index: 1, baseline: 'request "GET https://shop.com/api"', recent: 'console "error:<b>failed</b>"', baselineLength: 2, recentLength: 3,
+          },
+        }]);
+        expect({escaped: html.includes('error:&lt;b&gt;failed&lt;/b&gt;'), raw: html.includes('<b>failed</b>')}).toStrictEqual({escaped: true, raw: false});
+      });
+    });
+
     it('should classify small changes within the noise as noisy', async () => {
       for (const [index, input] of baselineInputs.entries()) {
         writeRun(`run-${index}.json`, buildRun(input));
@@ -884,73 +1038,171 @@ describe('Comparison presenter', () => {
       expect(openPage.changes).toStrictEqual([]);
     });
 
-    describe('event sequence', () => {
-      const navigation = {kind: 'navigation', text: 'https://shop.com/'};
-      const request = {kind: 'request', text: 'GET https://shop.com/api'};
-      const consoleError = {kind: 'console', text: 'error:failed'};
-      const openPageOf = (report: ComparisonReport) => report.steps.find(step => step.key === 'case|open page|0');
-
-      // Event log file next to the history, as the observer writes it with an `outputDir`
-      const writeEventLog = (file: string, entries: unknown[]) => {
-        const filePath = path.join(path.dirname(historyDir), file);
-        fs.writeFileSync(filePath, JSON.stringify(entries));
-        return filePath;
-      };
-
-      const writeBaseline = (eventLog: {signature: string; file?: string}) => {
-        for (const [index, input] of baselineInputs.entries()) {
-          writeRun(`run-${index}.json`, withEventLog(buildRun(input), eventLog));
-        }
-      };
-
-      it('should report a changed sequence without changing the verdict or the message', async () => {
-        const current = buildRun({...baselineInputs[0], start: 10_000, taskDuration: 2});
-        writeBaseline({signature: 'baseline'});
-        const {report: changed} = await runPresenter(withEventLog(current, {signature: 'current'}));
-        historyDir = path.join(path.dirname(historyDir), 'unchanged-history');
-        outputDir = path.join(path.dirname(historyDir), 'unchanged-report');
+    it('should write the same reports whether the runs carry snapshots or not', async () => {
+      vi.useFakeTimers({toFake: ['Date'], now: 50_000});
+      const compare = async (prepare: (chunks: ResultAccumulator[]) => ResultAccumulator[]) => {
+        fs.rmSync(historyDir, {recursive: true, force: true});
+        fs.rmSync(outputDir, {recursive: true, force: true});
         fs.mkdirSync(historyDir);
-        writeBaseline({signature: 'baseline'});
-        const {report: unchanged} = await runPresenter(withEventLog(current, {signature: 'baseline'}));
+        for (const [index, input] of baselineInputs.entries()) {
+          writeRun(`run-${index}.json`, prepare(buildRun(input)));
+        }
 
-        expect({message: changed.message, statuses: changed.steps.map(step => step.status)})
-          .toStrictEqual({message: unchanged.message, statuses: unchanged.steps.map(step => step.status)});
-        expect([openPageOf(changed)?.sequence, openPageOf(unchanged)?.sequence]).toStrictEqual([
-          {status: 'sequence-changed', current: 'current', baseline: 'baseline'},
-          {status: 'sequence-unchanged', current: 'baseline', baseline: 'baseline'},
-        ]);
+        const {report, html} = await runPresenter(prepare(buildRun({...baselineInputs[1], start: 10_000, taskDuration: 2})));
+        return {report: JSON.stringify(report), html};
+      };
+
+      const without = await compare(chunks => chunks);
+      const withSnapshotsReports = await compare(withSnapshots);
+      vi.useRealTimers();
+
+      expect(withSnapshotsReports).toStrictEqual(without);
+      expect(without.report).toContain('"status":"increased"');
+    });
+
+    it('should pull the history from the store before it is read', async () => {
+      const store = new HistoryStoreFixture();
+      store.pull.mockImplementation(async () => {
+        writeRun('run-0.json', buildRun(baselineInputs[0]));
       });
+      const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir, historyStore: store.store});
+      for (const chunk of buildRun({...baselineInputs[1], start: 10_000})) {
+        // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
+        await presenter.write(chunk);
+      }
 
-      it('should name the first divergent event when both event logs can be read', async () => {
-        const baselineFile = writeEventLog('baseline-events.json', [navigation, request]);
-        const currentFile = path.relative(process.cwd(), writeEventLog('current-events.json', [navigation, consoleError, request]));
-        writeBaseline({signature: 'baseline', file: baselineFile});
-        const {report} = await runPresenter(withEventLog(buildRun({...baselineInputs[0], start: 10_000}), {signature: 'current', file: currentFile}));
+      const report = await presenter.getReport();
 
-        expect(openPageOf(report)?.sequence?.firstDivergence).toStrictEqual({
-          index: 1,
-          baseline: request,
-          current: consoleError,
-          baselineLength: 2,
-          currentLength: 3,
-          description: 'Event 2 differs: baseline request "GET https://shop.com/api", current console "error:failed"',
+      expect({status: report?.status, baselineRuns: report?.baselineRuns.map(run => run.file)}).toStrictEqual({
+        status: 'low-confidence', baselineRuns: ['run-0.json'],
+      });
+      expect(store.pull.mock.calls).toStrictEqual([[historyDir]]);
+    });
+
+    it('should warn about a failing pull and compare against the local history', async () => {
+      const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+      const store = new HistoryStoreFixture();
+      store.pull.mockRejectedValue(new Error('remote unreachable'));
+      writeRun('run-0.json', buildRun(baselineInputs[0]));
+      const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir, historyStore: store.store});
+      for (const chunk of buildRun({...baselineInputs[1], start: 10_000})) {
+        // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
+        await presenter.write(chunk);
+      }
+
+      const closed = await presenter.close();
+      const report = await presenter.getReport();
+
+      expect({closed, status: report?.status, reports: fs.readdirSync(outputDir)}).toStrictEqual({
+        closed: true, status: 'low-confidence', reports: ['performance-comparison.html', 'performance-comparison.json'],
+      });
+      expect(warning.mock.calls).toStrictEqual([['Failed to pull the comparison history: Error: remote unreachable']]);
+      warning.mockRestore();
+    });
+
+    describe('history store push', () => {
+      const storedPresenter = async (store: HistoryStoreFixture, maxHistoryRuns = 200) => {
+        const presenter = new nativePresenters.comparisonPresenter({
+          historyDir, outputDir, historyStore: store.store, maxHistoryRuns,
+        });
+        for (const chunk of buildRun({...baselineInputs[0], start: 10_000})) {
+          // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
+          await presenter.write(chunk);
+        }
+
+        return {presenter, runFile: presenter['runFile']};
+      };
+
+      it('should push the written run before the report exists', async () => {
+        const store = new HistoryStoreFixture();
+        const seen: {written: boolean; report: boolean} = {written: false, report: false};
+        store.push.mockImplementation(async ({directory, written}) => {
+          seen.written = fs.existsSync(path.join(directory, written[0]!));
+          seen.report = fs.existsSync(path.join(outputDir, 'performance-comparison.json'));
+        });
+        const {presenter, runFile} = await storedPresenter(store);
+
+        expect(await presenter.close()).toBe(true);
+        expect({calls: store.push.mock.calls, seen}).toStrictEqual({
+          calls: [[{directory: historyDir, written: [runFile], deleted: []}]],
+          seen: {written: true, report: false},
         });
       });
 
-      it('should leave out the first divergent event without both event logs', async () => {
-        const baselineFile = writeEventLog('baseline-events.json', [navigation, request]);
-        writeBaseline({signature: 'baseline', file: baselineFile});
-        const {report} = await runPresenter(withEventLog(buildRun({...baselineInputs[0], start: 10_000}), {signature: 'current', file: path.join(path.dirname(historyDir), 'missing.json')}));
+      it('should push the names of the pruned records', async () => {
+        const store = new HistoryStoreFixture();
+        const files = [0, 1, 2].map(index => `performance-run-2026-01-01T00-00-0${index}.000Z.json`);
+        for (const [index, file] of files.entries()) {
+          writeRun(file, buildRun(baselineInputs[index]!));
+        }
 
-        expect(openPageOf(report)?.sequence).toStrictEqual({
-          status: 'sequence-changed', current: 'current', baseline: 'baseline', currentFile: path.join(path.dirname(historyDir), 'missing.json'), baselineFile,
+        const {presenter, runFile} = await storedPresenter(store, 2);
+        await presenter.close();
+
+        expect(store.push.mock.calls).toStrictEqual([[{directory: historyDir, written: [runFile], deleted: [files[1], files[0]]}]]);
+        expect(new Set(fs.readdirSync(historyDir))).toStrictEqual(new Set([files[2], runFile]));
+      });
+
+      it('should push even when the comparison throws', async () => {
+        const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+        const store = new HistoryStoreFixture();
+        const {presenter, runFile} = await storedPresenter(store);
+        Object.assign(presenter, {
+          async compare() {
+            throw new Error('broken comparison');
+          },
+        });
+
+        expect(await presenter.close()).toBe(false);
+        expect(store.push.mock.calls).toStrictEqual([[{directory: historyDir, written: [runFile], deleted: []}]]);
+        error.mockRestore();
+      });
+
+      it('should warn about a failing push and still write the reports', async () => {
+        const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+        const store = new HistoryStoreFixture();
+        store.push.mockRejectedValue(new Error('remote read-only'));
+        const {presenter} = await storedPresenter(store);
+
+        expect({closed: await presenter.close(), reports: fs.readdirSync(outputDir)}).toStrictEqual({
+          closed: true, reports: ['performance-comparison.html', 'performance-comparison.json'],
+        });
+        expect(warning.mock.calls).toStrictEqual([['Failed to push the comparison history: Error: remote read-only']]);
+        warning.mockRestore();
+      });
+
+      it('should push the deletion of a discarded run', async () => {
+        const store = new HistoryStoreFixture();
+        const {presenter, runFile} = await storedPresenter(store);
+
+        expect(await presenter.delete()).toBe(true);
+        expect({calls: store.push.mock.calls, history: fs.readdirSync(historyDir)}).toStrictEqual({
+          calls: [
+            [{directory: historyDir, written: [runFile], deleted: []}],
+            [{directory: historyDir, written: [], deleted: [runFile]}],
+          ],
+          history: [],
         });
       });
 
-      it('should not compare the sequence without a baseline', async () => {
-        const {report} = await runPresenter(withEventLog(buildRun(baselineInputs[0]), {signature: 'current'}));
+      it('should not push on delete without writes', async () => {
+        const store = new HistoryStoreFixture();
+        const presenter = new nativePresenters.comparisonPresenter({historyDir, outputDir, historyStore: store.store});
 
-        expect({status: report.status, sequences: report.steps.map(step => step.sequence)}).toStrictEqual({status: 'no-baseline', sequences: report.steps.map(() => undefined)});
+        expect(await presenter.delete()).toBe(true);
+        expect(store.push.mock.calls).toStrictEqual([]);
+      });
+
+      it('should warn about a failing push of a deletion and still delete', async () => {
+        const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+        const store = new HistoryStoreFixture();
+        store.push.mockRejectedValue(new Error('remote read-only'));
+        const {presenter} = await storedPresenter(store);
+
+        expect({deleted: await presenter.delete(), history: fs.readdirSync(historyDir), warnings: warning.mock.calls.length}).toStrictEqual({
+          deleted: true, history: [], warnings: 2,
+        });
+        warning.mockRestore();
       });
     });
   });

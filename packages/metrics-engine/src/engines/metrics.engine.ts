@@ -3,6 +3,7 @@ import {
   type HookOrder,
   type TargetMetric,
   type AppliedConditions,
+  type SnapshotOptions,
   Logger,
 } from '@test-metrics/core';
 import {
@@ -39,6 +40,11 @@ export class MetricsEngine {
   private browserOptions: ProjectSettings = {};
 
   /**
+   * @param snapshotOptions whether observers may record snapshots, disabled by default
+   */
+  constructor(private readonly snapshotOptions?: SnapshotOptions) {}
+
+  /**
    * Starts client
    *
    * @param browser which client to setup
@@ -50,7 +56,7 @@ export class MetricsEngine {
 
     switch (browser) {
       case 'chromium': {
-        this.browser = new ChromiumClient(this.browserOptions, conditions);
+        this.browser = new ChromiumClient(this.browserOptions, conditions, this.snapshotOptions);
         break;
       }
 

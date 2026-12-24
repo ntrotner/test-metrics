@@ -48,7 +48,7 @@ function flat(kind: MetricSummary['kind'], value: number, observations: number):
  */
 function record(id: string, startedAt: number): Record<string, unknown> {
   return {
-    version: 1, id, file: `${id}.json`, startedAt, conditions: 'unthrottled', entities: {
+    version: 2, id, file: `${id}.json`, startedAt, conditions: 'unthrottled', entities: {
       case: {
         key: 'case', kind: 'test', testId: 'case', testName: 'checkout', order: 0, duration: 10, metrics: {entityDuration: flat('cumulative', 10, 1)},
       },
@@ -84,17 +84,15 @@ describe('Comparison guards', () => {
     });
 
     const valid = record('run', 1);
-    const withEventLog = (eventLog: unknown) => ({
-      ...valid, entities: {
-        case: {
-          key: 'case', testName: 'checkout', metrics: {}, eventLog,
-        },
-      },
-    });
     it.each([
       ['null', null],
       ['a list', [valid]],
-      ['another version', {...valid, version: 2}],
+      ['another version', {...valid, version: 1}],
+      ['a shard that starts at 0', {...valid, shard: {current: 0, total: 2}}],
+      ['a shard beyond the total', {...valid, shard: {current: 3, total: 2}}],
+      ['a shard that is no integer', {...valid, shard: {current: 1.5, total: 2}}],
+      ['a shard without total', {...valid, shard: {current: 1}}],
+      ['a partial flag that is false', {...valid, partial: false}],
       ['an id that is no string', {...valid, id: 1}],
       ['a file that is no string', {...valid, file: undefined}],
       ['a start that is no number', {...valid, startedAt: '1'}],
@@ -116,20 +114,86 @@ describe('Comparison guards', () => {
           },
         },
       }],
-      ['an event log that is no object', withEventLog('abc')],
-      ['an event log without signature', withEventLog({file: 'step.json'})],
-      ['an event log file that is no string', withEventLog({signature: 'abc', file: 1})],
-      ['an event log amount that is no number', withEventLog({signature: 'abc', totalEvents: '3'})],
+      ['signatures that are no strings', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, signatures: {'storeActions:sequence': ['a']},
+          },
+        },
+      }],
+      ['signatures that are null', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, signatures: null,
+          },
+        },
+      }],
+      ['snapshots that are no object', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, snapshots: 'x',
+          },
+        },
+      }],
+      ['snapshots of a target that are no object', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, snapshots: {target: 1},
+          },
+        },
+      }],
     ])('should reject %s', (_, value) => {
       expect(isRunRecord(value)).toBe(false);
     });
 
-    it('should accept a record with an event log', () => {
-      expect(isRunRecord(withEventLog({signature: 'abc', file: 'step.json', totalEvents: 3}))).toBe(true);
+    const withSnapshots = (snapshots: unknown) => ({
+      ...valid, entities: {
+        case: {
+          key: 'case', testName: 'checkout', metrics: {}, snapshots,
+        },
+      },
+    });
+    it.each([
+      ['a snapshot that is no JSON value', {page: {cart: {total: Number.NaN}}}],
+      ['a snapshot holding a function', {page: {onClick() {}}}],
+      ['a snapshot with a reserved key inside', JSON.parse('{"page": {"user": {"__proto__": {"admin": true}}}}')],
+      ['a snapshot with a reserved name', JSON.parse('{"page": {"constructor": 1}}')],
+      ['snapshots of a reserved target', JSON.parse('{"__proto__": {"cart": 1}}')],
+      ['a snapshot with an empty name', {page: {'': 1}}],
+    ])('should reject a record with %s', (_, snapshots) => {
+      expect(isRunRecord(withSnapshots(snapshots))).toBe(false);
+    });
+
+    it('should accept an entity with snapshots per target', () => {
+      expect(isRunRecord({
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, snapshots: {page: {cart: {items: [1, 2]}, user: null}},
+          },
+        },
+      })).toBe(true);
     });
 
     it('should accept a record without conditions', () => {
       expect(isRunRecord({...valid, conditions: undefined})).toBe(true);
+    });
+
+    it('should accept an entity with signatures', () => {
+      expect(isRunRecord({
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, signatures: {'storeActions:sequence': 'a,b', 'storeActions:payloadDigest': 'digest'},
+          },
+        },
+      })).toBe(true);
+    });
+
+    it('should accept a record of a shard and a partial merge', () => {
+      expect([
+        isRunRecord({...valid, shard: {current: 2, total: 3}}),
+        isRunRecord({...valid, shard: {current: 1, total: 1}}),
+        isRunRecord({...valid, partial: true}),
+      ]).toStrictEqual([true, true, true]);
     });
   });
 });

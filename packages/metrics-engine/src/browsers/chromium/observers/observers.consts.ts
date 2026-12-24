@@ -1,6 +1,12 @@
 import {
+  AppStateObserver,
+} from './app-state/app-state.observer';
+import {
   AllPerformanceMetricsObserver,
 } from './all-performance-metrics/all-performance-metrics.observer';
+import {
+  CoverageObserver,
+} from './coverage/coverage.observer';
 import {
   CpuProfilerObserver,
 } from './cpu-profiler/cpu-profiler.observer';
@@ -41,6 +47,9 @@ import {
   ResourceTimingObserver,
 } from './resource-timing/resource-timing.observer';
 import {
+  StoreActionsObserver,
+} from './store-actions/store-actions.observer';
+import {
   TraceCaptureObserver,
 } from './trace-capture/trace-capture.observer';
 import {
@@ -58,6 +67,8 @@ import {
 
 export const nativeChromiumObservers = {
   allPerformanceMetrics: AllPerformanceMetricsObserver,
+  appState: AppStateObserver,
+  coverage: CoverageObserver,
   cpuProfiler: CpuProfilerObserver,
   eventLog: EventLogObserver,
   heapDiff: HeapDiffObserver,
@@ -71,6 +82,7 @@ export const nativeChromiumObservers = {
   networkActivity: NetworkActivityObserver,
   requestTiming: RequestTimingObserver,
   resourceTiming: ResourceTimingObserver,
+  storeActions: StoreActionsObserver,
   totalJsHeapSize: TotalJsHeapSizeObserver,
   traceCapture: TraceCaptureObserver,
   usedJsHeapSize: UsedJsHeapSizeObserver,
