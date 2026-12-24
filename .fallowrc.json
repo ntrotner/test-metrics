@@ -22,6 +22,54 @@
       "members": ["name", "capabilities", "onStart", "onSampling", "onStop"]
     }
   ],
+  "boundaries": {
+    "zones": [
+      {
+        "name": "metrics-engine-tests",
+        "patterns": [
+          "packages/metrics-engine/src/**/*.spec.ts",
+          "packages/metrics-engine/src/**/*.fixture.ts",
+          "packages/metrics-engine/src/fixtures.ts"
+        ]
+      },
+      {"name": "core", "patterns": ["packages/core/**"]},
+      {"name": "metrics-engine", "patterns": ["packages/metrics-engine/**"]},
+      {"name": "presenters", "patterns": ["packages/presenters/**"]},
+      {"name": "playwright-performance-reporter", "patterns": ["packages/playwright-performance-reporter/**"]}
+    ],
+    "rules": [
+      {"from": "core", "allow": []},
+      {"from": "metrics-engine", "allow": ["core"]},
+      {"from": "metrics-engine-tests", "allow": ["core", "metrics-engine", "presenters"]},
+      {"from": "presenters", "allow": ["core"]},
+      {
+        "from": "playwright-performance-reporter",
+        "allow": ["core", "metrics-engine", "metrics-engine-tests", "presenters"]
+      }
+    ],
+    "coverage": {
+      "requireAllFiles": true,
+      "allowUnmatched": ["scripts/**", "example/**", "vitest.config.ts", "xo.config.ts"]
+    }
+  },
+  "bannedDependencies": {
+    "@playwright/*": {
+      "reason": "Only the published packages may use Playwright",
+      "zones": ["core", "metrics-engine", "metrics-engine-tests", "presenters"]
+    },
+    "playwright": {
+      "reason": "Only the published packages may use Playwright",
+      "zones": ["core", "metrics-engine", "metrics-engine-tests", "presenters"]
+    },
+    "playwright-core": {
+      "reason": "Only the published packages may use Playwright",
+      "zones": ["core", "metrics-engine", "metrics-engine-tests", "presenters"]
+    },
+    "playwright-performance-reporter": {
+      "reason": "A private package never depends on a published one",
+      "zones": ["core", "metrics-engine", "metrics-engine-tests", "presenters"]
+    }
+  },
   "rules": {
     "unresolved-imports": "error",
     "unlisted-dependencies": "error",
@@ -54,7 +102,7 @@
     "complexity-cognitive": "error",
     "complexity-crap": "error",
     "complexity-file-lines": "error",
-    "boundary-violation": "warn",
+    "boundary-violation": "error",
     "route-collision": "warn",
     "dynamic-segment-name-conflict": "warn"
   }
