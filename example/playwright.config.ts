@@ -1,7 +1,7 @@
 import {defineConfig, devices} from '@playwright/test';
 import type {Options} from 'playwright-performance-reporter';
 import {nativeChromiumObservers, nativePresenters} from 'playwright-performance-reporter';
-import {PageSummary} from './snapshot-observer';
+import {pageSummary} from './snapshot-observer';
 
 const comparisonPresenter = new nativePresenters.comparisonPresenter({
   historyDir: './performance-history',
@@ -14,7 +14,7 @@ const comparisonPresenter = new nativePresenters.comparisonPresenter({
 const PlaywrightPerformanceReporterOptions: Options = {
   deleteOnFailure: false,
   maxListeners: 10,
-  // Lets the PageSummary observer record its JSON snapshot next to the metrics of each step
+  // Lets the pageSummary observer record its JSON snapshot next to the metrics of each step
   snapshots: {enabled: true},
   presenters: [
     new nativePresenters.jsonChunkPresenter({outputDir: './', outputFile: 'example-json-writer.json'}),
@@ -58,7 +58,7 @@ const PlaywrightPerformanceReporterOptions: Options = {
           new nativeChromiumObservers.traceCapture({outputDir: './traces'}),
           new nativeChromiumObservers.longAnimationFrames(),
           new nativeChromiumObservers.networkActivity({har: {outputDir: './har', filePrefix: 'step'}}),
-          new PageSummary()
+          pageSummary
         ],
       },
       sampling: {
