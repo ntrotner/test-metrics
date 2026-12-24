@@ -51,6 +51,12 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
   private readonly runningTraces = new WeakMap<CDP.Client, RunningTrace>();
 
   /**
+   * Clients whose disconnect is already listened to. A client in fixture mode cannot remove listeners,
+   * so there is one per client instead of one per trace.
+   */
+  private readonly watchedClients = new WeakSet<CDP.Client>();
+
+  /**
    * Counter to keep file names unique within the same millisecond
    */
   private fileCounter = 0;
@@ -70,8 +76,12 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
     }
 
     const {promise: ended, resolve: markEnded} = Promise.withResolvers<void>();
-    const runningTrace: RunningTrace = {ended, markEnded};
+    const {promise: disconnected, resolve: markDisconnected} = Promise.withResolvers<void>();
+    const runningTrace: RunningTrace = {
+      ended, markEnded, disconnected, markDisconnected,
+    };
     this.runningTraces.set(developmentTools, runningTrace);
+    this.watchDisconnect(developmentTools);
     try {
       await developmentTools.Tracing.start({
         traceConfig: {includedCategories: this.getCategories()},
@@ -100,7 +110,7 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
     }
 
     try {
-      const {stream, dataLossOccurred} = await this.endTracing(developmentTools);
+      const {stream, dataLossOccurred} = await this.endTracing(developmentTools, runningTrace);
       // Chrome stopped tracing, so the next trace can start while this one is written
       this.releaseTrace(developmentTools, runningTrace);
       if (!stream) {
@@ -174,8 +184,9 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
    * The command and the completion are awaited together, so neither can reject unhandled if the other one fails first.
    *
    * @param client CDP client of the target
+   * @param runningTrace trace to end
    */
-  private async endTracing(client: CDP.Client): Promise<Protocol.Tracing.TracingCompleteEvent> {
+  private async endTracing(client: CDP.Client, runningTrace: RunningTrace): Promise<Protocol.Tracing.TracingCompleteEvent> {
     const {promise: completed, resolve, reject} = Promise.withResolvers<Protocol.Tracing.TracingCompleteEvent>();
     const unsubscribe = client.Tracing.tracingComplete(resolve);
     const timeout = setTimeout(() => {
@@ -183,12 +194,41 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
     }, tracingCompleteTimeoutInMilliseconds);
 
     try {
-      const [, event] = await Promise.all([client.Tracing.end(), completed]);
+      const [, event] = await Promise.all([
+        client.Tracing.end(),
+        Promise.race([completed, this.failOnDisconnect(runningTrace)]),
+      ]);
       return event;
     } finally {
       clearTimeout(timeout);
       unsubscribe();
     }
+  }
+
+  /**
+   * Reject once the target of the trace disconnects
+   *
+   * @param runningTrace trace that is ending
+   */
+  private async failOnDisconnect(runningTrace: RunningTrace): Promise<never> {
+    await runningTrace.disconnected;
+    throw new Error('Target disconnected before the trace was completed');
+  }
+
+  /**
+   * Tell the trace that runs on the target when its connection closes
+   *
+   * @param client CDP client of the target
+   */
+  private watchDisconnect(client: CDP.Client): void {
+    if (this.watchedClients.has(client)) {
+      return;
+    }
+
+    this.watchedClients.add(client);
+    client.on('disconnect', () => {
+      this.runningTraces.get(client)?.markDisconnected();
+    });
   }
 
   /**

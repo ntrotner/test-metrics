@@ -12,6 +12,8 @@ export type SendCallback = (error: boolean, response?: unknown) => void;
 export class ChromiumCDPFixture {
   public send = vi.fn();
 
+  public on = vi.fn<(event: string, listener: () => void) => void>();
+
   public HeapProfiler = {
     addHeapSnapshotChunk: vi.fn(),
     takeHeapSnapshot: vi.fn().mockReturnValue(Promise.resolve(true)),
@@ -77,6 +79,17 @@ export class ChromiumCDPFixture {
     read: vi.fn().mockReturnValue(Promise.resolve({data: '', eof: true})),
     close: vi.fn().mockReturnValue(Promise.resolve({})),
   };
+
+  /**
+   * Call the listeners of `disconnect`, like the client does when its connection closes
+   */
+  public disconnect(): void {
+    for (const [event, listener] of this.on.mock.calls) {
+      if (event === 'disconnect') {
+        listener();
+      }
+    }
+  }
 
   /**
    * The fixture as the CDP client it stands in for, to pass it to an observer or plugin

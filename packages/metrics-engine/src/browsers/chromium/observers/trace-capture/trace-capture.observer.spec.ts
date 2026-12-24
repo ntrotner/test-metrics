@@ -219,6 +219,45 @@ describe('Trace capture observer', () => {
     await expect(observer.onStart({}, client)).resolves.toBeUndefined();
   });
 
+  it('should fail the stop at once if the target disconnects before Chrome completes the trace', async () => {
+    vi.useFakeTimers();
+    const observer = new nativeChromiumObservers.traceCapture({outputDir});
+    await observer.onStart({}, client);
+
+    const stop = observer.onStop({}, client);
+    // Tracing.end() is answered before the connection closes
+    await vi.advanceTimersByTimeAsync(0);
+    mockClient.disconnect();
+    await expect(stop).rejects.toThrow('Target disconnected before the trace was completed');
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('should fail the stop at once if the target disconnected while the trace was running', async () => {
+    vi.useFakeTimers();
+    const observer = new nativeChromiumObservers.traceCapture({outputDir});
+    await observer.onStart({}, client);
+    mockClient.disconnect();
+
+    await expect(observer.onStop({}, client)).rejects.toThrow('Target disconnected before the trace was completed');
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('should listen for the disconnect of a target once over several traces', async () => {
+    const observer = new nativeChromiumObservers.traceCapture({outputDir, compress: false});
+    completeWith([{data: '{"traceEvents":[]}'}]);
+
+    await observer.onStart({}, client);
+    await observer.onStop({}, client);
+    await observer.onStart({}, client);
+    const stop = observer.onStop({}, client);
+    mockClient.disconnect();
+
+    await expect(stop).rejects.toThrow('Target disconnected before the trace was completed');
+    expect(mockClient.on).toHaveBeenCalledTimes(1);
+  });
+
   it('should allow a new start after a failed start', async () => {
     const observer = new nativeChromiumObservers.traceCapture({outputDir});
     mockClient.Tracing.start.mockRejectedValueOnce(new Error('Tracing is already started'));
