@@ -103,6 +103,7 @@ Chromium and Playwright create objects of their own while a flow runs, also on a
   | `InternalNode` | Internals of Blink without a class of the page, created along with whatever the page does |
   | `PerformanceEventTiming` | The performance timeline buffers an entry per input event |
   | `PerformanceResourceTiming` | The performance timeline buffers an entry per loaded resource |
+  | `PerformanceLongAnimationFrameTiming` | The performance timeline buffers an entry per frame that took over 50 ms, as happens on a busy machine |
   | `PerformancePaintTiming` | The paints of the page, which may happen after the first snapshot |
   | `LargestContentfulPaint` | An entry per larger element painted, which depends on when the page paints |
   | `InteractionContentfulPaint` | The same for the paints that follow an interaction |

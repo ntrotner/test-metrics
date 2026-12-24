@@ -14,6 +14,8 @@ export const excludedNatives: ReadonlySet<string> = new Set([
   'PerformanceEventTiming',
   // The performance timeline buffers an entry per loaded resource, so every fetch of a flow adds one
   'PerformanceResourceTiming',
+  // The performance timeline buffers an entry per frame that took over 50 ms, which a busy machine adds to any flow
+  'PerformanceLongAnimationFrameTiming',
   // The performance timeline keeps the paints of the page, which may happen after the first snapshot
   'PerformancePaintTiming',
   // The performance timeline keeps an entry per larger element painted, which depends on when the page paints

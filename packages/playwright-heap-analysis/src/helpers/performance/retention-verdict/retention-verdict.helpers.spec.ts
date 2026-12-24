@@ -25,7 +25,15 @@ describe('Retention verdict helpers', () => {
   });
 
   it('should skip the natives of the engine, but count an object with such a name', () => {
-    const names = ['InternalNode', 'PerformanceEventTiming', 'PerformanceResourceTiming', 'PerformancePaintTiming', 'LargestContentfulPaint', 'InteractionContentfulPaint'];
+    const names = [
+      'InternalNode',
+      'PerformanceEventTiming',
+      'PerformanceResourceTiming',
+      'PerformanceLongAnimationFrameTiming',
+      'PerformancePaintTiming',
+      'LargestContentfulPaint',
+      'InteractionContentfulPaint',
+    ];
 
     expect(countRetainedObjects(heapSnapshotJson([
       ...names.map(name => ({name, type: 'native', detached: true})),
