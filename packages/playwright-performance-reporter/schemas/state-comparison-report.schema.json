@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "StateChange": {
+      "description": "Value of a path in the baseline and in the current run",
+      "properties": {
+        "after": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "before",
+        "after"
+      ],
+      "type": "object"
+    },
+    "StateComparisonReport": {
+      "description": "Report of a state comparison, the entries without a difference are left out",
+      "properties": {
+        "baselineCreated": {
+          "type": "boolean"
+        },
+        "baselineInvalid": {
+          "description": "Structural reason why the baseline could not be used, never a value of it",
+          "type": "string"
+        },
+        "baselineUpdated": {
+          "type": "boolean"
+        },
+        "entries": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StateDiff"
+          },
+          "type": "object"
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "version": {
+          "const": 1,
+          "type": "number"
+        }
+      },
+      "required": [
+        "version",
+        "failed",
+        "baselineCreated",
+        "baselineUpdated",
+        "entries"
+      ],
+      "type": "object"
+    },
+    "StateDiff": {
+      "description": "Paths that differ between a baseline and the current state, each record sorted by path",
+      "properties": {
+        "added": {
+          "$ref": "#/$defs/StateSnapshot"
+        },
+        "changed": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StateChange"
+          },
+          "type": "object"
+        },
+        "removed": {
+          "$ref": "#/$defs/StateSnapshot"
+        }
+      },
+      "required": [
+        "added",
+        "removed",
+        "changed"
+      ],
+      "type": "object"
+    },
+    "StateSnapshot": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Flattened application state of one test or step, leaf path to its value as a string",
+      "type": "object"
+    }
+  },
+  "$id": "https://unpkg.com/playwright-performance-reporter/schemas/state-comparison-report.schema.json",
+  "$ref": "#/$defs/StateComparisonReport",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "JSON file of stateComparisonPresenter: the paths of the application state that differ from the baseline, versioned by version"
+}

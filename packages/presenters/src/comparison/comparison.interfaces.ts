@@ -373,13 +373,10 @@ export type MetricComparison = {
 };
 
 /**
- * Verdict of a signature metric of an entity, e.g. the dispatched store actions, which never changes the status of a step:
+ * Verdict of a signature metric of a test or step, e.g. the dispatched store actions, which never changes the status of a step:
  * the mode of the recent runs against the mode of the baseline
  */
-export type SignatureComparison = SignatureDiff & {
-  entityKey: string;
-  entityName: string;
-
+export type SignatureVerdict = SignatureDiff & {
   /**
    * Metric of the sequence, see `signatureMetrics`
    */
@@ -395,6 +392,14 @@ export type SignatureComparison = SignatureDiff & {
    * File with the entries of the changed recent sequence, of the latest run with it, if one was written
    */
   recentFile?: string | undefined;
+};
+
+/**
+ * Verdict of a signature metric with the test or step it belongs to
+ */
+export type SignatureComparison = SignatureVerdict & {
+  entityKey: string;
+  entityName: string;
 };
 
 /**
@@ -465,5 +470,5 @@ export type StepComparison = ComparisonEntity & {
   /**
    * Signature metrics of the test or step that are not unchanged, without any effect on its status
    */
-  signatureChanges?: Array<Omit<SignatureComparison, 'entityKey' | 'entityName'>> | undefined;
+  signatureChanges?: SignatureVerdict[] | undefined;
 };

@@ -41,6 +41,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Measure specs without `test.step()` | `steps: {categories: ['pw:api'], titlePattern: 'Navigate to *'}` | Playwright API calls, `expect`, fixtures or hooks become measured steps |
 | Parallel workers | `debuggingPort: {perWorker: true}` or `mode: 'fixture'` | See [Modes](#modes) |
 | Sharding (`--shard=i/n`) | Port mode: every shard keeps `comparisonPresenter` and `jsonAggregatePresenter`, then `npx playwright-performance-reporter merge <dir...> --history <dir>` (or `mergeShards()`). Fixture mode: `--reporter=blob` + `npx playwright merge-reports` | One aggregate, comparison, summary and history record of the whole suite; see [Sharding](#sharding) |
+| Read the JSON files in another tool or language | The JSON Schemas in `playwright-performance-reporter/schemas/` | Validate a report or history record, notice a format change |
 | Anything else over CDP | A class implementing `ChromiumMetricObserver` or `PresenterWriter` | Custom metrics and output formats |
 | App data next to the metrics (store state, action list) | `snapshots: {enabled: true}`, a custom observer calling `snapshots.recordSnapshot(name, value)` | Named JSON per target in chunks, aggregate and the compact history; see [references/observers.md](references/observers.md#snapshots) |
 
@@ -141,7 +142,7 @@ export default defineConfig({
 | State comparison JSON and `.md` (`stateComparisonPresenter`) | Added, removed and changed `appState` paths per test and step against the baseline, `failed`, `baselineInvalid` |
 | HAR, traces, heap snapshots | Files written by observers, linked from `chartPresenter` and `waterfallPresenter` |
 
-How to query them: [references/reports.md](references/reports.md). Step by step from a failing pipeline to the commit and the cause: [references/investigating.md](references/investigating.md).
+Every JSON file has a JSON Schema in the package (`playwright-performance-reporter/schemas/`: `chunk`, `aggregate`, `timeline-data`, `comparison-report`, `statistics-report`, `run-record`, each `<name>.schema.json`); validate a file against it before trusting a script that reads it. How to query and validate them: [references/reports.md](references/reports.md). Step by step from a failing pipeline to the commit and the cause: [references/investigating.md](references/investigating.md).
 
 ## Common problems
 

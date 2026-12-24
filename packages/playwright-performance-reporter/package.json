@@ -15,7 +15,14 @@
     "./fixture": {
       "types": "./lib/worker/index.d.ts",
       "default": "./lib/worker/index.js"
-    }
+    },
+    "./schemas/aggregate.schema.json": "./schemas/aggregate.schema.json",
+    "./schemas/chunk.schema.json": "./schemas/chunk.schema.json",
+    "./schemas/comparison-report.schema.json": "./schemas/comparison-report.schema.json",
+    "./schemas/run-record.schema.json": "./schemas/run-record.schema.json",
+    "./schemas/state-comparison-report.schema.json": "./schemas/state-comparison-report.schema.json",
+    "./schemas/statistics-report.schema.json": "./schemas/statistics-report.schema.json",
+    "./schemas/timeline-data.schema.json": "./schemas/timeline-data.schema.json"
   },
   "types": "./lib/index.d.ts",
   "bin": {
@@ -23,7 +30,8 @@
   },
   "files": [
     "lib/**/*",
-    "skills/**/*"
+    "skills/**/*",
+    "schemas/**/*"
   ],
   "scripts": {
     "build": "tsdown"
@@ -64,6 +72,7 @@
     "@test-metrics/core": "workspace:*",
     "@test-metrics/metrics-engine": "workspace:*",
     "@test-metrics/presenters": "workspace:*",
+    "ajv": "^8.20.0",
     "devtools-protocol": "0.0.1769413",
     "tsdown": "^0.23.10",
     "vitest": "^5.1.2"

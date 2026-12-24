@@ -1,0 +1,239 @@
+{
+  "$defs": {
+    "AppliedConditions": {
+      "description": "Validated conditions with the network profile resolved",
+      "properties": {
+        "cpuSlowdown": {
+          "type": "number"
+        },
+        "description": {
+          "description": "Human readable summary, identical for identical conditions",
+          "type": "string"
+        },
+        "disableCache": {
+          "type": "boolean"
+        },
+        "network": {
+          "properties": {
+            "downloadKilobitsPerSecond": {
+              "description": "Maximal download throughput in kilobits per second (1 kbit = 1024 bit)",
+              "type": "number"
+            },
+            "latencyInMilliseconds": {
+              "description": "Added round trip latency of every request in milliseconds",
+              "type": "number"
+            },
+            "name": {
+              "description": "Name of the preset, or `custom`",
+              "type": "string"
+            },
+            "offline": {
+              "type": "boolean"
+            },
+            "uploadKilobitsPerSecond": {
+              "description": "Maximal upload throughput in kilobits per second (1 kbit = 1024 bit)",
+              "type": "number"
+            }
+          },
+          "required": [
+            "downloadKilobitsPerSecond",
+            "latencyInMilliseconds",
+            "name",
+            "offline",
+            "uploadKilobitsPerSecond"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "cpuSlowdown",
+        "disableCache",
+        "description"
+      ],
+      "type": "object"
+    },
+    "Metric": {
+      "description": "Metrics of one observation by name: numbers and strings, and arrays or objects of details for observers such as networkActivity and resourceTiming",
+      "type": "object"
+    },
+    "ResultAccumulator": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "$ref": "#/$defs/TestPerformance"
+        },
+        "type": "object"
+      },
+      "description": "Accumulator for results that could be deep merged",
+      "type": "object"
+    },
+    "Snapshot": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/Snapshot"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/Snapshot"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "JSON value an observer attaches to a test or step next to its numeric metrics, e.g. a store state. Only what survives `JSON.stringify` unchanged: no functions, `undefined`, non-finite numbers or class instances."
+    },
+    "SnapshotMap": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Snapshot"
+      },
+      "description": "Snapshots of one target by their name",
+      "type": "object"
+    },
+    "TargetMetric": {
+      "description": "Metric type specific for targets",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "devtoolsFrontendUrl": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "metric": {
+          "$ref": "#/$defs/Metric"
+        },
+        "snapshots": {
+          "$ref": "#/$defs/SnapshotMap",
+          "description": "Snapshots recorded by the observers, only set if at least one was accepted"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "webSocketDebuggerUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric"
+      ],
+      "type": "object"
+    },
+    "TestExecution": {
+      "description": "Execution of a test. Every repeat has its own test id, while the name stays the same.",
+      "properties": {
+        "repeatEachIndex": {
+          "description": "Index of the repeat with `repeatEach`, starting at 0",
+          "type": "number"
+        },
+        "retry": {
+          "description": "Retry of a failed execution, 0 for the first attempt",
+          "type": "number"
+        }
+      },
+      "required": [
+        "repeatEachIndex",
+        "retry"
+      ],
+      "type": "object"
+    },
+    "TestPerformance": {
+      "description": "Metrics for a test suite",
+      "properties": {
+        "conditions": {
+          "$ref": "#/$defs/AppliedConditions",
+          "description": "Throttling the test was measured under, only set on the test itself if configured"
+        },
+        "endMeasurement": {
+          "description": "Unix timestamp of end of capture",
+          "type": "number"
+        },
+        "endMeasurementOffset": {
+          "description": "Amount of milliseconds between metric trigger and when it was measured",
+          "type": "number"
+        },
+        "execution": {
+          "$ref": "#/$defs/TestExecution",
+          "description": "Execution of the test, e.g. with `repeatEach`. Only set on the test itself, at its start."
+        },
+        "metadata": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Information about the run, e.g. commit and machine. Only set on the test itself, at its start.",
+          "type": "object"
+        },
+        "name": {
+          "description": "Name of step",
+          "type": "string"
+        },
+        "samplingMetrics": {
+          "description": "Metrics gathered from the extractors in sampling mode",
+          "items": {
+            "$ref": "#/$defs/TargetMetric"
+          },
+          "type": "array"
+        },
+        "startMeasurement": {
+          "description": "Unix timestamp of start of capture",
+          "type": "number"
+        },
+        "startMeasurementOffset": {
+          "description": "Amount of milliseconds between metric trigger and when it was measured",
+          "type": "number"
+        },
+        "startMetrics": {
+          "description": "Metrics gathered from the extractors",
+          "items": {
+            "$ref": "#/$defs/TargetMetric"
+          },
+          "type": "array"
+        },
+        "stopMetrics": {
+          "description": "Metrics gathered from the extractors",
+          "items": {
+            "$ref": "#/$defs/TargetMetric"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "endMeasurement",
+        "name",
+        "samplingMetrics",
+        "startMeasurement",
+        "startMetrics",
+        "stopMetrics"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://unpkg.com/playwright-performance-reporter/schemas/chunk.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "File of jsonChunkPresenter, format version 1: an array of chunks, each keyed by test name and then by test or step name",
+  "items": {
+    "$ref": "#/$defs/ResultAccumulator"
+  },
+  "type": "array",
+  "x-format-version": 1
+}

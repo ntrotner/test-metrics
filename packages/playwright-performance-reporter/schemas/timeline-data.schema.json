@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "TimelineDataPoint": {
+      "description": "Data point for timeline visualization",
+      "properties": {
+        "execution": {
+          "description": "Identifier of the single test execution this data point belongs to. Playwright gives every execution, including every repeat, its own id, so data points of different executions can be plotted as separate lines instead of one aggregated timeline.",
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Name of the test this data point belongs to.",
+          "type": "string"
+        },
+        "timestamp": {
+          "description": "Milliseconds since the start of the execution",
+          "type": "number"
+        },
+        "values": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "labels",
+        "name",
+        "execution",
+        "timestamp",
+        "values"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://unpkg.com/playwright-performance-reporter/schemas/timeline-data.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "File of timelineDataPresenter, format version 1: an array of data points, each with the numeric metrics of one measurement and the execution it belongs to",
+  "items": {
+    "$ref": "#/$defs/TimelineDataPoint"
+  },
+  "type": "array",
+  "x-format-version": 1
+}

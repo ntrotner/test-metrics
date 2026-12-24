@@ -7,7 +7,7 @@ import {
   signatureLabels,
 } from './comparison.consts';
 import {
-  type SignatureComparison,
+  type SignatureVerdict,
 } from './comparison.interfaces';
 
 /**
@@ -28,7 +28,7 @@ function describeEntries(verb: string, entries: readonly string[], count: number
  * @param divergence first entry where the sequences differ
  * @param comparison verdict it belongs to
  */
-function describeDivergence(divergence: SignatureDivergence, comparison: Pick<SignatureComparison, 'changes' | 'addedCount' | 'removedCount'>): string {
+function describeDivergence(divergence: SignatureDivergence, comparison: Pick<SignatureVerdict, 'changes' | 'addedCount' | 'removedCount'>): string {
   const {index, baseline = endOfLogLabel, recent = endOfLogLabel} = divergence;
   const extent = comparison.changes.includes('reordered') ? 'reordered' : `+${comparison.addedCount}, -${comparison.removedCount}`;
   return `event ${index + 1} differs, baseline ${baseline}, current ${recent} (${extent})`;
@@ -40,7 +40,7 @@ function describeDivergence(divergence: SignatureDivergence, comparison: Pick<Si
  * @param change kind of the change
  * @param comparison verdict it belongs to
  */
-function describeChange(change: SignatureChange, comparison: Omit<SignatureComparison, 'entityKey' | 'entityName'>): string {
+function describeChange(change: SignatureChange, comparison: SignatureVerdict): string {
   switch (change) {
     case 'added': {
       return describeEntries(change, comparison.added, comparison.addedCount);
@@ -70,7 +70,7 @@ function describeChange(change: SignatureChange, comparison: Omit<SignatureCompa
  *
  * @param comparison verdict of the signature metric
  */
-export function describeSignatureChange(comparison: Omit<SignatureComparison, 'entityKey' | 'entityName'>): string {
+export function describeSignatureChange(comparison: SignatureVerdict): string {
   const label = signatureLabels.get(comparison.metric) ?? comparison.metric;
   if (comparison.status !== 'changed') {
     return `${label}: ${comparison.status}`;

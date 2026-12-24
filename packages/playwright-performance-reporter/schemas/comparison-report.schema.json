@@ -1,0 +1,591 @@
+{
+  "$defs": {
+    "ComparisonReport": {
+      "description": "Machine readable comparison report",
+      "properties": {
+        "baselineRuns": {
+          "items": {
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "startedAt"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "conditions": {
+          "description": "Throttling of the current run. Only runs measured under the same conditions are compared.",
+          "type": "string"
+        },
+        "currentRun": {
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "startedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "file",
+            "startedAt"
+          ],
+          "type": "object"
+        },
+        "excludedRuns": {
+          "items": {
+            "$ref": "#/$defs/ExcludedRun"
+          },
+          "type": "array"
+        },
+        "generatedAt": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "recentRuns": {
+          "description": "Latest runs including the current run, which are compared against the baseline",
+          "items": {
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "startedAt"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "schemaVersion": {
+          "const": 1,
+          "type": "number"
+        },
+        "settings": {
+          "properties": {
+            "bandPercentile": {
+              "type": "number"
+            },
+            "baselineWindow": {
+              "type": "number"
+            },
+            "comparedMetrics": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "minBaselineRuns": {
+              "type": "number"
+            },
+            "recentRuns": {
+              "type": "number"
+            },
+            "relativeThreshold": {
+              "type": "number"
+            },
+            "requiredMetrics": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "zScoreThreshold": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "requiredMetrics",
+            "bandPercentile",
+            "recentRuns",
+            "baselineWindow",
+            "relativeThreshold",
+            "zScoreThreshold",
+            "minBaselineRuns"
+          ],
+          "type": "object"
+        },
+        "signatures": {
+          "description": "Verdicts of the signature metrics of every test and step, informational only",
+          "items": {
+            "$ref": "#/$defs/SignatureComparison"
+          },
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "low-confidence",
+            "no-baseline",
+            "invalid-current-run"
+          ],
+          "type": "string"
+        },
+        "steps": {
+          "description": "Tests and their steps in order of execution, including their significant changes",
+          "items": {
+            "$ref": "#/$defs/StepComparison"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "generatedAt",
+        "status",
+        "message",
+        "recentRuns",
+        "baselineRuns",
+        "excludedRuns",
+        "settings",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "ComparisonStatus": {
+      "description": "Verdict of a metric, where `noisy` is a change within the noise of the baseline",
+      "enum": [
+        "increased",
+        "decreased",
+        "unchanged",
+        "noisy",
+        "new",
+        "missing"
+      ],
+      "type": "string"
+    },
+    "ExcludedRun": {
+      "description": "History file that was not included in the comparison",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "missingMetrics": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "MetricKind": {
+      "description": "Semantic of a metric to decide how to condense observations\n- cumulative: counter that only grows (durations, counts), compared by its growth within the entity\n- gauge: point in time value (heap size, nodes), compared by its time weighted mean\n- total: measured once for the whole entity (cpu profile), compared as is",
+      "enum": [
+        "cumulative",
+        "gauge",
+        "total"
+      ],
+      "type": "string"
+    },
+    "MetricUnit": {
+      "description": "Unit of a metric value",
+      "enum": [
+        "bytes",
+        "ms",
+        "s",
+        "count",
+        "score"
+      ],
+      "type": "string"
+    },
+    "SignatureChange": {
+      "description": "How the signature of a test or step changed against the baseline; `sequenceChanged` if only the hashes of the sequences are known to differ",
+      "enum": [
+        "added",
+        "removed",
+        "reordered",
+        "payloadChanged",
+        "sequenceChanged"
+      ],
+      "type": "string"
+    },
+    "SignatureComparison": {
+      "description": "Verdict of a signature metric with the test or step it belongs to",
+      "properties": {
+        "added": {
+          "description": "Entries the recent sequence has more often than the baseline, in their recent order",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "addedCount": {
+          "description": "Number of added entries, including those beyond the list",
+          "type": "number"
+        },
+        "baselineFile": {
+          "description": "File with the entries of the changed baseline sequence, of the latest run with it, if one was written",
+          "type": "string"
+        },
+        "changes": {
+          "description": "Empty if the signature did not change",
+          "items": {
+            "$ref": "#/$defs/SignatureChange"
+          },
+          "type": "array"
+        },
+        "entityKey": {
+          "type": "string"
+        },
+        "entityName": {
+          "type": "string"
+        },
+        "firstDivergence": {
+          "$ref": "#/$defs/SignatureDivergence",
+          "description": "Only for a signature whose entries were read from its files"
+        },
+        "metric": {
+          "description": "Metric of the sequence, see `signatureMetrics`",
+          "type": "string"
+        },
+        "recentFile": {
+          "description": "File with the entries of the changed recent sequence, of the latest run with it, if one was written",
+          "type": "string"
+        },
+        "removed": {
+          "description": "Entries the baseline sequence has more often than the recent one, in their baseline order",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "removedCount": {
+          "description": "Number of removed entries, including those beyond the list",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "new",
+            "missing",
+            "unchanged",
+            "changed"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "added",
+        "addedCount",
+        "changes",
+        "entityKey",
+        "entityName",
+        "metric",
+        "removed",
+        "removedCount",
+        "status"
+      ],
+      "type": "object"
+    },
+    "SignatureDivergence": {
+      "description": "First entry where the recent sequence leaves the baseline; a side that has already ended has no entry",
+      "properties": {
+        "baseline": {
+          "type": "string"
+        },
+        "baselineLength": {
+          "type": "number"
+        },
+        "index": {
+          "type": "number"
+        },
+        "recent": {
+          "type": "string"
+        },
+        "recentLength": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "index",
+        "baselineLength",
+        "recentLength"
+      ],
+      "type": "object"
+    },
+    "SignatureVerdict": {
+      "description": "Verdict of a signature metric of a test or step, e.g. the dispatched store actions, which never changes the status of a step: the mode of the recent runs against the mode of the baseline",
+      "properties": {
+        "added": {
+          "description": "Entries the recent sequence has more often than the baseline, in their recent order",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "addedCount": {
+          "description": "Number of added entries, including those beyond the list",
+          "type": "number"
+        },
+        "baselineFile": {
+          "description": "File with the entries of the changed baseline sequence, of the latest run with it, if one was written",
+          "type": "string"
+        },
+        "changes": {
+          "description": "Empty if the signature did not change",
+          "items": {
+            "$ref": "#/$defs/SignatureChange"
+          },
+          "type": "array"
+        },
+        "firstDivergence": {
+          "$ref": "#/$defs/SignatureDivergence",
+          "description": "Only for a signature whose entries were read from its files"
+        },
+        "metric": {
+          "description": "Metric of the sequence, see `signatureMetrics`",
+          "type": "string"
+        },
+        "recentFile": {
+          "description": "File with the entries of the changed recent sequence, of the latest run with it, if one was written",
+          "type": "string"
+        },
+        "removed": {
+          "description": "Entries the baseline sequence has more often than the recent one, in their baseline order",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "removedCount": {
+          "description": "Number of removed entries, including those beyond the list",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "new",
+            "missing",
+            "unchanged",
+            "changed"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "added",
+        "addedCount",
+        "changes",
+        "metric",
+        "removed",
+        "removedCount",
+        "status"
+      ],
+      "type": "object"
+    },
+    "StepComparison": {
+      "description": "Comparison of a test or step against the baseline",
+      "properties": {
+        "changes": {
+          "description": "Significant changes of the test or step sorted by severity",
+          "items": {
+            "properties": {
+              "absoluteChange": {
+                "type": "number"
+              },
+              "baselineMedian": {
+                "type": "number"
+              },
+              "baselineRateMedian": {
+                "type": "number"
+              },
+              "baselineRuns": {
+                "type": "number"
+              },
+              "baselineSpread": {
+                "description": "Scaled median absolute deviation of the baseline",
+                "type": "number"
+              },
+              "current": {
+                "description": "Median of the recent runs",
+                "type": "number"
+              },
+              "currentRate": {
+                "type": "number"
+              },
+              "kind": {
+                "$ref": "#/$defs/MetricKind"
+              },
+              "metric": {
+                "type": "string"
+              },
+              "recentRuns": {
+                "description": "Amount of recent runs the current value is based on",
+                "type": "number"
+              },
+              "relativeChange": {
+                "type": "number"
+              },
+              "series": {
+                "description": "Values of all included runs, oldest first",
+                "items": {
+                  "properties": {
+                    "runId": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "runId"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "status": {
+                "$ref": "#/$defs/ComparisonStatus"
+              },
+              "unit": {
+                "$ref": "#/$defs/MetricUnit"
+              },
+              "zScore": {
+                "description": "Change divided by the baseline spread",
+                "type": "number"
+              }
+            },
+            "required": [
+              "metric",
+              "kind",
+              "unit",
+              "status",
+              "recentRuns",
+              "baselineRuns",
+              "series"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "duration": {
+          "description": "Duration of the test or step in milliseconds",
+          "properties": {
+            "absoluteChange": {
+              "type": "number"
+            },
+            "baselineMedian": {
+              "type": "number"
+            },
+            "current": {
+              "description": "Median of the recent runs",
+              "type": "number"
+            },
+            "relativeChange": {
+              "type": "number"
+            },
+            "status": {
+              "$ref": "#/$defs/ComparisonStatus"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "type": "object"
+        },
+        "key": {
+          "description": "Stable identifier across runs",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "test",
+            "step"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "occurrence": {
+          "description": "Index of the step, if the same step name occurs multiple times in a test",
+          "type": "number"
+        },
+        "order": {
+          "description": "Position of the step within its test in order of execution, starting at 1. The test itself is 0.",
+          "type": "number"
+        },
+        "signatureChanges": {
+          "description": "Signature metrics of the test or step that are not unchanged, without any effect on its status",
+          "items": {
+            "$ref": "#/$defs/SignatureVerdict"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/StepStatus"
+        },
+        "stepName": {
+          "type": "string"
+        },
+        "testId": {
+          "type": "string"
+        },
+        "testName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "changes",
+        "duration",
+        "key",
+        "kind",
+        "name",
+        "order",
+        "status",
+        "testId",
+        "testName"
+      ],
+      "type": "object"
+    },
+    "StepStatus": {
+      "description": "Overall verdict of a test or step\n- regressed: only increases, improved: only decreases, mixed: both",
+      "enum": [
+        "regressed",
+        "improved",
+        "mixed",
+        "unchanged",
+        "noisy",
+        "new",
+        "missing"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "https://unpkg.com/playwright-performance-reporter/schemas/comparison-report.schema.json",
+  "$ref": "#/$defs/ComparisonReport",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "File of comparisonPresenter: the latest runs compared against the baseline of the history, versioned by schemaVersion"
+}

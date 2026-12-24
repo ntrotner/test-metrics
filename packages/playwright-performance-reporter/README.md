@@ -155,6 +155,42 @@ type BrowserOptions = {
 
 Only `chromium` collects data today. The observers (`nativeChromiumObservers`), presenters (`nativePresenters`) and their options are listed in the [repository README](https://github.com/ntrotner/test-metrics#chromium-observers).
 
+## JSON Schemas
+
+The package ships a JSON Schema (draft 2020-12) for its JSON reports and run records, generated from its types, so tools in any language can validate the files and notice format changes:
+
+| Schema                                                              | File                                              |
+|---------------------------------------------------------------------|---------------------------------------------------|
+| `playwright-performance-reporter/schemas/chunk.schema.json`         | `jsonChunkPresenter`                              |
+| `playwright-performance-reporter/schemas/aggregate.schema.json`     | `jsonAggregatePresenter`                          |
+| `playwright-performance-reporter/schemas/timeline-data.schema.json` | `timelineDataPresenter`                           |
+| `playwright-performance-reporter/schemas/comparison-report.schema.json` | The JSON report of `comparisonPresenter`      |
+| `playwright-performance-reporter/schemas/statistics-report.schema.json` | `statisticsPresenter`                         |
+| `playwright-performance-reporter/schemas/run-record.schema.json`    | A run record (version 2) in `historyDir` of `comparisonPresenter` |
+| `playwright-performance-reporter/schemas/state-comparison-report.schema.json` | The JSON report of `stateComparisonPresenter` |
+
+With [Ajv](https://ajv.js.org/) (`npm i -D ajv`), on Node 22 and later:
+
+```js
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import Ajv2020 from 'ajv/dist/2020.js';
+
+const require = createRequire(import.meta.url);
+const schema = require('playwright-performance-reporter/schemas/comparison-report.schema.json');
+const ajv = new Ajv2020({allErrors: true});
+ajv.addKeyword('x-format-version'); // the format version of the chunk, aggregate and timeline schemas
+const validate = ajv.compile(schema);
+
+const report = JSON.parse(readFileSync('performance-comparison.json', 'utf8'));
+if (!validate(report)) {
+  console.error(validate.errors);
+  process.exit(1);
+}
+```
+
+The objects are open: ignore keys you do not know, as custom observers and new minor versions add them. A breaking change publishes a new file, e.g. `chunk.v2.schema.json`, and keeps the old one. The formats and the versioning are described under [Output format](https://github.com/ntrotner/test-metrics#output-format).
+
 ## Sharding
 
 With `--shard=i/n` in port mode, every shard writes the reports and the history record of its own tests, and the record carries its `shard: {current, total}`. The package installs the `playwright-performance-reporter` bin, which merges the output folders of all shards into one aggregate, comparison, Markdown summary and history record:
