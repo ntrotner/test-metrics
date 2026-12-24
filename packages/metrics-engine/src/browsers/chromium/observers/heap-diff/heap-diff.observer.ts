@@ -4,6 +4,8 @@ import type CDP from 'chrome-remote-interface';
 import {
   type Metric,
   assignConfig,
+  diffHeapSnapshots,
+  heapSnapshotIds,
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
@@ -12,8 +14,6 @@ import {
   nativeChromiumPlugins,
 } from '../../plugins';
 import {
-  diffHeapSnapshots,
-  heapSnapshotIds,
   takeHeapSnapshot,
 } from '../../../../helpers/performance/heap-snapshot';
 import {
