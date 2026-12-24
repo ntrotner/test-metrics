@@ -9,11 +9,32 @@ Presenters are classes of `nativePresenters`, passed in `Options.presenters`. Ev
 | `timelineDataPresenter` | `[{labels, values, name, execution, timestamp}]`, numeric values only | `{outputDir, outputFile}` |
 | `statisticsPresenter` | count, min, max, mean, MAD and percentiles of every metric per test and step across executions | `{outputDir, outputFile, percentiles?: [0.5, 0.75, 0.95], includeRetries?: false, pretty?}` |
 | `chartPresenter` | Self-contained HTML: summary cards and a timeline per test and metric, links to files of observers (`*File` keys) | `{outputDir, outputFile, inlineAssets?: true}` |
-| `comparisonPresenter` | `historyDir/<runFilePrefix>-<ISO time>.json` (compact record of the run), `performance-comparison.json` and `.html` in `outputDir` | `{historyDir, outputDir, runFilePrefix?, maxHistoryRuns?: 200, requiredMetrics?, comparedMetrics?, recentRuns?: 3, baselineWindow?: 20, relativeThreshold?: 0.1, zScoreThreshold?: 2, minBaselineRuns?: 3, bandPercentile?, visualReportOutputFile?, jsonReportOutputFile?, runSortValue?, runLabel?}` |
+| `comparisonPresenter` | `historyDir/<runFilePrefix>-<ISO time>.json` (compact record of the run; `performance-run-<ciRunId>-<hash>-shards-<total>.json` for a merge of shards), `performance-comparison.json` and `.html` in `outputDir` | `{historyDir, outputDir, historyStore?, runFilePrefix?, maxHistoryRuns?: 200, requiredMetrics?, comparedMetrics?, recentRuns?: 3, baselineWindow?: 20, relativeThreshold?: 0.1, zScoreThreshold?: 2, minBaselineRuns?: 3, bandPercentile?, visualReportOutputFile?, jsonReportOutputFile?, runSortValue?, runLabel?}` |
 | `markdownSummaryPresenter` | Markdown table: duration, metrics and verdict per test and step, then *Budget violations* and *Skipped budget rules*; appended to `$GITHUB_STEP_SUMMARY` | `{outputDir, outputFile, metrics?, comparison?: <the comparisonPresenter instance>, githubStepSummary?: true, title?}` |
+| `junitPresenter` | JUnit XML, written on close: a `<testcase>` per test (`classname` = `name` = title) and per step (`classname` = test name, `name` = step), duration and metrics as `<property>` (raw) and `<system-out>` (formatted), budget violations as `<failure type="BudgetViolation">` or in `<system-out>`; unmatched violations on a `Budget` testcase | `{outputDir, outputFile, metrics?, title?: 'Performance report', violationsAs?: 'failure' \| 'system-out'}` |
+| `csvPresenter` | CSV, written on close: header `test,step,metric,value,unit`, then a row per test or step and metric (the duration first as `duration`), the step cell empty for tests | `{outputDir, outputFile, metrics?}` |
 | `waterfallPresenter` | Self-contained HTML with a waterfall and transfer per domain of every HAR of `networkActivity({har})` | `{outputDir, outputFile, maxRequests?: 200}` |
+| `otlpPresenter` | OTLP/HTTP JSON `ExportMetricsServiceRequest` on close: one gauge per metric (raw key, UCUM unit), one data point per test and step with its latest stop value, POSTed to `<endpoint>/v1/metrics`, written to `file`, or both | `{endpoint?, file?, headers?, timeoutMs?: 10000, metrics?, resourceAttributes?}` |
+
+`otlpPresenter` exports once on `close()` and never fails the run: a failed request or file is logged (without header values or URL credentials) and `close()` returns `false`, with one attempt and no retries. Data point attributes are `test.name`, `test.case.id`, plus `test.step.id` and `test.step.name` on steps and `repeatEachIndex` with `repeatEach`; the resource has `service.name`, the run `metadata` and `resourceAttributes`. With neither `endpoint` nor `file` it logs an error and exports nothing. `delete()` removes the file, but metrics already sent stay in the collector.
 
 A custom presenter implements `PresenterWriter`: `write(chunk)`, `close()`, `delete()`, and optionally `onBudgetViolations`, `onBudgetSkipped` and `resolveBudgetRules` (how `comparisonPresenter` provides relative baselines).
+
+## JUnit report
+
+One `<testsuites><testsuite>` with `tests`, `failures` (testcases with at least one `<failure>`), `errors="0"`, `skipped="0"` and `time` in seconds (tests only, steps not added). Names are unique per `classname`: repeats are `<title> (repeat n)` (n = `repeatEachIndex` + 1) and their steps use that as `classname`, a duplicate step title is `<step> (2)`, other clashes `(2)`, `(3)`, ...; a step without a measured test has the `classname` `(unknown test)`. A violation goes to every testcase whose bare title equals its `name`, else to a `Budget` testcase; its message is the `Budget violation: ...` line of the log. With `violationsAs: 'failure'` (default) a test that Playwright passed shows as failed in the CI; `'system-out'` writes the lines there instead and `failures="0"`. Skipped budget rules are not written. The failing testcases of a run:
+
+```bash
+grep -B1 '<failure' performance-junit.xml
+```
+
+## CSV report
+
+Values are raw numbers in the native unit of the metric (`unit` column: `ms`, `s`, `bytes`, `count`, `score`), written with `String(value)` independent of the locale; a `NaN` or infinite value leaves the cell empty, and a metric a row lacks gets no row. Tests and steps are named as in the JUnit report (`(repeat n)`, `(2)`, `(unknown test)`). Quoting follows RFC 4180: CRLF line ends, a cell quoted only if it holds `,`, `"`, CR or LF, quotes doubled. There is no title and there are no budget violations. The LCP of every step:
+
+```bash
+grep ',largestContentfulPaint,' performance.csv
+```
 
 ## Raw measurements: chunks and aggregate
 
@@ -53,7 +74,7 @@ for (const [testId, entries] of Object.entries(report))
 | `message` | One-line result, e.g. `Compared 10 step(s) of the latest 3 run(s) to the median of 20 earlier run(s): 3 regressed, ...` |
 | `conditions` | Throttling of the current run, or `unthrottled` |
 | `currentRun`, `recentRuns`, `baselineRuns` | `{id, file, startedAt}`; `file` is the compact record in `historyDir` |
-| `excludedRuns` | `{file, reason, missingMetrics?}`: other conditions, missing metrics, old history format |
+| `excludedRuns` | `{file, reason, missingMetrics?}`: other conditions, missing metrics, old history format or record version, incomplete or duplicate shard groups, partial runs |
 | `steps[]` | `{key, kind: 'test' \| 'step', name, status, duration, changes[]}`, `status` one of `regressed`, `improved`, `mixed`, `unchanged`, `noisy`, `new`, `missing` |
 | `steps[].changes[]` | `{metric, kind, unit, status, current, baselineMedian, baselineSpread, absoluteChange, relativeChange, zScore, recentRuns, baselineRuns, series: [{runId, value}]}` |
 
@@ -73,10 +94,12 @@ for (const step of report.steps.filter(s => s.status === "regressed" || s.status
 
 ## Compact history
 
-Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`version: 1`), 40 to 80 kB for a small suite:
+Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`version: 2`), 40 to 80 kB for a small suite:
 
 ```text
 {version, id, file, startedAt (Unix ms), conditions, metadata: {commit, branch, ...},
+ shard: {current, total},                                                     // with --shard, one-based
+ partial: true,                                                              // a merge lacking shards, never a baseline
  entities: {"<testId>|<stepName>|<occurrence>": {key, kind, testId, testName, stepName, order, duration,
    metrics: {<metric>: {kind, value, lower, median, upper, observations}},   // what the comparison uses
    finalMetrics: {<metric>: number[]},                                       // onStop values, what budgets check
@@ -84,7 +107,9 @@ Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`
    longAnimationFrameScripts: [{sourceURL, sourceFunctionName, invoker, duration, count, ...}]}}}
 ```
 
-Records of other versions and the per-run chunk files of earlier reporter versions are not read. A metric of one step across the history, oldest first, with the commit of each run:
+Records of other versions (version 1 before shards were recorded) and the per-run chunk files of earlier reporter versions are not read. A merged sharded run is one record `performance-run-<ciRunId>-<hash>-shards-<total>.json` without `shard`; shard records with the same `metadata.ciRunId` and `shard.total` count as one run once all shards are present, otherwise they are listed in `excludedRuns` (`Shard group 1/3 incomplete (ciRunId 123, 2 of 3 shards)`, `Duplicate shard 2/3 of ciRunId 42`, `Shard record without ciRunId cannot be grouped`). `partial: true` runs lack shards and are never a baseline.
+
+A metric of one step across the history, oldest first, with the commit of each run (shard records and partial runs skipped, merged runs included):
 
 ```bash
 node -e '
@@ -92,13 +117,20 @@ const fs = require("fs"), path = require("path");
 const [dir, stepName, metric, conditions = "unthrottled"] = process.argv.slice(1);
 const runs = fs.readdirSync(dir).filter(f => f.endsWith(".json"))
   .map(f => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")))
-  .filter(r => r.version === 1 && (r.conditions ?? "unthrottled") === conditions)
+  .filter(r => r.version === 2 && r.shard === undefined && r.partial !== true && (r.conditions ?? "unthrottled") === conditions)
   .sort((a, b) => a.startedAt - b.startedAt);
 for (const run of runs)
   for (const e of Object.values(run.entities).filter(e => e.stepName === stepName))
     console.log(new Date(run.startedAt).toISOString(), run.metadata?.commit?.slice(0, 7), e.finalMetrics?.[metric]?.join(","), e.metrics[metric]?.value);
 ' performance-history "Open profile" largestContentfulPaint
 ```
+
+### History store
+
+`historyStore` of `comparisonPresenter` keeps a remote copy of `historyDir` on CI runners that start empty; `historyDir` stays the working copy. `pull(historyDir)` runs once before the history is read (budgets, pruning and the comparison see the pulled records); after the record is written and old ones pruned, `push({directory, written: [record], deleted: [pruned records]})` runs before the comparison. A run discarded by `deleteOnFailure` pushes its record in `deleted`. A failing `pull` or `push` only logs `Failed to pull/push the comparison history`.
+
+- `gitBranchHistoryStore({branch, remote?: 'origin', path?: 'performance-history'})`: records in `path` of a branch, created as an orphan on the first push. Each call works in its own temporary shallow clone, never in the checkout; pull copies every file of `path` and keeps local ones; push commits only changes, rebases and retries up to 3 attempts on a concurrent push (other rejections fail at once), never force-pushes; a `path` that is a symbolic link on the branch is skipped on pull and refused on push. On GitHub Actions it uses the token `actions/checkout` stores (only `http.<url>.extraheader` entries whose `<url>` prefixes the remote, unscoped ones only for a remote name) and needs `contents: write`; read-only jobs (forks) still pull. To read the records of a run, fetch the branch: `git fetch origin performance-history && git show FETCH_HEAD:performance-history/<file>`.
+- Custom: implement `HistoryStore {pull(directory), push({directory, written, deleted})}`; names are file names relative to `directory`, and unknown names are ignored. A file-copy store is in `example/history-store.ts`.
 
 ## Statistics report
 

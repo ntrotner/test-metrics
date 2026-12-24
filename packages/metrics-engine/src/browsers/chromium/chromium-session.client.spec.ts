@@ -40,6 +40,43 @@ class SessionFixture extends EventEmitter {
   });
 }
 
+const scriptSources = new Map([['1', 'x'.repeat(100)]]);
+
+const styleSheetTexts = new Map([['s', 'x'.repeat(40)]]);
+
+const coverageResponses = new Map<string, (parameters?: Record<string, unknown>) => unknown>([
+  ['Profiler.takePreciseCoverage', () => ({
+    result: [{scriptId: '1', url: 'https://coverage.example/app.js', functions: [{ranges: [{startOffset: 0, endOffset: 60, count: 1}]}]}],
+  })],
+  ['Debugger.getScriptSource', parameters => ({scriptSource: scriptSources.get(String(parameters?.['scriptId']))})],
+  ['CSS.getStyleSheetText', parameters => ({text: styleSheetTexts.get(String(parameters?.['styleSheetId']))})],
+  ['CSS.stopRuleUsageTracking', () => ({
+    ruleUsage: [{
+      styleSheetId: 's', startOffset: 0, endOffset: 10, used: true,
+    }],
+  })],
+]);
+
+const coveragePluginEnables = ['Profiler.enable', 'DOM.enable', 'CSS.enable'];
+
+const coverageStarts = ['Debugger.enable', 'Profiler.startPreciseCoverage', 'CSS.startRuleUsageTracking'];
+
+/**
+ * Answers the commands of the coverage observer like Chromium, by their parameters, so a script or stylesheet the
+ * page doesn't have gets no source; Chromium announces the page's stylesheet once CSS rule usage tracking starts
+ *
+ * @param session session to answer on
+ */
+const answerCoverage = (session: SessionFixture) => {
+  session.send.mockImplementation(async (method: string, parameters?: Record<string, unknown>) => {
+    if (method === 'CSS.startRuleUsageTracking') {
+      session.emit('CSS.styleSheetAdded', {header: {styleSheetId: 's', origin: 'regular'}});
+    }
+
+    return coverageResponses.get(method)?.(parameters) ?? {};
+  });
+};
+
 describe('CDP session client', () => {
   let session: SessionFixture;
 
@@ -111,6 +148,38 @@ describe('CDP session client', () => {
     expect(metrics).toStrictEqual([{
       metric: {usedJsHeapSize: 10}, id: 'page-1', type: 'page', url: 'https://example.com',
     }]);
+  });
+
+  it('should measure JS and CSS coverage over a session in fixture mode', async () => {
+    const developmentTools = new ChromiumSessionClient();
+    answerCoverage(session);
+    developmentTools.addTarget({id: 'page-1', type: 'page', url: 'https://coverage.example'}, createCdpSessionClient(session));
+    const observer = new nativeChromiumObservers.coverage();
+
+    await developmentTools.getMetric(observer, 'onStart');
+    const metrics = await developmentTools.getMetric(observer, 'onStop');
+
+    const methods = session.send.mock.calls.map(([method]) => method);
+    const firstStart = Math.min(...coverageStarts.map(start => methods.indexOf(start)));
+
+    expect({
+      metrics: metrics.map(target => target.metric),
+      started: coverageStarts.filter(start => methods.includes(start)),
+      enabledBeforeStart: new Set(methods.slice(0, firstStart)),
+    }).toStrictEqual({
+      metrics: [{
+        jsTotalBytes: 100,
+        jsUsedBytes: 60,
+        jsUnusedBytes: 40,
+        jsUnusedPercent: 40,
+        cssTotalBytes: 40,
+        cssUsedBytes: 10,
+        cssUnusedBytes: 30,
+        cssUnusedPercent: 75,
+      }],
+      started: coverageStarts,
+      enabledBeforeStart: new Set(coveragePluginEnables),
+    });
   });
 
   it('should throttle pages with the conditions', async () => {

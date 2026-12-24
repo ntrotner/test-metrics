@@ -1,4 +1,7 @@
 import {
+  cssDomainPlugin,
+} from './css-domain/css-domain.plugin';
+import {
   heapGarbageCollectorPlugin,
 } from './heap-garbage-collect/heap-garbage-collect.plugin';
 import {
@@ -18,6 +21,7 @@ import {
 } from './profiler-domain/profiler-domain.plugin';
 
 export const nativeChromiumPlugins = {
+  cssDomainPlugin,
   heapGarbageCollectorPlugin,
   heapProfilerDomainPlugin,
   networkDomainPlugin,

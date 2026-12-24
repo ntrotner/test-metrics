@@ -1,6 +1,7 @@
 import {
   EventEmitter,
 } from 'node:events';
+import process from 'node:process';
 import {
   type FullConfig,
   type FullResult,
@@ -18,6 +19,8 @@ import {
   type RunMetadata,
   Logger,
   collectRunMetadata,
+  shardCurrentMetadataKey,
+  shardTotalMetadataKey,
 } from '@test-metrics/core';
 import {
   type Options,
@@ -48,6 +51,7 @@ import {
   notifyBudgetEvaluation,
   parseWorkerMeasurements,
   presentersOf,
+  resolveBudgetAnnotation,
   withHookMeasurement,
   writeToPresenters,
   BudgetLedger,
@@ -132,7 +136,17 @@ export class PerformanceReporter implements Reporter {
     this.presenters = presentersOf(options.presenters);
   }
 
-  public onBegin(_config: FullConfig, _suite: Suite): void {}
+  /**
+   * Record the shard of a sharded run (`--shard`) in the metadata of every test, so merges and the history can group shards
+   *
+   * @param config resolved config of the run
+   * @param _suite root suite of the run
+   */
+  public onBegin(config: FullConfig, _suite: Suite): void {
+    if (config.shard !== null) {
+      Object.assign(this.metadata, {[shardCurrentMetadataKey]: String(config.shard.current), [shardTotalMetadataKey]: String(config.shard.total)});
+    }
+  }
 
   /**
    * Measure with an already connected browser client instead of connecting via the debugging port.
@@ -151,7 +165,7 @@ export class PerformanceReporter implements Reporter {
 
     // Enforce budgets before closing presenters, so a failing presenter can't skip it.
     // The status is also returned, as Playwright may pass a copy of the result.
-    const verdict = await this.budgetLedger.evaluate(this.presenters);
+    const verdict = await this.budgetLedger.evaluate(this.presenters, resolveBudgetAnnotation(this.options.budgets?.annotate, process.env));
     if (verdict) {
       if (verdict.failsRun && result.status === 'passed') {
         result.status = 'failed';

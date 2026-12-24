@@ -5,10 +5,10 @@
 > A Playwright reporter that collects performance metrics from the browser dev tools (Chrome DevTools Protocol) while your tests run, and writes them as JSON, interactive HTML charts and run-over-run regression reports.
 
 - **No test instrumentation.** Metrics are collected per `test()` and per `test.step()`.
-- **Built-in observers.** JS heap, CDP performance counters, CPU profiles, Web Vitals, navigation timing, long tasks, long animation frames, User Timing, network activity with HAR export, Chrome traces, heap snapshots and memory leak detection.
-- **Budgets, sampling and presenters.** Fail the run on a threshold or on a regression relative to previous runs, poll metrics during long steps, and write streamed JSON, aggregated JSON, Chart.js HTML reports or a comparison against previous runs.
+- **Built-in observers.** JS heap, CDP performance counters, CPU profiles, Web Vitals, navigation timing, long tasks, long animation frames, User Timing, network activity with HAR export, Chrome traces, heap snapshots, memory leak detection and unused JS and CSS coverage.
+- **Budgets, sampling and presenters.** Fail the run on a threshold or on a regression relative to previous runs, poll metrics during long steps, and write streamed JSON, aggregated JSON, Chart.js HTML reports, a comparison against previous runs or OTLP metrics for an OpenTelemetry collector.
 
-The full documentation (observers, presenters, output format, multiple workers, fixture mode, extending, FAQ) is in the [repository README](https://github.com/ntrotner/test-metrics#playwright-performance-reporter).
+The full documentation (observers, presenters, output format, multiple workers, fixture mode, sharding, extending, FAQ) is in the [repository README](https://github.com/ntrotner/test-metrics#playwright-performance-reporter).
 
 ## Install
 
@@ -88,7 +88,7 @@ The options are typed as `Options`, exported by the package.
 | `browsers`        | `BrowserOptions`    | yes      | none                                                             | Observers per browser and hook. See below.                                                                                                                                                  |
 | `deleteOnFailure` | `boolean`           | yes      | none                                                             | If the Playwright run status is not `passed`, call `delete()` on every presenter. This removes the generated files.                                                                         |
 | `presenters`      | `PresenterWriter[]` | no       | one `jsonChunkPresenter` writing `./performance-report-<epochMs>.json` | Output writers. Every chunk is sent to every presenter.                                                                                                                                     |
-| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics, with static `max`/`min` limits or `relative` to the baseline of previous runs. A violation fails the run by default. See [Budgets](https://github.com/ntrotner/test-metrics#budgets).                                                           |
+| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics, with static `max`/`min` limits or `relative` to the baseline of previous runs. A violation fails the run by default and, with `annotate: 'auto'` (default) on GitHub Actions, is also written as an `::error` annotation (`::warning` with `onViolation: 'warn'`, `::notice` for a skipped rule; `annotate: false` turns them off). The message escapes `%`, CR and LF (`%25`, `%0D`, `%0A`), and GitHub shows at most 10 annotations per level per step and 50 per job, hiding the rest, so the log and the Markdown summary stay the full record; see [Annotations on GitHub Actions](https://github.com/ntrotner/test-metrics#annotations-on-github-actions). See [Budgets](https://github.com/ntrotner/test-metrics#budgets).                                                           |
 | `maxListeners`    | `number`            | no       | Node default (`10`)                                              | Sets `EventEmitter.setMaxListeners()` globally. Raise it if many presenters cause a `MaxListenersExceededWarning`. `0` removes the limit.                                                  |
 | `debuggingPort`   | `{perWorker: boolean; base?: number}` | no | one port from `launchOptions.args` | With `perWorker: true`, each test is measured on port `base + parallelIndex` of its worker. `base` defaults to the port in `launchOptions.args`, or `9222`. See [Multiple workers](https://github.com/ntrotner/test-metrics#multiple-workers). |
 | `mode`            | `'port' \| 'fixture'` | no | `'port'` | `fixture`: tests are measured inside their worker by `withPerformance` of `playwright-performance-reporter/worker`, and the reporter only writes the attached measurements. See [Fixture mode](https://github.com/ntrotner/test-metrics#fixture-mode). |
@@ -102,7 +102,8 @@ A budget rule with `relative` fails a test or step that is more than a fraction 
 
 ```ts
 const comparison = new nativePresenters.comparisonPresenter({
-  historyDir: './performance-history', // one compact record per run, kept between runs, e.g. in the CI cache
+  historyDir: './performance-history', // one compact record per run, kept between runs
+  historyStore: gitBranchHistoryStore({branch: 'performance-history'}), // optional: restores historyDir on CI runners that start empty
   outputDir: './',
   baselineWindow: 20,                  // at most 20 previous runs form a baseline
   minBaselineRuns: 3,                  // with fewer runs, relative rules are skipped
@@ -122,6 +123,8 @@ const performanceReporterOptions: Options = {
 ```
 
 A rule without enough previous runs is skipped and logged, never failed. The history starts empty: files of earlier versions are not read. Details, including the history format, are under [Relative budgets](https://github.com/ntrotner/test-metrics#relative-budgets) and [`comparisonPresenter`](https://github.com/ntrotner/test-metrics#comparisonpresenter).
+
+`historyStore` keeps a remote copy of `historyDir`: it fills the folder before the history is read and receives the record and the pruned records of every run. `gitBranchHistoryStore({branch, remote?, path?})` keeps them on a branch of a git repository (push needs `contents: write` on GitHub Actions), and any other location implements the exported `HistoryStore` type. A failing store only logs a warning. See [History store](https://github.com/ntrotner/test-metrics#history-store).
 
 `defaultOptions` is exported as a ready-made starting point (`allPerformanceMetrics` on `onTest`, `usedJsHeapSize` sampled every 1000 ms). Pass it yourself: `['playwright-performance-reporter', defaultOptions]`.
 
@@ -150,6 +153,18 @@ type BrowserOptions = {
 | `sampling`   | `onSampling` every `samplingTimeoutInMilliseconds`, while a test or step is running   | `samplingMetrics` of the step (or test) that is active at that moment         |
 
 Only `chromium` collects data today. The observers (`nativeChromiumObservers`), presenters (`nativePresenters`) and their options are listed in the [repository README](https://github.com/ntrotner/test-metrics#chromium-observers).
+
+## Sharding
+
+With `--shard=i/n` in port mode, every shard writes the reports and the history record of its own tests, and the record carries its `shard: {current, total}`. The package installs the `playwright-performance-reporter` bin, which merges the output folders of all shards into one aggregate, comparison, Markdown summary and history record:
+
+```bash
+npx playwright-performance-reporter merge shard-1 shard-2 shard-3 --history performance-history --out merged
+```
+
+Each folder holds the `performance-history` folder of the shard's `comparisonPresenter` and the `performance-aggregate.json` of its `jsonAggregatePresenter`. The flags are `--allow-partial`, `--out <dir>`, `--history <dir>`, `--history-folder <name>`, `--aggregate-file <name>`, `--summary-file <name>`, `--json` and `--help`. It exits with `0` when merged, `1` when the shards cannot be merged (a missing or duplicate shard, different totals or CI runs, ...) and `2` on wrong usage or an unexpected error. Shards of one run are recognized by `metadata.ciRunId`, which is detected on GitHub Actions and GitLab CI; set it yourself elsewhere. `mergeShards()` and `MergeShardsError` do the same from code and also evaluate budgets on the merged run; the command has no budget option, so relative budgets on the merged run need `mergeShards()`. In fixture mode, use Playwright's blob reporter and `npx playwright merge-reports` instead. Details and a GitHub Actions workflow are under [Sharding](https://github.com/ntrotner/test-metrics#sharding).
+
+The run record is version 2: records of version 1 are not read, so the history starts empty once after the upgrade.
 
 ## Agent skill
 

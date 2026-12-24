@@ -45,6 +45,9 @@ import PlaywrightPerformanceReporter, {
   nativeChromiumObservers,
   nativePresenters,
 } from '..';
+import {
+  FullConfigFixture,
+} from './playwright.reporter.fixture';
 
 const mockSuite: Suite = {
   allTests(): TestCase[] {
@@ -173,6 +176,8 @@ describe('Playwright Performance Reporter', () => {
   let presenterClose: Mock<PresenterWriter['close']>;
 
   beforeEach(() => {
+    // Off by default, or a CI run on GitHub Actions would print the annotations of the budget specs
+    vi.stubEnv('GITHUB_ACTIONS', undefined);
     presenterWrite = vi.fn<PresenterWriter['write']>().mockResolvedValue(true);
     presenterClose = vi.fn<PresenterWriter['close']>().mockResolvedValue(true);
     const presenter: PresenterWriter = {
@@ -194,6 +199,10 @@ describe('Playwright Performance Reporter', () => {
     playwrightPerformanceReporter = new PlaywrightPerformanceReporter(options);
     mockMetricsEngine = new MetricsEngineFixture();
     Object.assign(playwrightPerformanceReporter, {metricsEngine: mockMetricsEngine});
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('should create reporter with passed options', () => {
@@ -760,6 +769,85 @@ describe('Playwright Performance Reporter', () => {
       expect(presenter.delete).toHaveBeenCalled();
     });
 
+    describe('annotations', () => {
+      let rawSpy: MockInstance;
+
+      beforeEach(() => {
+        rawSpy = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
+      });
+
+      it('should annotate a failing violation as an error by default on GitHub Actions and still fail the run', async () => {
+        vi.stubEnv('GITHUB_ACTIONS', 'true');
+        const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
+        reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+
+        expect({result: await reporter.onEnd(buildResult('passed')), annotations: rawSpy.mock.calls}).toStrictEqual({
+          result: {status: 'failed'},
+          annotations: [['::error title=Budget violation::Budget violation: metric "value" = 10 > 5 (count) (test: "X")']],
+        });
+      });
+
+      it.each<[string, string | undefined]>([
+        ['unset', undefined],
+        ['false', 'false'],
+      ])('should not annotate by default with GITHUB_ACTIONS %s', async (_, githubActions) => {
+        vi.stubEnv('GITHUB_ACTIONS', githubActions);
+        const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
+        reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+
+        await reporter.onEnd(buildResult('passed'));
+
+        expect(rawSpy).not.toHaveBeenCalled();
+      });
+
+      it('should not annotate on GitHub Actions with annotate false', async () => {
+        vi.stubEnv('GITHUB_ACTIONS', 'true');
+        const reporter = createReporter({rules: [{metric: 'value', max: 5}], annotate: false});
+        reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+
+        await reporter.onEnd(buildResult('passed'));
+
+        expect(rawSpy).not.toHaveBeenCalled();
+      });
+
+      it('should annotate a violation as a warning with onViolation warn and keep the run passing', async () => {
+        vi.stubEnv('GITHUB_ACTIONS', 'true');
+        const reporter = createReporter({rules: [{metric: 'value', max: 5}], onViolation: 'warn'});
+        reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+
+        expect({result: await reporter.onEnd(buildResult('passed')), annotations: rawSpy.mock.calls}).toStrictEqual({
+          result: {status: 'passed'},
+          annotations: [['::warning title=Budget violation::Budget violation: metric "value" = 10 > 5 (count) (test: "X")']],
+        });
+      });
+
+      it('should annotate a skipped relative rule as a notice on GitHub Actions', async () => {
+        vi.stubEnv('GITHUB_ACTIONS', 'true');
+        const reporter = createReporter({rules: [{metric: 'value', relative: {max: 0.1}}]});
+        reporter['budgetLedger']['samples'].push({name: 'X', testName: 'T', metric: {value: 12}});
+
+        expect({result: await reporter.onEnd(buildResult('passed')), annotations: rawSpy.mock.calls}).toStrictEqual({
+          result: {status: 'passed'},
+          annotations: [[
+            '::notice title=Budget skipped::Budget rule skipped: metric "value" relative to the baseline has no baseline under "unthrottled": '
+            + 'No presenter resolves baselines, configure the comparisonPresenter (test: "T > X")',
+          ]],
+        });
+      });
+
+      it('should not annotate on GitHub Actions when the evaluation fails', async () => {
+        vi.stubEnv('GITHUB_ACTIONS', 'true');
+        const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
+        // @ts-expect-error -- a broken sample, which fails the evaluation
+        reporter['budgetLedger']['samples'].push(null);
+
+        await reporter.onEnd(buildResult('passed'));
+
+        expect(errorSpy).toHaveBeenCalledWith('Error evaluating budgets', expect.any(String));
+        expect(rawSpy).not.toHaveBeenCalled();
+      });
+    });
+
     describe('relative rules', () => {
       const relativeRule: BudgetRule = {metric: 'value', relative: {max: 0.1}};
       const resolution = (value: number | undefined, runs = 5): BudgetRuleResolution => ({
@@ -1202,6 +1290,23 @@ describe('Playwright Performance Reporter', () => {
 
       const [chunk] = presenterWrite.mock.calls[0]!;
       expect(chunk['1f']?.['TEST_CASE_PARENT']?.metadata).toStrictEqual(expect.objectContaining({release: '1.2.3', node: process.version}));
+    });
+
+    it.each([
+      ['the shard of a sharded run', {current: 2, total: 3}, {shardCurrent: '2', shardTotal: '3'}],
+      ['no shard of an unsharded run', null, {shardCurrent: undefined, shardTotal: undefined}],
+    ])('should write %s into the metadata of the test', async (_, shard, expected) => {
+      const reporter = new PlaywrightPerformanceReporter({...options, metadata: {release: '1.2.3'}});
+      Object.assign(reporter, {metricsEngine: mockMetricsEngine});
+      mockMetricsEngine.getBrowser.mockReturnValue('chromium');
+      mockMetricsEngine.getMetric.mockResolvedValue([]);
+
+      reporter.onBegin(new FullConfigFixture(shard).config, mockSuite);
+      await reporter.onTestBegin(mockTestCase, mockTestResult);
+
+      const [chunk] = presenterWrite.mock.calls[0]!;
+      const metadata = chunk['1f']?.['TEST_CASE_PARENT']?.metadata;
+      expect({shardCurrent: metadata?.['shardCurrent'], shardTotal: metadata?.['shardTotal']}).toStrictEqual(expected);
     });
 
     it('should pass the budget violations to the presenters before closing them', async () => {

@@ -7,7 +7,10 @@
     "test:multi-worker": "pnpm --dir .. run build && playwright test --config playwright.multi-worker.config.ts",
     "test:fixture-mode": "pnpm --dir .. run build && playwright test --config playwright.fixture-mode.config.ts",
     "test:budget-failure": "pnpm --dir .. run build && playwright test --config playwright.budget-failure.config.ts",
-    "record:budget-failure": "pnpm --dir .. run build && RECORD_BASELINE=1 playwright test --config playwright.budget-failure.config.ts"
+    "test:history-store": "pnpm --dir .. run build && playwright test --config playwright.history-store.config.ts",
+    "record:budget-failure": "pnpm --dir .. run build && RECORD_BASELINE=1 playwright test --config playwright.budget-failure.config.ts",
+    "test:shard": "pnpm --dir .. run build && SHARD_OUTPUT_DIR=shard-output/shard-1 playwright test --config playwright.shard.config.ts --shard=1/2 && SHARD_OUTPUT_DIR=shard-output/shard-2 playwright test --config playwright.shard.config.ts --shard=2/2",
+    "merge:shard": "playwright-performance-reporter merge shard-output/shard-1 shard-output/shard-2 --history-folder performance-history-shard --aggregate-file example-shard-aggregate.json --summary-file example-shard-summary.md --out shard-output/merged --history performance-history-shard"
   },
   "author": {
     "name": "Nikita Trotner",
