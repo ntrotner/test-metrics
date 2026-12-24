@@ -5,7 +5,7 @@
 [![e2e](https://img.shields.io/github/actions/workflow/status/ntrotner/test-metrics/e2e.yml?branch=main&label=Playwright%201.50.0%20%7C%201.58.2%20%7C%20latest)](https://github.com/ntrotner/test-metrics/actions/workflows/e2e.yml)
 [![version](https://img.shields.io/npm/v/playwright-performance-reporter.svg?style=flat-square)](https://www.npmjs.com/package/playwright-performance-reporter)
 
-> Performance metrics for browser tests. This repository is the pnpm workspace of [**playwright-performance-reporter**](#playwright-performance-reporter) and the packages it is built from.
+> Performance metrics for browser tests. This repository is the pnpm workspace of [**playwright-performance-reporter**](#playwright-performance-reporter), of [**playwright-heap-analysis**](packages/playwright-heap-analysis/README.md), a memory leak check for plain Playwright tests (not released yet), and of the packages they are built from.
 
 Looking for the reporter? Install it with `npm install --save-dev playwright-performance-reporter` and continue with the [Quick start](#quick-start).
 
@@ -33,14 +33,16 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
 | Package | Published | Description |
 |---------|-----------|-------------|
 | [`playwright-performance-reporter`](packages/playwright-performance-reporter/) | [npm](https://www.npmjs.com/package/playwright-performance-reporter) | The Playwright reporter, the `./worker` entry point for multiple workers and the fixture mode, the `playwright-performance-reporter merge` command for sharded runs, the public API and the [JSON Schemas](#json-schemas) of its JSON reports. Documented [below](#playwright-performance-reporter). |
-| [`@test-metrics/core`](packages/core/) | private | Types and helpers shared by all packages. Imports neither Playwright nor the DevTools protocol. |
+| [`playwright-heap-analysis`](packages/playwright-heap-analysis/) | not released yet | `expectNoRetainedObjects`, which fails a plain Playwright test when repeating a flow piles up objects of a class or detached DOM nodes. Needs no reporter and no debugging port. Documented in its [own README](packages/playwright-heap-analysis/README.md). |
+| [`@test-metrics/core`](packages/core/) | private | Types and helpers shared by all packages, including the parser of heap snapshots. Imports neither Playwright nor the DevTools protocol. |
 | [`@test-metrics/metrics-engine`](packages/metrics-engine/) | private | Browser clients, metric observers and plugins that measure via the Chrome DevTools Protocol, and the `Options` of the reporter. |
 | [`@test-metrics/presenters`](packages/presenters/) | private | Presenters that write the collected metrics as JSON, Markdown and HTML reports. |
 
-`metrics-engine` and `presenters` build on `core`, and `playwright-performance-reporter` on all three. The private packages are not published: the build of `playwright-performance-reporter` inlines them, and its package root re-exports their observers, plugins, presenters and types. [Fallow](#fallow) enforces the directions between the packages, see [Adding a package](#adding-a-package):
+`metrics-engine` and `presenters` build on `core`, `playwright-performance-reporter` on all three and `playwright-heap-analysis` on `core` alone. The private packages are not published: the build of a published package inlines the ones it uses, and the package root of `playwright-performance-reporter` re-exports their observers, plugins, presenters and types. [Fallow](#fallow) enforces the directions between the packages, see [Adding a package](#adding-a-package):
 
 - `core` imports no other package of the workspace.
 - `metrics-engine` and `presenters` import only `core`; the specs and fixtures of `metrics-engine` may also import `presenters`.
+- `playwright-heap-analysis` imports only `core`.
 - A private package never imports a published one and uses no Playwright.
 - Published packages never depend on each other.
 
@@ -1788,7 +1790,7 @@ Contributors and AI agents start with [`AGENTS.md`](AGENTS.md). It covers the co
 packages/
   core/src/
     types/                        # <topic>.interfaces.ts and <topic>.consts.ts: Options building blocks, MetricObserver, PerformanceMetrics, ResultAccumulator
-    helpers/{performance,network,platform}/<helper>/ # shared helpers, free of Playwright and the DevTools protocol
+    helpers/{performance,network,platform}/<helper>/ # shared helpers, free of Playwright and the DevTools protocol, e.g. performance/heap-snapshot (parse, walk and diff heap snapshots)
     fixtures.ts                   # test doubles of core, `@test-metrics/core/fixtures`
   metrics-engine/src/
     types/                        # options.interfaces.ts (Options), options.consts.ts (defaultOptions), browser clients and the browser specific observer types
@@ -1817,7 +1819,14 @@ packages/
     src/schemas/schemas.spec.ts   # validates the real output of the presenters against the committed schemas
     schemas/                      # the JSON Schemas of the JSON outputs, generated by `pnpm run schemas`, published with lib/
     lib/                          # build output (tsdown): index, worker/, cli.js (the bin) and the shared chunks/
-scripts/                          # plain Node scripts: the version check of the release, the schema generator (generate-schemas.mjs), the e2e suite
+  playwright-heap-analysis/
+    README.md, LICENSE            # the documentation of the package and its license, published with lib/
+    src/index.ts                  # public exports: expectNoRetainedObjects, RetentionCheckOptions, RetentionCheckResult
+    src/helpers/performance/      # class-name (names of heap nodes that are safe to print), retention-verdict (count, compare and format what two snapshots retain)
+    src/helpers/platform/         # capture (stream snapshots into files and read them back), check (the sequence of a check)
+    e2e/                          # e2e.mjs packs the package and runs heap.spec.ts on pages/ against the tarball, check-results.mjs judges the run
+    lib/                          # build output (tsdown)
+scripts/                          # plain Node scripts: the version check of the release, the schema generator (generate-schemas.mjs), the check of the package boundaries, the e2e suite
 example/                          # runnable Playwright projects using the built reporter (a workspace member), also the e2e suite
 docs/images/                      # README screenshots
 ```
@@ -1829,14 +1838,15 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | Command                        | Purpose                                                         |
 |--------------------------------|-----------------------------------------------------------------|
 | `pnpm install`                 | Install dependencies and link the workspace packages and `example/` (CI: `--frozen-lockfile`) |
-| `pnpm run build`               | Bundle the reporter into `packages/playwright-performance-reporter/lib/` (tsdown) |
+| `pnpm run build`               | Bundle the published packages into their `lib/` (tsdown), `packages/playwright-performance-reporter/lib/` and `packages/playwright-heap-analysis/lib/` |
 | `pnpm run schemas`             | Regenerate the JSON Schemas in `packages/playwright-performance-reporter/schemas/` from the output types (`scripts/generate-schemas.mjs`, ts-json-schema-generator). Run it after changing an output type, or `pnpm run test:unit` fails on the stale schema; a breaking change gets a new `<name>.v2.schema.json` next to the old file |
 | `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (`tsconfig.json`) |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
-| `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the `scripts/` specs (`node --test`); `pnpm run test:watch` runs Vitest in watch mode |
-| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). It validates the JSON reports and history records of every config and of the merged shards against the schemas of the packed tarball. `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes. `playwright.shard.config.ts` runs as `--shard=1/2` and `--shard=2/2`, is merged by the packed `playwright-performance-reporter merge`, and passes only if the merge has every test of both shards, and `playwright.history-store.config.ts` only if its second run, without the local history, finds the first as its baseline. `playwright.app-state.config.ts` passes only if its report shows the seeded change of `features.newCheckout`. The main config has to write `event-logs/step*.json` files of `{kind, text}` entries that together hold all four kinds |
-| `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
-| `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint, then Fallow on the staged files |
+| `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the specs of `scripts/` and `packages/*/e2e/` (`node --test`), one of which checks the zones of this repository like `pnpm run lint`; `pnpm run test:watch` runs Vitest in watch mode |
+| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). It validates the JSON reports and history records of every config and of the merged shards against the schemas of the packed tarball. `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes. `playwright.shard.config.ts` runs as `--shard=1/2` and `--shard=2/2`, is merged by the packed `playwright-performance-reporter merge`, and passes only if the merge has every test of both shards, and `playwright.history-store.config.ts` only if its second run, without the local history, finds the first as its baseline. `playwright.app-state.config.ts` passes only if its report shows the seeded change of `features.newCheckout`. The main config has to write `event-logs/step*.json` files of `{kind, text}` entries that together hold all four kinds. Then runs the e2e suite of `playwright-heap-analysis`, see the next row |
+| `pnpm --filter playwright-heap-analysis run test:e2e` | Pack `playwright-heap-analysis`, install the tarball into a temporary folder outside the workspace and run `e2e/heap.spec.ts` there: the seeded leak and the reload have to fail for the stated reason, all other cases have to pass. Flags: `--repeat-each=<n>`, `--playwright-version=<version>` (or `latest`) and `--with-deps`. A failed run keeps its folder, with the snapshots |
+| `pnpm run test:matrix`         | The e2e suite of the reporter, without the one of `playwright-heap-analysis`, against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
+| `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). Then `scripts/check-boundaries.mjs` fails on a zone without a rule or a package without a zone in `.fallowrc.json`. The pre-commit hook runs oxlint, then Fallow on the staged files |
 | `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, imports against the package boundaries, Playwright or a published package in a private package, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |
 | `cd example && pnpm run test`  | Build the reporter and run the example suite. Writes `example/example-*.json` / `.html` and `example/performance-history/` |
 | `cd example && pnpm run test:budget-failure` | Build the reporter and run a passing test whose budgets always fail the run, so it exits with 1. Compares against the baseline runs committed in `example/tests-budget-failure/performance-baseline/` |
@@ -1847,7 +1857,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 ### CI and dependencies
 
 - `pr.yml` runs on Node 22.x and 24.x, both required checks of `main` (`build (22.x)`, `build (24.x)`): install from the frozen lockfile, build, oxlint and xo in check mode, a non-blocking pilot of oxlint's type-aware rules, typecheck, and the unit tests with coverage for codecov. Its separate `Fallow` job, a required check of `main`, runs the unit tests for their coverage, then `pnpm exec fallow --config .fallowrc.json` and `pnpm exec fallow health --config .fallowrc.json --min-score 95` once, on Node 22.x, with read-only access to the repository.
-- `e2e.yml` runs the e2e matrix, `release.yml` the manual release, both on Node 22.x.
+- `e2e.yml` runs the e2e matrix of the reporter, `release.yml` the manual release, both on Node 22.x. The e2e suite of `playwright-heap-analysis` runs in no CI job except `release.yml`, whose `pnpm test` includes it: run it yourself after a change to the package or to the snapshot parser in `core`.
 - Weekly: Dependabot (`.github/dependabot.yml`) opens grouped update pull requests for npm and GitHub Actions, `audit.yml` fails on a high or critical advisory of a production dependency (`pnpm audit --prod --audit-level=high`), and CodeQL scans the sources.
 
 ### Fallow
@@ -1865,7 +1875,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 
 Its other dead-code checks are off, as `--fail-on-issues` fails on warnings too. CI runs every analysis of the bare `fallow` command against the configuration: dead code, complexity (`fallow health`) and duplication (`fallow dupes`), which fails above the threshold; the clone groups below it are only reported, as CI runs without `--fail-on-issues`.
 
-- **Configuration**: `.fallowrc.json` at the root, plain JSON without comments. Fallow finds the workspace packages through `pnpm-workspace.yaml` and the entry points through its plugins (Vitest, Playwright, tsdown, the scripts of `package.json` and the workflows) and the `exports` of each `package.json`, resolved with the `@test-metrics/source` condition. The reporter is a public package, so its exports and the members of its exported classes count as used; the exports of the private packages need an importer. Generated output (`lib/`, coverage, `.turbo/`, the reports of `example/`, `example/.e2e/`) is gitignored, which Fallow honors. Fallow also skips every `coverage/` folder by default, so the negated `ignorePatterns` entry `!packages/*/src/browsers/*/observers/coverage/**` brings the coverage observer back into the analysis; without it the observer's imports go unseen and its helper is reported as unused. There is no baseline: the repository has no findings.
+- **Configuration**: `.fallowrc.json` at the root, plain JSON without comments. Fallow finds the workspace packages through `pnpm-workspace.yaml` and the entry points through its plugins (Vitest, Playwright, tsdown, the scripts of `package.json` and the workflows) and the `exports` of each `package.json`, resolved with the `@test-metrics/source` condition. The reporter and `playwright-heap-analysis` are public packages (`publicPackages`), so their exports and the members of their exported classes count as used; the exports of the private packages need an importer. Generated output (`lib/`, coverage, `.turbo/`, the reports of `example/`, `example/.e2e/`) is gitignored, which Fallow honors. Fallow also skips every `coverage/` folder by default, so the negated `ignorePatterns` entry `!packages/*/src/browsers/*/observers/coverage/**` brings the coverage observer back into the analysis; without it the observer's imports go unseen and its helper is reported as unused. There is no baseline: the repository has no findings.
 - **A finding**: remove what is unused. Before you delete a file, export or dependency that may be loaded dynamically or used outside the repository, check it with `pnpm exec fallow dead-code --trace <file>:<export>`, `--trace-file <file>` or `--trace-dependency <name>`, and with the build and the e2e suite. Review what `fallow fix --dry-run` proposes instead of applying it blindly.
 - **A false positive** of the whole repository, e.g. a framework that calls a member by name, is fixed in `.fallowrc.json`, narrowly. A single intentional exception gets an inline `// fallow-ignore-next-line <rule> -- <reason>`; the reason is required. Never ignore a whole source, test or example folder; the only exception is `health.ignore` for the specs.
 - **Exit status**: 0 no findings of a rule set to `error`, 1 such findings, 2 a tool, configuration or execution failure, including a missing or invalid `.fallowrc.json` (CI passes it with `--config` rather than relying on discovery). The CI job keeps the status and annotates 1 as findings and anything else as a failure of Fallow.
@@ -1884,13 +1894,17 @@ A published package inlines the private packages it uses and never depends on an
      - `tsdown.config.ts`, and `tsconfig.build.json`, whose `include` lists the sources of the inlined packages;
      - its own `README.md` and `LICENSE`.
 2. Put the specs next to the sources. The root `tsconfig.json` and `vitest.config.ts` already include `packages/*/src`, so they need no change.
-3. In `.fallowrc.json`, add a zone for `packages/<name>/**` to `boundaries.zones` and a rule with the zones it may import to `boundaries.rules`, including `metrics-engine-tests` if its specs use the fixtures of `metrics-engine`. Without a zone Fallow fails; without a rule the zone may import everything, and Fallow does not report it. The first matching zone wins, so a narrower zone like `metrics-engine-tests` comes before the one of its package.
-4. Published: add the name to `publicPackages`, its zone to no `allow` list, and an entry with its name to `bannedDependencies` whose `zones` are all others; add its own zone to the entries of the other published packages. Private: add its zone to the `zones` of every `bannedDependencies` entry, and to the `allow` list of the packages that use it.
-5. Published: give the package its own e2e script, which packs it and installs the tarball like `scripts/e2e.mjs` does for the reporter; don't extend `scripts/e2e.mjs`.
-6. Run `pnpm install`, then `pnpm exec fallow list --boundaries` to check that the zone holds the files and has its rule, and the checks under [Commands](#commands).
+3. In `.fallowrc.json`, add a zone for `packages/<name>/**` to `boundaries.zones` and a rule with the zones it may import to `boundaries.rules`, including `metrics-engine-tests` if its specs use the fixtures of `metrics-engine`. Without a zone Fallow fails; without a rule the zone may import everything, which only `scripts/check-boundaries.mjs` reports. It runs in `pnpm run lint`, and its spec checks the repository in `pnpm run test:unit` and so in CI. It also fails on a package without a zone for exactly `packages/<name>/**`. The first matching zone wins, so a narrower zone like `metrics-engine-tests` comes before the one of its package.
+4. Published: add the name to `publicPackages`, its zone to no `allow` list, and an entry with its name to `bannedDependencies` whose `zones` are all others; add its own zone to the entries of the other published packages. Leave its zone out of the `@playwright/*`, `playwright` and `playwright-core` entries if it uses Playwright. Private: add its zone to the `zones` of every `bannedDependencies` entry, and to the `allow` list of the packages that use it.
+5. Published: give the package its own e2e suite, like `packages/playwright-heap-analysis/e2e/`; don't extend `scripts/e2e.mjs`:
+   - keep it in `packages/<name>/e2e/`, outside `src/`, whose file roles don't fit it, and outside `files`;
+   - pack the package and install the tarball into a folder outside the workspace, or its imports resolve to the sources;
+   - judge the run with a script that has a spec (`e2e/*.spec.mjs`), which the root script `test:scripts` picks up;
+   - run it with the script `test:e2e` of the package, and add that to the root script `test:e2e:root`. `release.yml` runs it from then on through `pnpm test`, `e2e.yml` does not.
+6. Run `pnpm install` and commit the changed `pnpm-lock.yaml`, as CI installs with `--frozen-lockfile`. Then run `pnpm exec fallow list --boundaries` to check that the zone holds the files and has its rule, and the checks under [Commands](#commands).
 7. Add the package to [Packages](#packages), [Repository layout](#repository-layout) and `AGENTS.md`.
 
-`release.yml`, `scripts/check-version.mjs` (it reads only `v*` tags) and `e2e.yml` cover only `playwright-performance-reporter`. Extend all three before the first release of another published package.
+`release.yml`, `scripts/check-version.mjs` (it reads only `v*` tags) and `e2e.yml` cover only `playwright-performance-reporter`. Extend all three before the first release of another published package, `playwright-heap-analysis` included.
 
 ### Conventions
 
