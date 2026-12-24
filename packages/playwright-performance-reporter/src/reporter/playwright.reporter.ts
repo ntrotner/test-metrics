@@ -17,6 +17,7 @@ import {
   defaultDebuggingPort,
   type AppliedConditions,
   type RunMetadata,
+  type SnapshotOptions,
   Logger,
   collectRunMetadata,
   shardCurrentMetadataKey,
@@ -28,6 +29,7 @@ import {
   type BrowserMetricObserver,
   type ProjectSettings,
   MetricsEngine,
+  resolveSnapshotOptions,
 } from '@test-metrics/metrics-engine';
 import {
   measurementsAttachmentName,
@@ -67,6 +69,11 @@ import {
  * Playwright reporter that measures the configured metrics on every test and step and hands the chunks to the presenters
  */
 export class PerformanceReporter implements Reporter {
+  /**
+   * Snapshot options of the user, merged per key over the defaults
+   */
+  protected readonly snapshotOptions: SnapshotOptions;
+
   /*
    * Metrics engine to retrieve metrics from the browser of the first worker
    */
@@ -132,7 +139,8 @@ export class PerformanceReporter implements Reporter {
     }
 
     this.metadata = collectRunMetadata(options.metadata);
-    this.metricsEngine = new MetricsEngine();
+    this.snapshotOptions = resolveSnapshotOptions(options.snapshots);
+    this.metricsEngine = new MetricsEngine(this.snapshotOptions);
     this.presenters = presentersOf(options.presenters);
   }
 
@@ -481,7 +489,7 @@ export class PerformanceReporter implements Reporter {
     const index = this.options.debuggingPort?.perWorker ? result.parallelIndex : 0;
     let worker = this.workers.get(index);
     if (!worker) {
-      worker = {metricsEngine: index === 0 ? this.metricsEngine : new MetricsEngine(), hookQueue: Promise.resolve()};
+      worker = {metricsEngine: index === 0 ? this.metricsEngine : new MetricsEngine(this.snapshotOptions), hookQueue: Promise.resolve()};
       this.workers.set(index, worker);
     }
 

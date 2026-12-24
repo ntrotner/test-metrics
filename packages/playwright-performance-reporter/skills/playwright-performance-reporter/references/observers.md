@@ -85,4 +85,20 @@ export class DomElementCount implements ChromiumMetricObserver {
 }
 ```
 
-`client` is a connected `chrome-remote-interface` client for one target, so any CDP domain is available. If an observer throws, its measurement of that target is skipped. Plugins of `nativeChromiumPlugins`: `performanceDomainPlugin`, `heapProfilerDomainPlugin`, `profilerDomainPlugin`, `cssDomainPlugin` (`DOM.enable`, then `CSS.enable`), `networkDomainPlugin`, `heapGarbageCollectorPlugin`, `createThrottlingPlugin(conditions)`.
+`client` is a connected `chrome-remote-interface` client for one target, so any CDP domain is available. The third argument of every hook is a `SnapshotRecorder`, see below. If an observer throws, its measurement of that target is skipped. Plugins of `nativeChromiumPlugins`: `performanceDomainPlugin`, `heapProfilerDomainPlugin`, `profilerDomainPlugin`, `cssDomainPlugin` (`DOM.enable`, then `CSS.enable`), `networkDomainPlugin`, `heapGarbageCollectorPlugin`, `createThrottlingPlugin(conditions)`.
+
+## Snapshots
+
+Structured app data (a store state, an action list, a DOM summary) goes into a named JSON snapshot instead of flattened string metrics. Enable it with `snapshots: {enabled: true}` (default `{enabled: false, maxBytes: 65536}`, merged per key) and record in any hook:
+
+```ts
+async onStop(accumulator: Metric, client: CDP.Client, snapshots: SnapshotRecorder) {
+  const {result} = await client.Runtime.evaluate({expression: 'window.store.getState()', returnByValue: true});
+  snapshots.recordSnapshot('storeState', result.value);
+}
+```
+
+- Accepted: strings, finite numbers, booleans, `null`, arrays and plain objects up to 64 levels deep. Dropped with one warning naming the snapshot and target, never thrown: functions, symbols, `bigint`, `undefined`, `NaN`, `Infinity`, cycles, `Map`, `Set`, `Date`, class instances, the keys `__proto__`/`constructor`/`prototype`, an empty name, and more than `maxBytes` UTF-8 bytes of JSON.
+- The value is copied; the last write of a name in a hook wins. Two observers using one name are not told apart, the run record keeps the latest.
+- The recorder is always passed and does nothing while disabled; two-parameter observers keep working. Only Chromium records snapshots (port and fixture mode).
+- App state may hold secrets: snapshots end up in the JSON reports and the history, so record only what may be stored there.

@@ -114,8 +114,50 @@ describe('Comparison guards', () => {
           },
         },
       }],
+      ['snapshots that are no object', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, snapshots: 'x',
+          },
+        },
+      }],
+      ['snapshots of a target that are no object', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, snapshots: {target: 1},
+          },
+        },
+      }],
     ])('should reject %s', (_, value) => {
       expect(isRunRecord(value)).toBe(false);
+    });
+
+    const withSnapshots = (snapshots: unknown) => ({
+      ...valid, entities: {
+        case: {
+          key: 'case', testName: 'checkout', metrics: {}, snapshots,
+        },
+      },
+    });
+    it.each([
+      ['a snapshot that is no JSON value', {page: {cart: {total: Number.NaN}}}],
+      ['a snapshot holding a function', {page: {onClick() {}}}],
+      ['a snapshot with a reserved key inside', JSON.parse('{"page": {"user": {"__proto__": {"admin": true}}}}')],
+      ['a snapshot with a reserved name', JSON.parse('{"page": {"constructor": 1}}')],
+      ['snapshots of a reserved target', JSON.parse('{"__proto__": {"cart": 1}}')],
+      ['a snapshot with an empty name', {page: {'': 1}}],
+    ])('should reject a record with %s', (_, snapshots) => {
+      expect(isRunRecord(withSnapshots(snapshots))).toBe(false);
+    });
+
+    it('should accept an entity with snapshots per target', () => {
+      expect(isRunRecord({
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, snapshots: {page: {cart: {items: [1, 2]}, user: null}},
+          },
+        },
+      })).toBe(true);
     });
 
     it('should accept a record without conditions', () => {

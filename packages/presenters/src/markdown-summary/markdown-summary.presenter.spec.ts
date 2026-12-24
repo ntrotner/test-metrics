@@ -41,6 +41,22 @@ const chunks: ResultAccumulator[] = [
   {case: entry('test', 1000, 2600, [])},
 ];
 
+/**
+ * Copy of a chunk whose stop measurements carry snapshots, one of them named like a rendered metric
+ *
+ * @param chunk chunk of the test `case`
+ */
+function withSnapshots(chunk: ResultAccumulator): ResultAccumulator {
+  const copy = structuredClone(chunk);
+  for (const step of Object.values(copy['case'] ?? {})) {
+    for (const measurement of step.stopMetrics) {
+      measurement.snapshots = {store: {cart: [{sku: 'a-1', quantity: 2}]}, largestContentfulPaint: 'not a number'};
+    }
+  }
+
+  return copy;
+}
+
 const report = {
   status: 'ok',
   message: 'Compared 2 step(s): 1 regressed',
@@ -106,6 +122,19 @@ describe('Markdown summary presenter', () => {
       '| Open tab | 100 ms | 640 ms | 48 ms | – | – |',
       '',
     ].join('\n'));
+  });
+
+  it('should render the same summary whether the measurements carry snapshots or not', async () => {
+    const {markdown: without} = await render();
+    const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'with-snapshots.md'});
+    for (const chunk of chunks) {
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
+      await presenter.write(withSnapshots(chunk));
+    }
+
+    await presenter.close();
+
+    expect(fs.readFileSync(path.join(outputDir, 'with-snapshots.md'), 'utf8')).toStrictEqual(without);
   });
 
   it('should add the verdicts of the comparison and the budget violations', async () => {

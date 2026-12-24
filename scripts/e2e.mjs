@@ -104,6 +104,13 @@ export const expectedMarks = {
 };
 
 /**
+ * Configs whose JSON aggregate report has to hold a snapshot of the example's snapshot observer under a step
+ */
+export const expectedSnapshots = {
+  'playwright.config.ts': {report: 'example-json-aggregate.json', step: 'Open profile', snapshot: 'pageSummary'},
+};
+
+/**
  * Configs whose report has to hold every listed metric with a number above 0 somewhere in its JSON
  */
 export const expectedMetrics = {
@@ -285,6 +292,76 @@ export function checkMarkReported(config, {report, name}, reportJson) {
 
   const names = Object.values(aggregate ?? {}).flatMap(steps => Object.values(steps ?? {}).map(entry => entry?.name));
   return names.includes(name) ? [] : [`${config}: ${report} has no entry named "${name}"`];
+}
+
+/**
+ * Failures of a JSON aggregate report that has to hold a snapshot: one of the `TargetMetric`s of the step has to carry
+ * it as an object, so a dropped, renamed or flattened snapshot or one under another step fails
+ *
+ * @param {string} config file name of the config
+ * @param {{report: string, step: string, snapshot: string}} expectation entry of `expectedSnapshots`
+ * @param {string | undefined} json content of the report, undefined if it was not written
+ * @returns {string[]} failures
+ */
+export function checkSnapshots(config, {report, step, snapshot}, json) {
+  if (json === undefined) {
+    return [`${config}: ${report} was not written`];
+  }
+
+  let aggregate;
+  try {
+    aggregate = JSON.parse(json);
+  } catch {
+    return [`${config}: ${report} is no valid JSON`];
+  }
+
+  const targetMetrics = Object.values(aggregate ?? {})
+    .flatMap(testCase => Object.values(testCase ?? {}))
+    .filter(entry => entry?.name === step)
+    .flatMap(entry => [...(entry.startMetrics ?? []), ...(entry.samplingMetrics ?? []), ...(entry.stopMetrics ?? [])]);
+  const found = targetMetrics.some(targetMetric => {
+    const value = targetMetric?.snapshots?.[snapshot];
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  });
+  return found ? [] : [`${config}: ${report} holds no object snapshot "${snapshot}" under the step "${step}"`];
+}
+
+/**
+ * Whether a parsed JSON value holds the key `snapshots` at any depth
+ *
+ * @param {unknown} value parsed JSON
+ * @returns {boolean} whether a `snapshots` key was found
+ */
+function holdsSnapshotsKey(value) {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  return Object.hasOwn(value, 'snapshots') || Object.values(value).some(nested => holdsSnapshotsKey(nested));
+}
+
+/**
+ * Failures of a JSON report of a config without snapshots: no `snapshots` key may appear at any depth, so snapshots
+ * that leak while they are disabled fail. A report that was not written is already reported as missing
+ *
+ * @param {string} config file name of the config
+ * @param {string} report file name of the report
+ * @param {string | undefined} json content of the report, undefined if it was not written
+ * @returns {string[]} failures
+ */
+export function checkNoSnapshots(config, report, json) {
+  if (json === undefined) {
+    return [];
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return [`${config}: ${report} is no valid JSON`];
+  }
+
+  return holdsSnapshotsKey(parsed) ? [`${config}: ${report} holds a snapshots key, but the config records no snapshots`] : [];
 }
 
 /**
@@ -689,6 +766,26 @@ function checkConfigMark(config, scratchDir) {
 }
 
 /**
+ * Snapshot failures of a config: the config with an entry in `expectedSnapshots` has to write its snapshot, every
+ * other config may write no `snapshots` key into any of its JSON reports
+ *
+ * @param {string} config file name of the config
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @param {string[]} reports report files the config declares
+ * @returns {string[]} failures
+ */
+function checkSnapshotReports(config, scratchDir, reports) {
+  const expectation = expectedSnapshots[config];
+  if (expectation) {
+    return checkSnapshots(config, expectation, readOptional(path.join(scratchDir, expectation.report)));
+  }
+
+  return reports
+    .filter(report => report.endsWith('.json'))
+    .flatMap(report => checkNoSnapshots(config, report, readOptional(path.join(scratchDir, report))));
+}
+
+/**
  * Failures of the reports of a run: a declared report that was not written, or a metric of `expectedMetrics` or a mark
  * of `expectedMarks` its report misses
  *
@@ -704,7 +801,12 @@ function checkWrittenReports(config, reports, scratchDir) {
 
   const metricsFile = expectedMetrics[config] && path.join(scratchDir, expectedMetrics[config].file);
   const document = metricsFile && fs.existsSync(metricsFile) ? JSON.parse(fs.readFileSync(metricsFile, 'utf8')) : undefined;
-  return [...failures, ...checkConfigMetrics(config, document), ...checkConfigMark(config, scratchDir)];
+  return [
+    ...failures,
+    ...checkConfigMetrics(config, document),
+    ...checkConfigMark(config, scratchDir),
+    ...checkSnapshotReports(config, scratchDir, reports),
+  ];
 }
 
 /**

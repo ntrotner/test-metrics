@@ -2,6 +2,9 @@ import {
   nativeChromiumObservers,
 } from '../browsers/chromium/observers';
 import {
+  defaultSnapshotOptions,
+} from '../helpers/performance/snapshot';
+import {
   type Options,
 } from './options.interfaces';
 
@@ -22,4 +25,5 @@ export const defaultOptions: Options = {
       },
     },
   },
+  snapshots: defaultSnapshotOptions,
 };

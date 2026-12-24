@@ -1398,4 +1398,20 @@ describe('Playwright Performance Reporter', () => {
       expect(withoutScoring.some(entry => 'performanceScore' in entry.metric)).toBe(false);
     });
   });
+
+  describe('snapshots', () => {
+    it('should keep snapshots disabled by default', () => {
+      const reporter = new PlaywrightPerformanceReporter(options);
+      expect(reporter['snapshotOptions']).toStrictEqual({enabled: false, maxBytes: 65_536});
+    });
+
+    it('should merge partial snapshot options per key over the defaults', () => {
+      const enabled = new PlaywrightPerformanceReporter({...options, snapshots: {enabled: true}});
+      const limited = new PlaywrightPerformanceReporter({...options, snapshots: {maxBytes: 1024}});
+      expect({enabled: enabled['snapshotOptions'], limited: limited['snapshotOptions']}).toStrictEqual({
+        enabled: {enabled: true, maxBytes: 65_536},
+        limited: {enabled: false, maxBytes: 1024},
+      });
+    });
+  });
 });

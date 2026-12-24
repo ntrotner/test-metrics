@@ -151,7 +151,7 @@ function compareMetric(
 export function collectEntities(runs: RunSummary[]): ComparisonEntity[] {
   const entities = new Map<string, ComparisonEntity>();
   for (const run of runs) {
-    for (const {duration, metrics, ...entity} of Object.values(run.entities)) {
+    for (const {duration, metrics, snapshots, ...entity} of Object.values(run.entities)) {
       entities.set(entity.key, entity);
     }
   }

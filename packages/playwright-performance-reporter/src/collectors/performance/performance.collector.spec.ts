@@ -7,9 +7,13 @@ import {
 } from 'vitest';
 import {
   nativeChromiumObservers,
+  type ChromiumMetricObserver,
   type Options,
   type ResultAccumulator,
 } from '../..';
+import {
+  parseWorkerMeasurements,
+} from '../../helpers/platform/worker-measurements';
 import {
   PerformanceCollector,
 } from './performance.collector';
@@ -29,6 +33,23 @@ const options: Options = {
     },
   },
 };
+
+/**
+ * Observer that records the given value as the snapshot `store` when its test or step stops
+ *
+ * @param state value to record
+ */
+function storeObserver(state: unknown): ChromiumMetricObserver {
+  return {
+    name: 'store',
+    plugins: [],
+    onStart: async () => undefined,
+    onSampling: async () => undefined,
+    async onStop(_accumulator, _client, snapshots) {
+      snapshots.recordSnapshot('store', state);
+    },
+  };
+}
 
 describe('Performance collector', () => {
   afterEach(() => {
@@ -97,6 +118,25 @@ describe('Performance collector', () => {
 
     const names = chunks.flatMap(chunk => Object.values(chunk['test-1']!).map(performance => performance.name));
     expect(names).toStrictEqual(['Open profile', 'Open profile > Open nested', 'Open profile > Open nested', 'Open profile', ' > chromium > example.spec.ts > suite > test']);
+  });
+
+  it('should carry the snapshots of the observers into the chunks and through the attachment, as copies', async () => {
+    const state = {todos: [{title: 'a', done: false}], filter: null};
+    const context = new BrowserContextFixture([new PageFixture('https://example.com')]);
+    const collector = new PerformanceCollector({
+      ...options,
+      browsers: {chromium: {onTest: {metrics: [storeObserver(state)]}}},
+      snapshots: {enabled: true},
+    }, new TestInfoFixture().testInfo);
+    collector.observeContext(context.context);
+
+    await collector.testBegin();
+    const chunks = await collector.testEnd();
+    const attached = parseWorkerMeasurements(new TextEncoder().encode(JSON.stringify(chunks)));
+
+    const snapshots = chunks.flatMap(chunk => Object.values(chunk['test-1']!)).flatMap(performance => performance.stopMetrics.map(metric => metric.snapshots));
+    expect({snapshots, attached}).toStrictEqual({snapshots: [{store: state}], attached: {chunks}});
+    expect(snapshots[0]?.['store']).not.toBe(state);
   });
 
   it('should measure a mark as a zero-length step under its name', async () => {

@@ -1,5 +1,6 @@
 import {
   type MetricUnit,
+  type SnapshotMap,
 } from '@test-metrics/core';
 import {
   type HistoryStore,
@@ -206,6 +207,11 @@ export type EntitySummary = ComparisonEntity & {
    * Numeric values of the final ("onStop") measurements, one per target and execution, which budgets are checked against
    */
   finalMetrics?: Record<string, number[]> | undefined;
+
+  /**
+   * Latest snapshot per target and name, if observers recorded any
+   */
+  snapshots?: Record<string, SnapshotMap> | undefined;
 };
 
 /**

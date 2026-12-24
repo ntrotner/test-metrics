@@ -206,6 +206,24 @@ function withRenamedStep(chunks: ResultAccumulator[], name: string): ResultAccum
 }
 
 /**
+ * Chunks of a run whose every measurement carries snapshots, one of them named like a compared metric
+ *
+ * @param chunks chunks of a run of the test `case`
+ */
+function withSnapshots(chunks: ResultAccumulator[]): ResultAccumulator[] {
+  return chunks.map(chunk => {
+    const copy = structuredClone(chunk);
+    for (const step of Object.values(copy['case'] ?? {})) {
+      for (const measurement of [...step.startMetrics, ...step.stopMetrics, ...step.samplingMetrics]) {
+        measurement.snapshots = {store: {cart: [{sku: 'a-1', quantity: 2}]}, TaskDuration: 'not a number'};
+      }
+    }
+
+    return copy;
+  });
+}
+
+/**
  * Latest measurement of the step `step` of the test `case` with stop metrics
  *
  * @param chunks chunks of a run of the test `case`
@@ -871,6 +889,28 @@ describe('Comparison presenter', () => {
 
       expect(openPage.status).toBe('noisy');
       expect(openPage.changes).toStrictEqual([]);
+    });
+
+    it('should write the same reports whether the runs carry snapshots or not', async () => {
+      vi.useFakeTimers({toFake: ['Date'], now: 50_000});
+      const compare = async (prepare: (chunks: ResultAccumulator[]) => ResultAccumulator[]) => {
+        fs.rmSync(historyDir, {recursive: true, force: true});
+        fs.rmSync(outputDir, {recursive: true, force: true});
+        fs.mkdirSync(historyDir);
+        for (const [index, input] of baselineInputs.entries()) {
+          writeRun(`run-${index}.json`, prepare(buildRun(input)));
+        }
+
+        const {report, html} = await runPresenter(prepare(buildRun({...baselineInputs[1], start: 10_000, taskDuration: 2})));
+        return {report: JSON.stringify(report), html};
+      };
+
+      const without = await compare(chunks => chunks);
+      const withSnapshotsReports = await compare(withSnapshots);
+      vi.useRealTimers();
+
+      expect(withSnapshotsReports).toStrictEqual(without);
+      expect(without.report).toContain('"status":"increased"');
     });
 
     it('should pull the history from the store before it is read', async () => {

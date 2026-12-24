@@ -1,4 +1,8 @@
 import {
+  isSnapshotMap,
+  reservedSnapshotKeys,
+} from '@test-metrics/core';
+import {
   runRecordVersion,
 } from './comparison.consts';
 import {
@@ -28,13 +32,24 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Whether parsed snapshots of an entity are the snapshots of each target, checked again as a run record from disk is
+ * untrusted: no reserved target, and every snapshot as the recorder accepts it
+ *
+ * @param value parsed snapshots
+ */
+function isSnapshotsPerTarget(value: unknown): value is NonNullable<EntitySummary['snapshots']> {
+  return isObject(value) && Object.entries(value).every(([target, snapshots]) => !reservedSnapshotKeys.has(target) && isSnapshotMap(snapshots));
+}
+
+/**
  * Whether a parsed value is a test or step of a compact record
  *
  * @param value parsed value
  */
 function isEntitySummary(value: unknown): value is EntitySummary {
   return isObject(value) && typeof value['key'] === 'string' && typeof value['testName'] === 'string' && isObject(value['metrics'])
-    && (value['finalMetrics'] === undefined || (isObject(value['finalMetrics']) && Object.values(value['finalMetrics']).every(values => Array.isArray(values))));
+    && (value['finalMetrics'] === undefined || (isObject(value['finalMetrics']) && Object.values(value['finalMetrics']).every(values => Array.isArray(values))))
+    && (value['snapshots'] === undefined || isSnapshotsPerTarget(value['snapshots']));
 }
 
 /**

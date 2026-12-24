@@ -74,6 +74,17 @@ describe('Json chunk presenter', () => {
         + '{"second":{"TEST_PARENT_KEY":{"name":"second","startMeasurement":1,"endMeasurement":2,"startMetrics":[],"stopMetrics":[],"samplingMetrics":[]}}}]');
     });
 
+    it('should write the snapshots of a measurement as they were recorded', async () => {
+      const snapshots = {store: {cart: [{sku: 'a-1', quantity: 2}], user: null}, actions: ['add', 'checkout']};
+      const withSnapshots = chunk('key');
+      withSnapshots['key']!['TEST_PARENT_KEY']!.stopMetrics.push({id: 'page', metric: {JSHeapUsedSize: 1}, snapshots});
+
+      expect(await jsonChunkWriter.write(withSnapshots)).toBe(true);
+      await jsonChunkWriter.close();
+
+      expect(JSON.parse(readOutput())).toStrictEqual([withSnapshots]);
+    });
+
     it('should write an empty array without entries', async () => {
       await jsonChunkWriter.close();
 

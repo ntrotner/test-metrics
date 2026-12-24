@@ -1,6 +1,7 @@
 import {
   testCaseParent,
   type ResultAccumulator,
+  type SnapshotMap,
   type TargetMetric,
   type TestPerformance,
   unthrottledDescription,
@@ -35,10 +36,15 @@ import {
   summarizeTotals,
 } from '../summarize-metric';
 import {
+  type MeasurementMoment,
   type RawEntity,
   type RunSummarySettings,
+  type TimedSnapshot,
   type Timelines,
 } from './summarize-run.interfaces';
+import {
+  snapshotPhaseOrder,
+} from './summarize-run.consts';
 
 /**
  * Record every metric of a measurement as an observation of the entity
@@ -51,6 +57,50 @@ function addObservations(entity: RawEntity, metrics: TargetMetric[], time: numbe
   for (const targetMetric of metrics) {
     entity.observations.push({time, target: targetMetric.id ?? 'default', metric: targetMetric.metric});
   }
+}
+
+/**
+ * Whether a measurement is not earlier than the one a snapshot was recorded at, by time and then by phase
+ *
+ * @param moment moment of the new measurement
+ * @param recorded snapshot recorded so far, if any
+ */
+function isNotEarlier(moment: MeasurementMoment, recorded: TimedSnapshot | undefined): boolean {
+  return recorded === undefined || moment.time > recorded.time || (moment.time === recorded.time && moment.phase >= recorded.phase);
+}
+
+/**
+ * Keep the latest snapshot per target and name. A later measurement wins, on the same time the later phase
+ * (stop over sampling over start) whatever the order of the chunks, and on the same phase the later arrival.
+ *
+ * @param entity merged test or step
+ * @param metrics metrics of a measurement
+ * @param moment time and phase of the measurement
+ */
+function addSnapshots(entity: RawEntity, metrics: TargetMetric[], moment: MeasurementMoment): void {
+  for (const targetMetric of metrics) {
+    const target = targetMetric.id ?? 'default';
+    const snapshots = entity.snapshots.get(target) ?? new Map<string, TimedSnapshot>();
+    for (const [name, value] of Object.entries(targetMetric.snapshots ?? {})) {
+      if (isNotEarlier(moment, snapshots.get(name))) {
+        snapshots.set(name, {...moment, value});
+      }
+    }
+
+    entity.snapshots.set(target, snapshots);
+  }
+}
+
+/**
+ * Latest snapshot per target and name without their times, only for targets that recorded any
+ *
+ * @param raw merged test or step
+ */
+function summarizeSnapshots(raw: RawEntity): Record<string, SnapshotMap> | undefined {
+  const snapshots = [...raw.snapshots]
+    .filter(([, timedSnapshots]) => timedSnapshots.size > 0)
+    .map(([target, timedSnapshots]) => [target, Object.fromEntries([...timedSnapshots].map(([name, {value}]) => [name, value]))] as const);
+  return snapshots.length > 0 ? Object.fromEntries(snapshots) : undefined;
 }
 
 /**
@@ -88,6 +138,9 @@ function addPerformance(entity: RawEntity, performance: TestPerformance): void {
   addObservations(entity, performance.samplingMetrics, performance.endMeasurement);
   addObservations(entity, performance.stopMetrics, performance.endMeasurement);
   addFinalMetrics(entity, performance.stopMetrics);
+  addSnapshots(entity, performance.startMetrics, {time: performance.startMeasurement, phase: snapshotPhaseOrder.start});
+  addSnapshots(entity, performance.samplingMetrics, {time: performance.endMeasurement, phase: snapshotPhaseOrder.sampling});
+  addSnapshots(entity, performance.stopMetrics, {time: performance.endMeasurement, phase: snapshotPhaseOrder.stop});
 }
 
 /**
@@ -111,6 +164,7 @@ function mergeChunks(chunks: ResultAccumulator[]): RawEntity[] {
       firstSeen: performance.startMeasurement,
       observations: [],
       finalMetrics: {},
+      snapshots: new Map(),
     };
 
     addPerformance(entity, performance);
@@ -168,13 +222,15 @@ function timeWindowOf(raw: RawEntity): {start: number; end: number} {
  *
  * @param raw merged test or step
  */
-function summarizeDetails(raw: RawEntity): Pick<EntitySummary, 'attribution' | 'longAnimationFrameScripts' | 'finalMetrics'> {
+function summarizeDetails(raw: RawEntity): Pick<EntitySummary, 'attribution' | 'longAnimationFrameScripts' | 'finalMetrics' | 'snapshots'> {
   const attribution = summarizeAttribution(raw.observations);
   const longAnimationFrameScripts = summarizeLongAnimationFrameScripts(raw.observations);
+  const snapshots = summarizeSnapshots(raw);
   return {
     ...(attribution ? {attribution} : {}),
     ...(longAnimationFrameScripts ? {longAnimationFrameScripts} : {}),
     ...(Object.keys(raw.finalMetrics).length > 0 ? {finalMetrics: raw.finalMetrics} : {}),
+    ...(snapshots ? {snapshots} : {}),
   };
 }
 
