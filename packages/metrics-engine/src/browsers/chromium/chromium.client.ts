@@ -100,11 +100,16 @@ export class ChromiumClient implements BrowserClient {
     const targetMetric: Record<string, TargetMetric> = {};
     const metricRequests = [];
 
-    // The known targets are measured while the connection looks for new ones
+    // The known targets are measured while the connection looks for new ones, so a failure is caught here:
+    // it would go unhandled until the connection is done, which ends the process
     const fetchInto = async (targetId: string) => {
-      const fetched = await this.runPredefinedMetricFetch(targetId, metric, hookOrder);
-      if (fetched) {
-        targetMetric[targetId] = fetched;
+      try {
+        const fetched = await this.runPredefinedMetricFetch(targetId, metric, hookOrder);
+        if (fetched) {
+          targetMetric[targetId] = fetched;
+        }
+      } catch (error: unknown) {
+        Logger.warning(`Failed to fetch metric ${metric.name} in ${hookOrder} for target`, targetId, String(error));
       }
     };
 
@@ -116,7 +121,7 @@ export class ChromiumClient implements BrowserClient {
       metricRequests.push(...newTargets.map(async targetId => fetchInto(targetId)));
     }
 
-    await Promise.allSettled(metricRequests);
+    await Promise.all(metricRequests);
     for (const [targetId, fetched] of Object.entries(targetMetric)) {
       Object.assign(fetched, {...this.targets[targetId]});
     }

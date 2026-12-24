@@ -78,6 +78,26 @@ function recordingObserver(snapshotsOfTarget: Map<CDP.Client, Array<[string, unk
 }
 
 /**
+ * Recording observer whose `onStop` fails on one target
+ *
+ * @param failingClient CDP client of the target that fails
+ * @param failure error of the failed measurement
+ */
+function failingOn(failingClient: CDP.Client, failure: Error): ChromiumMetricObserver {
+  const observer = recordingObserver(new Map());
+  return {
+    ...observer,
+    async onStop(accumulator, client, snapshots) {
+      if (client === failingClient) {
+        throw failure;
+      }
+
+      await observer.onStop(accumulator, client, snapshots);
+    },
+  };
+}
+
+/**
  * Chromium client on the given targets that never connects to a browser
  *
  * @param clients CDP clients by target id
@@ -118,6 +138,24 @@ describe('Chromium client', () => {
 
   it('should give the correct browser name', () => {
     expect(chromiumClient.getBrowserName()).toStrictEqual('chromium');
+  });
+
+  it('should log an observer that fails on one target and still return the metrics of the others', async () => {
+    const warningSpy = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    // The connection takes longer than the failing measurement, which must not go unhandled meanwhile
+    connect.mockImplementation(async () => new Promise(resolve => {
+      setTimeout(resolve, 5);
+    }));
+    const closedClient = new ChromiumCDPFixture().client;
+    Object.assign(clients, {closedClient});
+    const observer = failingOn(closedClient, new Error('WebSocket is not open: readyState 3 (CLOSED)'));
+
+    const response = await chromiumClient.getMetric(observer, 'onStop');
+    const warnings = warningSpy.mock.calls;
+    warningSpy.mockRestore();
+
+    expect(response).toStrictEqual([{metric: {value: 1}}]);
+    expect(warnings).toStrictEqual([['Failed to fetch metric recording in onStop for target', 'closedClient', 'Error: WebSocket is not open: readyState 3 (CLOSED)']]);
   });
 
   // oxlint-disable-next-line vitest/no-disabled-tests -- times out against the mocked client, kept for when it is fixed

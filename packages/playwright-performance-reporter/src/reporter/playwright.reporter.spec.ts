@@ -33,9 +33,11 @@ import {
 } from '@test-metrics/core';
 import {
   type ChromiumMetricObserver,
+  ChromiumSessionClient,
   type Options,
 } from '@test-metrics/metrics-engine';
 import {
+  ChromiumCDPFixture,
   MetricsEngineFixture,
 } from '@test-metrics/metrics-engine/fixtures';
 import {
@@ -638,6 +640,48 @@ describe('Playwright Performance Reporter', () => {
 
       expect(presenterWrite).toHaveBeenCalled();
       expect(presenterClose).toHaveBeenCalled();
+    });
+  });
+
+  describe('closed connection', () => {
+    it('should end the run and write the report if the connection closes while a trace stops', async () => {
+      const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'reporter-'));
+      vi.spyOn(Logger, 'info').mockImplementation(() => {});
+      const warningSpy = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+      try {
+        const reporter = new PlaywrightPerformanceReporter({
+          ...options,
+          presenters: [new nativePresenters.jsonChunkPresenter({outputDir, outputFile: 'report.json'})],
+          browsers: {chromium: {onTest: {metrics: [new nativeChromiumObservers.traceCapture({outputDir})]}}},
+        });
+        const page = new ChromiumCDPFixture();
+        // Chrome answers the command, but the connection closes before the trace is completed
+        page.Tracing.end.mockImplementation(async () => {
+          page.disconnect();
+          return {};
+        });
+        const browserClient = new ChromiumSessionClient();
+        browserClient.addTarget({id: 'page-1', type: 'page', url: 'http://localhost/'}, page.client);
+        reporter.useBrowserClient(browserClient);
+
+        await reporter.onTestBegin(mockTestCase, mockTestResult);
+        // Playwright doesn't await the hook, so only onEnd waits for it
+        void reporter.onTestEnd(mockTestCase, mockTestResult);
+        const result = await reporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
+
+        const report: unknown = JSON.parse(fs.readFileSync(path.join(outputDir, 'report.json'), 'utf8'));
+        expect(result).toStrictEqual({status: 'passed'});
+        expect(report).toMatchObject([{[mockTestCase.id]: {[testCaseParent]: {startMetrics: [{}]}}}, {[mockTestCase.id]: {[testCaseParent]: {stopMetrics: []}}}]);
+        expect(warningSpy.mock.calls).toStrictEqual([[
+          'Failed to fetch metric traceCapture in onStop for target',
+          'page-1',
+          'Error: TraceCaptureObserver.onStop command failed: Error: Target disconnected before the trace was completed',
+        ]]);
+      } finally {
+        vi.mocked(Logger.info).mockRestore();
+        warningSpy.mockRestore();
+        fs.rmSync(outputDir, {recursive: true, force: true});
+      }
     });
   });
 
