@@ -8,8 +8,11 @@ import {
   describe,
   expect,
   it,
+  type MockInstance,
+  vi,
 } from 'vitest';
 import {
+  Logger,
   type PresenterWriter,
   type ResultAccumulator,
 } from '@test-metrics/core';
@@ -148,6 +151,44 @@ describe('Json chunk presenter', () => {
 
       expect(success).toStrictEqual(true);
     });
+
+    describe('with an outputDir that does not exist', () => {
+      let logError: MockInstance<typeof Logger.error>;
+      let filePath: string;
+
+      beforeEach(() => {
+        const missingDir = path.join(outputDir, 'missing');
+        filePath = path.join(missingDir, 'output.json');
+        jsonChunkWriter = new nativePresenters.jsonChunkPresenter({outputDir: missingDir, outputFile: 'output.json'});
+        logError = vi.spyOn(Logger, 'error').mockImplementation(() => undefined);
+      });
+
+      afterEach(() => {
+        logError.mockRestore();
+      });
+
+      it('should fail every write and close, and log the reason once', async () => {
+        const results = [
+          await jsonChunkWriter.write(chunk('first')),
+          await jsonChunkWriter.write(chunk('second')),
+          await jsonChunkWriter.close(),
+          await jsonChunkWriter.close(),
+        ];
+
+        expect(results).toStrictEqual([false, false, false, false]);
+        expect(logError).toHaveBeenCalledTimes(1);
+        expect(logError.mock.calls[0]!.join(' ')).toContain(filePath);
+      });
+
+      it('should fail to close without entries', async () => {
+        expect(await jsonChunkWriter.close()).toBe(false);
+      });
+
+      it('should fail to delete', async () => {
+        await jsonChunkWriter.write(chunk('key'));
+
+        expect(await jsonChunkWriter.delete()).toBe(false);
+      });
+    });
   });
 });
-
