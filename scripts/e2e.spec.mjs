@@ -9,6 +9,7 @@ import {
 } from 'node:test';
 import {
   checkConfigMetrics,
+  checkExpectedChanges,
   checkExpectedFailure,
   checkExpectedMetrics,
   checkHistoryStoreRun,
@@ -17,11 +18,14 @@ import {
   checkNoSnapshots,
   checkPublicDeclarations,
   checkSnapshots,
+  expectedChanges,
   expectedFailures,
   expectedMarks,
   expectedMetrics,
   expectedReports,
   expectedSnapshots,
+  isPlaywrightResults,
+  isStateComparisonReport,
   latestVersion,
   parseArguments,
   runEnvironment,
@@ -138,6 +142,53 @@ describe('e2e', () => {
         'example-budget-failure-results.json',
         'example-budget-failure.json',
       ]);
+    });
+
+    it('follows the local import of the options of the app state config, without its committed baseline', () => {
+      assert.deepEqual(expectedReports(path.join(exampleDir, 'playwright.app-state.config.ts')), ['example-state-comparison.json']);
+    });
+  });
+
+  describe('checkExpectedChanges', () => {
+    const config = 'playwright.app-state.config.ts';
+    const expectation = expectedChanges[config];
+    const changed = {'features.newCheckout': {before: 'false', after: 'true'}};
+
+    it('passes a report that holds the seeded change', () => {
+      const report = {entries: {'chromium > Check out :: Enable the new checkout': {added: {}, removed: {}, changed}}};
+      assert.deepEqual(checkExpectedChanges(config, expectation, report), []);
+    });
+
+    it('fails a report without the seeded change or without a report', () => {
+      const report = {entries: {'chromium > Check out': {added: {}, removed: {}, changed: {}}}};
+      assert.deepEqual(checkExpectedChanges(config, expectation, report), [
+        `${config}: ${expectation.report} has no changed path features.newCheckout`,
+      ]);
+      assert.deepEqual(checkExpectedChanges(config, expectation, undefined), [
+        `${config}: ${expectation.report} has no changed path features.newCheckout`,
+      ]);
+    });
+  });
+
+  describe('isPlaywrightResults', () => {
+    it('accepts results with or without counts', () => {
+      assert.deepEqual([{stats: {expected: 1, unexpected: 0}}, {stats: {}}, {}].map(value => isPlaywrightResults(value)), [true, true, true]);
+    });
+
+    it('rejects anything whose counts cannot be read', () => {
+      const values = [undefined, null, 'results', [], {stats: []}, {stats: 'none'}, {stats: {expected: '1'}}];
+      assert.deepEqual(values.map(value => isPlaywrightResults(value)), [false, false, false, false, false, false, false]);
+    });
+  });
+
+  describe('isStateComparisonReport', () => {
+    it('accepts reports with or without entries and changes', () => {
+      assert.deepEqual([{entries: {key: {changed: {}}}}, {entries: {key: {}}}, {}].map(value => isStateComparisonReport(value)), [true, true, true]);
+    });
+
+    it('rejects anything whose changed paths cannot be read', () => {
+      const values = [undefined, null, [], {entries: []}, {entries: 'none'}, {entries: {key: null}}, {entries: {key: {changed: []}}}, {entries: {key: {changed: 'none'}}}];
+      assert.deepEqual(values.map(value => isStateComparisonReport(value)), [false, false, false, false, false, false, false, false]);
     });
   });
 

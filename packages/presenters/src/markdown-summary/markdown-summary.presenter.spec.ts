@@ -124,6 +124,18 @@ describe('Markdown summary presenter', () => {
     ].join('\n'));
   });
 
+  it('should skip the string values of the app state, even as a column', async () => {
+    const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'summary.md', metrics: ['appState:flags.beta', 'largestContentfulPaint']});
+    await presenter.write({case: entry('Open tab', 2400, 2500, [{type: 'page', metric: {largestContentfulPaint: 640, 'appState:flags.beta': 'true'}}])});
+
+    expect(await presenter.close()).toBe(true);
+    expect(fs.readFileSync(path.join(outputDir, 'summary.md'), 'utf8').split('\n').slice(4, 7)).toStrictEqual([
+      '| Test / step | Duration | appState:flags.beta | LCP |',
+      '|---|---:|---:|---:|',
+      '| Open tab | 100 ms | – | 640 ms |',
+    ]);
+  });
+
   it('should render the same summary whether the measurements carry snapshots or not', async () => {
     const {markdown: without} = await render();
     const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'with-snapshots.md'});

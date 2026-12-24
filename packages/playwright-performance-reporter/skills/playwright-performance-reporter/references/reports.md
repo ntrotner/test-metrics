@@ -14,6 +14,7 @@ Presenters are classes of `nativePresenters`, passed in `Options.presenters`. Ev
 | `junitPresenter` | JUnit XML, written on close: a `<testcase>` per test (`classname` = `name` = title) and per step (`classname` = test name, `name` = step), duration and metrics as `<property>` (raw) and `<system-out>` (formatted), budget violations as `<failure type="BudgetViolation">` or in `<system-out>`; unmatched violations on a `Budget` testcase | `{outputDir, outputFile, metrics?, title?: 'Performance report', violationsAs?: 'failure' \| 'system-out'}` |
 | `csvPresenter` | CSV, written on close: header `test,step,metric,value,unit`, then a row per test or step and metric (the duration first as `duration`), the step cell empty for tests | `{outputDir, outputFile, metrics?}` |
 | `waterfallPresenter` | Self-contained HTML with a waterfall and transfer per domain of every HAR of `networkActivity({har})` | `{outputDir, outputFile, maxRequests?: 200}` |
+| `stateComparisonPresenter` | Compares the `appState:*` keys of every test and step with the committed `baselineFile` and writes `outputFile` (JSON) and a Markdown report with its stem and `.md`; creates a missing baseline | `{baselineFile, outputDir, outputFile, ignorePaths?: [], maskPaths?: {}, secretPattern?: RegExp \| false, update?: false, failOnDiff?: false}` |
 | `otlpPresenter` | OTLP/HTTP JSON `ExportMetricsServiceRequest` on close: one gauge per metric (raw key, UCUM unit), one data point per test and step with its latest stop value, POSTed to `<endpoint>/v1/metrics`, written to `file`, or both | `{endpoint?, file?, headers?, timeoutMs?: 10000, metrics?, resourceAttributes?}` |
 
 `otlpPresenter` exports once on `close()` and never fails the run: a failed request or file is logged (without header values or URL credentials) and `close()` returns `false`, with one attempt and no retries. Data point attributes are `test.name`, `test.case.id`, plus `test.step.id` and `test.step.name` on steps and `repeatEachIndex` with `repeatEach`; the resource has `service.name`, the run `metadata` and `resourceAttributes`. With neither `endpoint` nor `file` it logs an error and exports nothing. `delete()` removes the file, but metrics already sent stay in the collector.
@@ -134,6 +135,22 @@ for (const run of runs)
 
 - `gitBranchHistoryStore({branch, remote?: 'origin', path?: 'performance-history'})`: records in `path` of a branch, created as an orphan on the first push. Each call works in its own temporary shallow clone, never in the checkout; pull copies every file of `path` and keeps local ones; push commits only changes, rebases and retries up to 3 attempts on a concurrent push (other rejections fail at once), never force-pushes; a `path` that is a symbolic link on the branch is skipped on pull and refused on push. On GitHub Actions it uses the token `actions/checkout` stores (only `http.<url>.extraheader` entries whose `<url>` prefixes the remote, unscoped ones only for a remote name) and needs `contents: write`; read-only jobs (forks) still pull. To read the records of a run, fetch the branch: `git fetch origin performance-history && git show FETCH_HEAD:performance-history/<file>`.
 - Custom: implement `HistoryStore {pull(directory), push({directory, written, deleted})}`; names are file names relative to `directory`, and unknown names are ignored. A file-copy store is in `example/history-store.ts`.
+
+## State comparison report
+
+`stateComparisonPresenter` writes a `StateComparisonReport` to `outputFile`:
+
+```text
+{version: 1, failed, baselineCreated, baselineUpdated, baselineInvalid?,
+ entries: {"<test name> :: <step name>": {added: {<path>: value}, removed: {<path>: value}, changed: {<path>: {before, after}}}}}
+```
+
+- Entries are keyed `<test name> :: <step name>`, a test's own entry by its test name alone; the test name begins with the project. The last measurement of an entry wins, so two steps of one test with the same name share one.
+- Entries without a difference are left out. An entry only in the run is entirely `added`, one only in the baseline (e.g. a skipped test) entirely `removed`. The Markdown report has one line per path, `path: old → new`, with `(none)` for the missing side.
+- `ignorePaths` (globs, `*` also crosses dots, so `session.*` covers a subtree) drop paths from both sides first, then `maskPaths` (glob to placeholder, first match wins) and `secretPattern` replace values, then paths are compared. Masks apply to the baseline as it is written and read, so a rotating token is no difference and never reaches the file.
+- A missing baseline is created and the run passes, in CI too. `update: true` or `UPDATE_STATE_BASELINE=1` rewrites it without comparing. Without any `appState:*` key the baseline is never touched, not even with `update`; a warning is logged and the report is empty.
+- `failed: true` comes from `failOnDiff` with a difference, or from an invalid baseline (`baselineInvalid` holds the structural reason; the file is not overwritten except by `update`). Neither changes the exit code of Playwright: read `failed` to fail a CI job.
+- The baseline is `{"version": 1, "entries": {"<entry key>": {"<path>": "<value>"}}}` with sorted keys. `delete()` removes the reports, never the baseline.
 
 ## Statistics report
 

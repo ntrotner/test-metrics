@@ -23,6 +23,9 @@ import {
   WaterfallPresenter,
 } from './waterfall';
 import {
+  StateComparisonPresenter,
+} from './state-comparison';
+import {
   JunitPresenter,
 } from './junit';
 import {
@@ -41,6 +44,7 @@ export const nativePresenters = {
   statisticsPresenter: StatisticsPresenter,
   markdownSummaryPresenter: MarkdownSummaryPresenter,
   waterfallPresenter: WaterfallPresenter,
+  stateComparisonPresenter: StateComparisonPresenter,
   junitPresenter: JunitPresenter,
   csvPresenter: CsvPresenter,
   otlpPresenter: OtlpPresenter,

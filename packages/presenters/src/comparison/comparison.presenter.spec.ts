@@ -237,6 +237,23 @@ function latestStopOfStep(chunks: ResultAccumulator[]): TestPerformance {
   return step;
 }
 
+/**
+ * Chunks of a run whose stop measurements of the step `step` also carry the string values of the app state
+ *
+ * @param chunks chunks of a run of the test `case`
+ * @param beta value of the flag `flags.beta`
+ */
+function withAppState(chunks: ResultAccumulator[], beta: string): ResultAccumulator[] {
+  return chunks.map(chunk => {
+    const step = chunk['case']?.['step'];
+    if (step === undefined || step.stopMetrics.length === 0) {
+      return chunk;
+    }
+
+    return {case: {step: {...step, stopMetrics: [...step.stopMetrics, target({'appState:flags.beta': beta, 'appState:items.0.id': '7'})]}}};
+  });
+}
+
 describe('Comparison presenter', () => {
   let historyDir: string;
   let outputDir: string;
@@ -686,6 +703,17 @@ describe('Comparison presenter', () => {
       expect(report.status).toBe('low-confidence');
       expect(step('case|open page|0')).toStrictEqual(expect.objectContaining({status: 'missing', duration: expect.objectContaining({status: 'missing'}) as unknown}));
       expect(step('case|renamed step|0')?.status).toBe('new');
+    });
+
+    it('should skip the string values of the app state', async () => {
+      writeRun('run-0.json', withAppState(buildRun(baselineInputs[0]), 'false'));
+
+      const {closed, report} = await runPresenter(withAppState(buildRun(baselineInputs[1]), 'true'));
+
+      expect(closed).toBe(true);
+      expect(report.steps.find(step => step.key === 'case|open page|0')?.status).toBe('unchanged');
+      expect(JSON.stringify(report)).not.toContain('appState');
+      expect(fs.readdirSync(historyDir).map(file => fs.readFileSync(path.join(historyDir, file), 'utf8')).join('')).not.toContain('appState');
     });
 
     it('should only compare runs measured under the same conditions', async () => {

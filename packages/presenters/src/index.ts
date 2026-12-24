@@ -9,6 +9,7 @@ export type * from './waterfall/waterfall.interfaces';
 export type * from './junit/junit.interfaces';
 export type * from './csv/csv.interfaces';
 export type * from './json-aggregate/json-aggregate.interfaces';
+export type * from './state-comparison/state-comparison.interfaces';
 export type * from './otlp/otlp.interfaces';
 export {
   ignoredMetrics,
@@ -19,6 +20,8 @@ export {
 export type * from './helpers/performance/merge-runs/merge-runs.interfaces';
 export {
   isObject,
+} from './helpers/platform/plain-object';
+export {
   isRunRecord,
   isShardPosition,
 } from './comparison/comparison.guards';

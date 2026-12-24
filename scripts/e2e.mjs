@@ -40,6 +40,7 @@ const configs = [
   'playwright.fixture-mode.config.ts',
   'playwright.budget-failure.config.ts',
   'playwright.history-store.config.ts',
+  'playwright.app-state.config.ts',
 ];
 
 /**
@@ -93,6 +94,16 @@ export const expectedFailures = {
       'example-budget-failure-junit.xml': /<failure [^>]*type="BudgetViolation"/,
     },
     env: {GITHUB_ACTIONS: 'true'},
+  },
+};
+
+/**
+ * Configs whose JSON report has to show a changed path, as their committed baseline holds a seeded difference
+ */
+export const expectedChanges = {
+  'playwright.app-state.config.ts': {
+    report: 'example-state-comparison.json',
+    paths: ['features.newCheckout'],
   },
 };
 
@@ -244,6 +255,32 @@ function resultFailures(config, results) {
 }
 
 /**
+ * Whether a value is a JSON object (not null, not an array), so its properties can be read
+ *
+ * @param {unknown} value parsed JSON
+ * @returns {value is Record<string, unknown>} whether it is an object
+ */
+function isObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether parsed JSON has the shape of Playwright's JSON results, counts included
+ *
+ * @param {unknown} value parsed JSON
+ * @returns {value is PlaywrightResults} whether its counts can be read
+ */
+export function isPlaywrightResults(value) {
+  if (!isObject(value)) {
+    return false;
+  }
+
+  const {stats} = value;
+  return stats === undefined
+    || (isObject(stats) && ['expected', 'unexpected'].every(count => stats[count] === undefined || typeof stats[count] === 'number'));
+}
+
+/**
  * Failures of a config that has to fail: it passes only if Playwright exits non-zero, the output names every expected
  * reason, every test passed and each report of `reportContents` matches its pattern, so a failing test, a crash or a
  * skipped rule doesn't count as the expected failure
@@ -272,6 +309,41 @@ export function checkExpectedFailure(config, {reasons, reportContents}, {status,
   }
 
   return failures;
+}
+
+/**
+ * @typedef {{entries?: Record<string, {changed?: Record<string, unknown>}>}} StateComparisonReport report of the state comparison presenter
+ */
+
+/**
+ * Whether parsed JSON has the shape of the state comparison report, as far as the changed paths go
+ *
+ * @param {unknown} value parsed JSON
+ * @returns {value is StateComparisonReport} whether its changed paths can be read
+ */
+export function isStateComparisonReport(value) {
+  if (!isObject(value)) {
+    return false;
+  }
+
+  const {entries} = value;
+  return entries === undefined
+    || (isObject(entries) && Object.values(entries).every(entry => isObject(entry) && (entry.changed === undefined || isObject(entry.changed))));
+}
+
+/**
+ * Failures of a config whose report has to show a change: every expected path is changed in at least one entry
+ *
+ * @param {string} config file name of the config
+ * @param {{report: string, paths: string[]}} expectation entry of `expectedChanges`
+ * @param {StateComparisonReport | undefined} report parsed JSON report, undefined if it is missing or invalid
+ * @returns {string[]} failures
+ */
+export function checkExpectedChanges(config, {report: file, paths}, report) {
+  const changedPaths = new Set(Object.values(report?.entries ?? {}).flatMap(entry => Object.keys(entry.changed ?? {})));
+  return paths
+    .filter(changedPath => !changedPaths.has(changedPath))
+    .map(changedPath => `${config}: ${file} has no changed path ${changedPath}`);
 }
 
 /**
@@ -601,7 +673,7 @@ function runAndCapture(command, args, cwd, env) {
  * Parsed JSON file, e.g. the results of Playwright's JSON reporter, or undefined if the file is missing or invalid
  *
  * @param {string} file path of the file
- * @returns {any} parsed content
+ * @returns {unknown} parsed content
  */
 function readJson(file) {
   try {
@@ -721,7 +793,8 @@ function runHistoryStoreConfig(config, {historyDir, remoteDir, report}, args, sc
  */
 function runExpectedFailure(config, expectation, args, scratchDir) {
   const {status, output} = runAndCapture('npx', args, scratchDir, runEnvironment(expectation, process.env));
-  const results = readJson(path.join(scratchDir, expectation.results));
+  const parsed = readJson(path.join(scratchDir, expectation.results));
+  const results = isPlaywrightResults(parsed) ? parsed : undefined;
   const written = Object.fromEntries(Object.keys(expectation.reportContents).map(report => [report, readOptional(path.join(scratchDir, report))]));
   return checkExpectedFailure(config, expectation, {
     status, output, results, reports: written,
@@ -786,6 +859,24 @@ function checkSnapshotReports(config, scratchDir, reports) {
 }
 
 /**
+ * Failures of the changes a config has to report; none for a config without an expectation. A missing or invalid report
+ * misses every expected change
+ *
+ * @param {string} config file name of the config
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function checkConfigChanges(config, scratchDir) {
+  const expectation = expectedChanges[config];
+  if (!expectation) {
+    return [];
+  }
+
+  const parsed = readJson(path.join(scratchDir, expectation.report));
+  return checkExpectedChanges(config, expectation, isStateComparisonReport(parsed) ? parsed : undefined);
+}
+
+/**
  * Failures of the reports of a run: a declared report that was not written, or a metric of `expectedMetrics` or a mark
  * of `expectedMarks` its report misses
  *
@@ -805,6 +896,7 @@ function checkWrittenReports(config, reports, scratchDir) {
     ...failures,
     ...checkConfigMetrics(config, document),
     ...checkConfigMark(config, scratchDir),
+    ...checkConfigChanges(config, scratchDir),
     ...checkSnapshotReports(config, scratchDir, reports),
   ];
 }

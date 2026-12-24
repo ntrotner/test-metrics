@@ -108,6 +108,28 @@ describe('Statistics presenter', () => {
     expect(report).not.toHaveProperty(['tests', 0, 'steps', 0, 'metrics', 'title']);
   });
 
+  it('should skip the string values of the app state', async () => {
+    const {report} = await generate([{
+      state: {
+        TEST_CASE_PARENT: {
+          name: 'State', startMetrics: [], stopMetrics: [], samplingMetrics: [], startMeasurement: 0, endMeasurement: 1000,
+        },
+        'open-0': {
+          name: 'open',
+          startMetrics: [],
+          stopMetrics: [{type: 'page', metric: {largestContentfulPaint: 100, 'appState:flags.beta': 'true', 'appState:items.0.id': '7'}}],
+          samplingMetrics: [],
+          startMeasurement: 0,
+          endMeasurement: 100,
+        },
+      },
+    }]);
+
+    expect(report).toMatchObject({tests: [{steps: [{name: 'open', metrics: {largestContentfulPaint: {count: 1, min: 100}}}]}]});
+    expect(report).not.toHaveProperty(['tests', 0, 'steps', 0, 'metrics', 'appState:flags.beta']);
+    expect(report).not.toHaveProperty(['tests', 0, 'steps', 0, 'metrics', 'appState:items.0.id']);
+  });
+
   it('should include retries and custom percentiles on request', async () => {
     const {report} = await generate([...execution('a', 0, 0, 100), ...execution('b', 0, 1, 300)], {includeRetries: true, percentiles: [0.9], pretty: true});
 
