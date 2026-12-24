@@ -6,6 +6,7 @@
   "publicPackages": ["playwright-performance-reporter"],
   "includeEntryExports": true,
   "supportEntry": ["xo.config.ts"],
+  "ignorePatterns": ["!packages/*/src/browsers/*/observers/coverage/**"],
   "ignoreExports": [{"file": "xo.config.ts", "exports": ["default"]}],
   "ignoreDependencies": ["chart.js"],
   "duplicates": {

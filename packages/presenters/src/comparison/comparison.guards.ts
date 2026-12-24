@@ -9,6 +9,7 @@ import {
   type EntitySummary,
   type LongAnimationFrameScript,
   type RunRecord,
+  type ShardPosition,
 } from './comparison.interfaces';
 
 /**
@@ -52,6 +53,16 @@ function isEntitySummary(value: unknown): value is EntitySummary {
 }
 
 /**
+ * Whether a value is a one-based shard position whose current shard lies within its total
+ *
+ * @param value parsed value
+ */
+export function isShardPosition(value: unknown): value is ShardPosition {
+  return isObject(value) && Number.isInteger(value['current']) && Number.isInteger(value['total'])
+    && typeof value['current'] === 'number' && typeof value['total'] === 'number' && value['current'] >= 1 && value['current'] <= value['total'];
+}
+
+/**
  * Whether a parsed value is a compact run record of the supported version
  *
  * @param value parsed value
@@ -59,5 +70,6 @@ function isEntitySummary(value: unknown): value is EntitySummary {
 export function isRunRecord(value: unknown): value is RunRecord {
   return isObject(value) && value['version'] === runRecordVersion && typeof value['id'] === 'string' && typeof value['file'] === 'string'
     && typeof value['startedAt'] === 'number' && (value['conditions'] === undefined || typeof value['conditions'] === 'string')
+    && (value['shard'] === undefined || isShardPosition(value['shard'])) && (value['partial'] === undefined || value['partial'] === true)
     && isObject(value['entities']) && Object.values(value['entities']).every(entity => isEntitySummary(entity));
 }

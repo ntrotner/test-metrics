@@ -22,7 +22,10 @@ const PlaywrightPerformanceReporterOptions: Options = {
     new nativePresenters.chartPresenter({outputDir: './', outputFile: 'example-chart-presenter.html'}),
     comparisonPresenter,
     new nativePresenters.markdownSummaryPresenter({outputDir: './', outputFile: 'example-summary.md', comparison: comparisonPresenter}),
-    new nativePresenters.waterfallPresenter({outputDir: './', outputFile: 'example-waterfall.html'})
+    new nativePresenters.waterfallPresenter({outputDir: './', outputFile: 'example-waterfall.html'}),
+    new nativePresenters.junitPresenter({outputDir: './', outputFile: 'example-junit.xml'}),
+    new nativePresenters.csvPresenter({outputDir: './', outputFile: 'example-csv.csv'}),
+    new nativePresenters.otlpPresenter({file: 'example-otlp.json'})
   ],
   budgets: {
     // Fails the run if any test or step exceeds the threshold, which is set high to keep the example green
@@ -47,6 +50,7 @@ const PlaywrightPerformanceReporterOptions: Options = {
         metrics: [
           new nativeChromiumObservers.allPerformanceMetrics(),
           new nativeChromiumObservers.cpuProfiler({triggerGarbageCollectionOnObserve: false}),
+          new nativeChromiumObservers.coverage(),
           new nativeChromiumObservers.webVitals({attribution: true}),
           new nativeChromiumObservers.navigationTiming(),
           new nativeChromiumObservers.resourceTiming(),
@@ -84,6 +88,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: 1,
   reporter: [
+    ['list'],
     ['playwright-performance-reporter', PlaywrightPerformanceReporterOptions]
   ],
   use: {

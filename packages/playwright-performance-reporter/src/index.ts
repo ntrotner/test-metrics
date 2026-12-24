@@ -1,5 +1,9 @@
 export {
+  gitBranchHistoryStore,
   nativePresenters,
+  type GitBranchHistoryStoreOptions,
+  type HistoryStore,
+  type HistoryStoreChange,
 } from '@test-metrics/presenters';
 export {
   HookOrderToMeasurementOffsetOrder,
@@ -75,4 +79,14 @@ export {
   type WebkitMeasurePlugin,
   type WebkitMetricObserver,
 } from '@test-metrics/metrics-engine';
+export {
+  mergeShards,
+  type MergeShardsOptions,
+  type MergeShardsResult,
+} from './helpers/platform/merge-shards';
+export {
+  MergeShardsError,
+  type MergeShardsErrorCode,
+  type MergeShardsErrorDetails,
+} from './helpers/platform/merge-shards-error';
 export {PerformanceReporter as default} from './reporter/playwright.reporter';

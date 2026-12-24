@@ -3,8 +3,13 @@
  * Runs the Playwright projects of `example/` against the packed reporter, as a user installs it.
  * Packs `packages/playwright-performance-reporter`, installs the tarball and `@playwright/test@<version>` into the
  * scratch folder `example/.e2e/playwright-<version>/`, runs the example configs there and fails on a
- * non-zero exit of Playwright or a report file that one of the configs declares but that was not written.
+ * non-zero exit of Playwright, a report file that one of the configs declares but that was not written, or a mark of
+ * `expectedMarks` missing from its report.
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
+ * A config of `historyStoreRuns` runs twice with its local history removed in between, and its second comparison has
+ * to find the first run as its baseline, restored by the history store.
+ * The shard config runs once per shard and is merged by the command line of the packed reporter, see `checkMergedShards`.
+ * The type declarations of the installed tarball have to export the names of `publicDeclarations`.
  *
  * Usage: node scripts/e2e.mjs [--playwright-version=<version>|latest] [--with-deps]
  * Without the version flag, the version of `@playwright/test` installed for the reporter is used.
@@ -34,22 +39,68 @@ const configs = [
   'playwright.multi-worker.config.ts',
   'playwright.fixture-mode.config.ts',
   'playwright.budget-failure.config.ts',
+  'playwright.history-store.config.ts',
 ];
 
 /**
- * Configs whose run has to fail although their tests pass, with the output of every reason and the results of
- * Playwright's JSON reporter that tell it from a failing test
+ * Config of the sharded run, which runs once per shard and is merged by the command line of the packed reporter
+ */
+const shardConfig = 'playwright.shard.config.ts';
+
+/**
+ * Amount of shards of the sharded run
+ */
+const shardTotal = 2;
+
+/**
+ * Folder of the run records in the output of a shard, and file names of its outputs, as in the shard config
+ */
+const shardFiles = {
+  historyFolder: 'performance-history-shard',
+  aggregate: 'example-shard-aggregate.json',
+  summary: 'example-shard-summary.md',
+  results: 'example-shard-results.json',
+};
+
+/**
+ * Start of a line logged by `Logger.error`, so that an annotation, which carries the same message, does not stand in
+ * for the log line
+ */
+const loggedError = String.raw`^\[PerformanceLogger] \[[^\]]+] \[error] `;
+
+/**
+ * Configs whose run has to fail although their tests pass, with the output of every reason, the results of
+ * Playwright's JSON reporter that tell it from a failing test, the content each named report file has to match and
+ * the environment variables of the run.
+ * The budget failure config runs with `GITHUB_ACTIONS=true`, so its violations are annotated as well; on GitHub
+ * Actions these annotations show on the run although the expected failure keeps the job green.
  */
 export const expectedFailures = {
   'playwright.budget-failure.config.ts': {
     reasons: [
       // The static budget
-      /Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:/,
+      new RegExp(String.raw`${loggedError}Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:`, 'm'),
       // The relative budget, against the committed baseline runs
-      /Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)/,
+      new RegExp(String.raw`${loggedError}Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) `
+        + String.raw`\(baseline [\d.]+ \+ 50% allowed, change \+[\d.]+%, median of 3 run\(s\) under "unthrottled"\)`, 'm'),
+      // The annotation of the static budget
+      /^::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = \d+ > 1 \(bytes\) \(test:/m,
+      // The annotation of the relative budget, with its `%` escaped as `%25`
+      /^::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = \d+ > [\d.]+ \(bytes\) \(baseline [\d.]+ \+ 50%25 allowed, change \+[\d.]+%25, median of 3 run\(s\)/m,
     ],
     results: 'example-budget-failure-results.json',
+    reportContents: {
+      'example-budget-failure-junit.xml': /<failure [^>]*type="BudgetViolation"/,
+    },
+    env: {GITHUB_ACTIONS: 'true'},
   },
+};
+
+/**
+ * Configs whose JSON aggregate has to hold the entry of a `captureState` mark their tests call
+ */
+export const expectedMarks = {
+  'playwright.fixture-mode.config.ts': {report: 'example-fixture-mode.json', name: 'after-profile'},
 };
 
 /**
@@ -60,9 +111,51 @@ export const expectedSnapshots = {
 };
 
 /**
+ * Configs whose report has to hold every listed metric with a number above 0 somewhere in its JSON
+ */
+export const expectedMetrics = {
+  'playwright.config.ts': {
+    file: 'example-json-aggregate.json',
+    metrics: ['jsUnusedBytes', 'cssUnusedBytes'],
+  },
+};
+
+/**
+ * Configs whose history store has to restore the first run for the second: the local history folder, the folder that
+ * stands in for the remote store, and the comparison report of the second run
+ */
+const historyStoreRuns = {
+  'playwright.history-store.config.ts': {
+    historyDir: 'performance-history-store',
+    remoteDir: 'performance-history-store-remote',
+    report: 'example-history-store-comparison.json',
+  },
+};
+
+/**
+ * Names that the type declarations of the packed reporter have to export, as the bundler drops a type it can't follow
+ */
+const publicDeclarations = [
+  'gitBranchHistoryStore',
+  'HistoryStore',
+  'HistoryStoreChange',
+  'GitBranchHistoryStoreOptions',
+];
+
+/**
+ * A declaration that exports its own name, e.g. `export declare function gitBranchHistoryStore(`
+ */
+const exportedDeclarationPattern = /^export\s+(?:declare\s+)?(?:function|const|let|class|enum|type|interface)\s+(\w+)/gm;
+
+/**
+ * A list of exported names, e.g. `export { type HistoryStore, PerformanceReporter as default }`
+ */
+const exportListPattern = /^export\s*{([^}]*)}/gm;
+
+/**
  * Options of the presenters that name a written report file
  */
-const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile):\s*'([^']+)'/g;
+const reportFilePattern = /(?:outputFile|visualReportOutputFile|jsonReportOutputFile|\bfile):\s*'([^']+)'/g;
 
 /**
  * Relative imports of a config, e.g. its shared reporter options
@@ -131,15 +224,36 @@ export function expectedReports(configPath) {
  */
 
 /**
- * Failures of a config that has to fail: it passes only if Playwright exits non-zero, the output names every expected
- * reason and every test passed, so a failing test, a crash or a skipped rule doesn't count as the expected failure
+ * Failures of the JSON results of Playwright for a config whose tests all have to pass
  *
  * @param {string} config file name of the config
- * @param {{reasons: RegExp[]}} expectation entry of `expectedFailures`
- * @param {{status: number, output: string, results: PlaywrightResults | undefined}} run exit code, output and parsed JSON results of Playwright
+ * @param {PlaywrightResults | undefined} results parsed JSON results of Playwright
  * @returns {string[]} failures
  */
-export function checkExpectedFailure(config, {reasons}, {status, output, results}) {
+function resultFailures(config, results) {
+  if (results?.stats === undefined) {
+    return [`${config}: the JSON results of Playwright are missing`];
+  }
+
+  const {expected = 0, unexpected = 0} = results.stats;
+  if (expected === 0 || unexpected > 0) {
+    return [`${config}: ${unexpected} of ${expected + unexpected} test(s) failed, but every test has to pass`];
+  }
+
+  return [];
+}
+
+/**
+ * Failures of a config that has to fail: it passes only if Playwright exits non-zero, the output names every expected
+ * reason, every test passed and each report of `reportContents` matches its pattern, so a failing test, a crash or a
+ * skipped rule doesn't count as the expected failure
+ *
+ * @param {string} config file name of the config
+ * @param {{reasons: RegExp[], reportContents: Record<string, RegExp>}} expectation entry of `expectedFailures`
+ * @param {{status: number, output: string, results: PlaywrightResults | undefined, reports: Record<string, string | undefined>}} run exit code, output and parsed JSON results of Playwright, and the content of the written reports
+ * @returns {string[]} failures
+ */
+export function checkExpectedFailure(config, {reasons, reportContents}, {status, output, results, reports}) {
   const failures = [];
   if (status === 0) {
     failures.push(`${config}: Playwright exited with 0, but the run has to fail`);
@@ -149,16 +263,35 @@ export function checkExpectedFailure(config, {reasons}, {status, output, results
     failures.push(`${config}: the output does not match ${reason}`);
   }
 
-  if (results?.stats === undefined) {
-    failures.push(`${config}: the JSON results of Playwright are missing`);
-  } else {
-    const {expected = 0, unexpected = 0} = results.stats;
-    if (expected === 0 || unexpected > 0) {
-      failures.push(`${config}: ${unexpected} of ${expected + unexpected} test(s) failed, but every test has to pass`);
+  failures.push(...resultFailures(config, results));
+
+  for (const [report, pattern] of Object.entries(reportContents)) {
+    if (!pattern.test(reports[report] ?? '')) {
+      failures.push(`${config}: report ${report} does not match ${pattern}`);
     }
   }
 
   return failures;
+}
+
+/**
+ * Failures of a JSON aggregate (test case id → step id → entry with a `name`) that has to hold the entry of a mark
+ *
+ * @param {string} config file name of the config
+ * @param {{report: string, name: string}} expectation entry of `expectedMarks`
+ * @param {string} reportJson content of the report file
+ * @returns {string[]} failures
+ */
+export function checkMarkReported(config, {report, name}, reportJson) {
+  let aggregate;
+  try {
+    aggregate = JSON.parse(reportJson);
+  } catch {
+    return [`${config}: ${report} is not valid JSON`];
+  }
+
+  const names = Object.values(aggregate ?? {}).flatMap(steps => Object.values(steps ?? {}).map(entry => entry?.name));
+  return names.includes(name) ? [] : [`${config}: ${report} has no entry named "${name}"`];
 }
 
 /**
@@ -232,35 +365,202 @@ export function checkNoSnapshots(config, report, json) {
 }
 
 /**
- * Content of a report written into the scratch folder, undefined if it was not written
- *
- * @param {string} scratchDir folder prepared by `prepareScratch`
- * @param {string} report file name of the report
- * @returns {string | undefined} content
+ * @typedef {{title?: string, specs?: Array<{title?: string}>, suites?: PlaywrightSuite[]}} PlaywrightSuite suite of Playwright's JSON reporter
  */
-function readReport(scratchDir, report) {
-  const reportPath = path.join(scratchDir, report);
-  return fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : undefined;
+
+/**
+ * Titles of the tests of Playwright's JSON results, of nested suites as well
+ *
+ * @param {{suites?: PlaywrightSuite[]} | undefined} results parsed results
+ * @returns {string[]} titles
+ */
+function testTitles(results) {
+  const titles = [];
+  const pending = [...(results?.suites ?? [])];
+  for (const suite of pending) {
+    titles.push(...(suite.specs ?? []).map(spec => spec.title ?? ''));
+    pending.push(...(suite.suites ?? []));
+  }
+
+  return titles;
 }
 
 /**
- * Snapshot failures of a config: the config with an entry in `expectedSnapshots` has to write its snapshot, every
- * other config may write no `snapshots` key into any of its JSON reports
+ * Failures of the record of one shard: the shard has to reach the record, one-based and with the amount of shards as total
  *
- * @param {string} config file name of the config
- * @param {string} scratchDir folder prepared by `prepareScratch`
- * @param {string[]} reports report files the config declares
+ * @param {unknown} record parsed run record of the shard
+ * @param {number} current one-based index of the shard
+ * @param {number} total amount of shards
  * @returns {string[]} failures
  */
-function checkSnapshotReports(config, scratchDir, reports) {
-  const expectation = expectedSnapshots[config];
-  if (expectation) {
-    return checkSnapshots(config, expectation, readReport(scratchDir, expectation.report));
+function shardRecordFailures(record, current, total) {
+  const shard = record?.shard;
+  if (shard === undefined) {
+    return [`shards: the record of shard ${current} has no shard, so FullConfig.shard did not reach the reporter`];
   }
 
-  return reports
-    .filter(report => report.endsWith('.json'))
-    .flatMap(report => checkNoSnapshots(config, report, readReport(scratchDir, report)));
+  const failures = record.version === 2 ? [] : [`shards: the record of shard ${current} has version ${record.version}, expected 2`];
+  if (shard?.current !== current || shard?.total !== total) {
+    failures.push(`shards: the record of shard ${current} has the shard ${JSON.stringify(shard)}, expected ${current}/${total}`);
+  }
+
+  return failures;
+}
+
+/**
+ * Failures of the merged record: of this version, complete and without a shard
+ *
+ * @param {unknown} record parsed merged run record
+ * @returns {string[]} failures
+ */
+function mergedRecordFailures(record) {
+  const failures = record?.version === 2 ? [] : [`shards: the merged record has version ${record?.version}, expected 2`];
+  if (record?.partial === true) {
+    failures.push('shards: the merged record is marked partial');
+  }
+
+  return failures;
+}
+
+/**
+ * Failures of the merge of a sharded run: every test of the shards is in the merged aggregate, each shard record carries its
+ * shard, the merged record is complete, and the comparison against a history with only shard 1 excludes that incomplete group
+ *
+ * @param {{results: Array<{suites?: PlaywrightSuite[]} | undefined>, shardRecords: unknown[], mergedRecord: unknown, aggregate: unknown, comparison: unknown}} merge
+ *   Playwright's JSON results and run record of each shard in shard order, the merged record, aggregate and comparison
+ * @returns {string[]} failures
+ */
+export function checkMergedShards({results, shardRecords, mergedRecord, aggregate, comparison}) {
+  const names = Object.values(aggregate ?? {}).map(steps => steps?.TEST_CASE_PARENT?.name ?? '');
+  const failures = results.flatMap(result => testTitles(result))
+    .filter(title => !names.some(name => name.endsWith(` > ${title}`)))
+    .map(title => `shards: the merged aggregate misses the test "${title}"`);
+  failures.push(
+    ...shardRecords.flatMap((record, index) => shardRecordFailures(record, index + 1, shardRecords.length)),
+    ...mergedRecordFailures(mergedRecord),
+  );
+  if (!(comparison?.excludedRuns ?? []).some(excludedRun => /^Shard group 1\/\d+ incomplete/.test(excludedRun.reason))) {
+    failures.push('shards: the comparison does not exclude the incomplete shard group of the history');
+  }
+
+  return failures;
+}
+
+/**
+ * Whether a parsed JSON value holds the key with a number above 0, at any depth
+ *
+ * @param {unknown} value parsed JSON
+ * @param {string} key name of the metric
+ * @returns {boolean} whether it was found
+ */
+function hasPositiveMetric(value, key) {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  if (!Array.isArray(value) && typeof value[key] === 'number' && value[key] > 0) {
+    return true;
+  }
+
+  return Object.values(value).some(child => hasPositiveMetric(child, key));
+}
+
+/**
+ * Failures of a report that misses a metric the example has to measure, so an observer that silently writes 0 or
+ * nothing fails the suite
+ *
+ * @param {string} config file name of the config
+ * @param {{file: string, metrics: string[]}} expectation entry of `expectedMetrics`
+ * @param {unknown} document parsed JSON of the report
+ * @returns {string[]} failures
+ */
+export function checkExpectedMetrics(config, {file, metrics}, document) {
+  return metrics
+    .filter(metric => !hasPositiveMetric(document, metric))
+    .map(metric => `${config}: ${file} has no ${metric} above 0`);
+}
+
+/**
+ * Failures of the metrics a config has to measure; none for a config without an expectation or a missing report,
+ * as the check of the report files already names the missing file
+ *
+ * @param {string} config file name of the config
+ * @param {unknown} document parsed JSON of the report of `expectedMetrics`, undefined if the file is missing
+ * @returns {string[]} failures
+ */
+export function checkConfigMetrics(config, document) {
+  const expectation = expectedMetrics[config];
+  if (!expectation || document === undefined) {
+    return [];
+  }
+
+  return checkExpectedMetrics(config, expectation, document);
+}
+
+/**
+ * Failures of the second run of a history store config: its comparison report has to name at least one baseline run,
+ * which only the store can have restored, as the local history was removed before the run
+ *
+ * @param {string} config file name of the config
+ * @param {string | undefined} report contents of the comparison report of the second run, undefined if it is missing
+ * @returns {string[]} failures
+ */
+export function checkHistoryStoreRun(config, report) {
+  if (report === undefined) {
+    return [`${config}: the comparison report of the second run is missing`];
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(report);
+  } catch {
+    return [`${config}: the comparison report of the second run is not valid JSON`];
+  }
+
+  const status = parsed?.status;
+  const baselineRuns = Array.isArray(parsed?.baselineRuns) ? parsed.baselineRuns.length : 0;
+  if ((status === 'ok' || status === 'low-confidence') && baselineRuns > 0) {
+    return [];
+  }
+
+  return [`${config}: the second run reports status ${status} with ${baselineRuns} baseline run(s), but the store has to restore the first run`];
+}
+
+/**
+ * Failures of the type declarations of the packed reporter: every name has to be exported, either by its own
+ * declaration or in an export list, as a name that is only declared can't be imported by a user
+ *
+ * @param {string} file path of the declarations, for the messages
+ * @param {string | undefined} declarations contents of the declarations, undefined if they are missing
+ * @param {string[]} names names that have to be exported
+ * @returns {string[]} failures
+ */
+export function checkPublicDeclarations(file, declarations, names) {
+  if (declarations === undefined) {
+    return [`${file}: the declarations are missing`];
+  }
+
+  const exported = new Set([...declarations.matchAll(exportedDeclarationPattern)].map(([, name]) => name));
+  for (const [, list] of declarations.matchAll(exportListPattern)) {
+    for (const entry of list.split(',')) {
+      const name = entry.trim().replace(/^type\s+/, '').split(/\s+as\s+/).at(-1);
+      exported.add(name);
+    }
+  }
+
+  return names.filter(name => !exported.has(name)).map(name => `${file}: does not export ${name}`);
+}
+
+/**
+ * Environment variables of the run of a config: those of the expected failure over the given ones, which are left
+ * as they are for any other config
+ *
+ * @param {{env?: Record<string, string>} | undefined} expectation entry of `expectedFailures`, if the config has one
+ * @param {NodeJS.ProcessEnv} environment environment variables of the suite
+ * @returns {NodeJS.ProcessEnv} environment variables of the run
+ */
+export function runEnvironment(expectation, environment) {
+  return {...environment, ...expectation?.env};
 }
 
 /**
@@ -269,10 +569,11 @@ function checkSnapshotReports(config, scratchDir, reports) {
  * @param {string} command executable
  * @param {string[]} args arguments
  * @param {string} cwd working directory
+ * @param {NodeJS.ProcessEnv} [environment] environment variables of the command
  */
-function run(command, args, cwd) {
+function run(command, args, cwd, environment = process.env) {
   console.log(`\n$ ${command} ${args.join(' ')}  (in ${path.relative(rootDir, cwd) || '.'})`);
-  return spawnSync(command, args, {cwd, stdio: 'inherit'}).status ?? 1;
+  return spawnSync(command, args, {cwd, stdio: 'inherit', env: environment}).status ?? 1;
 }
 
 /**
@@ -281,22 +582,28 @@ function run(command, args, cwd) {
  * @param {string} command executable
  * @param {string[]} args arguments
  * @param {string} cwd working directory
+ * @param {NodeJS.ProcessEnv} env environment variables of the command
  * @returns {{status: number, output: string}} exit code and standard output
  */
-function runAndCapture(command, args, cwd) {
+function runAndCapture(command, args, cwd, env) {
   console.log(`\n$ ${command} ${args.join(' ')}  (in ${path.relative(rootDir, cwd) || '.'})`);
-  const {status, stdout} = spawnSync(command, args, {cwd, stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8'});
+  const {status, stdout} = spawnSync(command, args, {
+    cwd,
+    env,
+    stdio: ['inherit', 'pipe', 'inherit'],
+    encoding: 'utf8',
+  });
   process.stdout.write(stdout ?? '');
   return {status: status ?? 1, output: stdout ?? ''};
 }
 
 /**
- * Results of Playwright's JSON reporter, or undefined if the file is missing or invalid
+ * Parsed JSON file, e.g. the results of Playwright's JSON reporter, or undefined if the file is missing or invalid
  *
  * @param {string} file path of the file
- * @returns {PlaywrightResults | undefined} parsed results
+ * @returns {any} parsed content
  */
-function readResults(file) {
+function readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -371,6 +678,138 @@ function prepareScratch(version, withDeps) {
 }
 
 /**
+ * Contents of a file, or undefined if it is missing
+ *
+ * @param {string} file path of the file
+ * @returns {string | undefined} contents
+ */
+function readOptional(file) {
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
+}
+
+/**
+ * Run a history store config twice from an empty remote, with the local history and the report removed before each run
+ *
+ * @param {string} config file name of the config
+ * @param {{historyDir: string, remoteDir: string, report: string}} expectation entry of `historyStoreRuns`
+ * @param {string[]} args arguments of `npx`
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runHistoryStoreConfig(config, {historyDir, remoteDir, report}, args, scratchDir) {
+  fs.rmSync(path.join(scratchDir, remoteDir), {recursive: true, force: true});
+  for (const attempt of ['first', 'second']) {
+    fs.rmSync(path.join(scratchDir, historyDir), {recursive: true, force: true});
+    fs.rmSync(path.join(scratchDir, report), {force: true});
+    const status = run('npx', args, scratchDir);
+    if (status !== 0) {
+      return [`${config}: the ${attempt} run exited with ${status}`];
+    }
+  }
+
+  return checkHistoryStoreRun(config, readOptional(path.join(scratchDir, report)));
+}
+
+/**
+ * Run a config of `expectedFailures`, which has to fail for the expected reasons while its tests pass
+ *
+ * @param {string} config file name of the config
+ * @param {{results: string, reportContents: Record<string, RegExp>, env?: Record<string, string>}} expectation entry of `expectedFailures`
+ * @param {string[]} args arguments of npx
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runExpectedFailure(config, expectation, args, scratchDir) {
+  const {status, output} = runAndCapture('npx', args, scratchDir, runEnvironment(expectation, process.env));
+  const results = readJson(path.join(scratchDir, expectation.results));
+  const written = Object.fromEntries(Object.keys(expectation.reportContents).map(report => [report, readOptional(path.join(scratchDir, report))]));
+  return checkExpectedFailure(config, expectation, {
+    status, output, results, reports: written,
+  });
+}
+
+/**
+ * Run a config whose tests have to pass, or the history store or expected failure run of the config
+ *
+ * @param {string} config file name of the config
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runConfig(config, scratchDir) {
+  const args = ['--no-install', 'playwright', 'test', '--config', config];
+  const historyStoreRun = historyStoreRuns[config];
+  if (historyStoreRun) {
+    return runHistoryStoreConfig(config, historyStoreRun, args, scratchDir);
+  }
+
+  const expectation = expectedFailures[config];
+  if (expectation) {
+    return runExpectedFailure(config, expectation, args, scratchDir);
+  }
+
+  const status = run('npx', args, scratchDir);
+  return status === 0 ? [] : [`${config}: Playwright exited with ${status}`];
+}
+
+/**
+ * Failures of the mark a config has to report; none for a config without an expectation or a missing report, as the
+ * check of the report files already names the missing file
+ *
+ * @param {string} config file name of the config
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function checkConfigMark(config, scratchDir) {
+  const expectation = expectedMarks[config];
+  const report = expectation && readOptional(path.join(scratchDir, expectation.report));
+  return report === undefined ? [] : checkMarkReported(config, expectation, report);
+}
+
+/**
+ * Snapshot failures of a config: the config with an entry in `expectedSnapshots` has to write its snapshot, every
+ * other config may write no `snapshots` key into any of its JSON reports
+ *
+ * @param {string} config file name of the config
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @param {string[]} reports report files the config declares
+ * @returns {string[]} failures
+ */
+function checkSnapshotReports(config, scratchDir, reports) {
+  const expectation = expectedSnapshots[config];
+  if (expectation) {
+    return checkSnapshots(config, expectation, readOptional(path.join(scratchDir, expectation.report)));
+  }
+
+  return reports
+    .filter(report => report.endsWith('.json'))
+    .flatMap(report => checkNoSnapshots(config, report, readOptional(path.join(scratchDir, report))));
+}
+
+/**
+ * Failures of the reports of a run: a declared report that was not written, or a metric of `expectedMetrics` or a mark
+ * of `expectedMarks` its report misses
+ *
+ * @param {string} config file name of the config
+ * @param {string[]} reports report files the config declares
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function checkWrittenReports(config, reports, scratchDir) {
+  const failures = reports
+    .filter(report => !fs.existsSync(path.join(scratchDir, report)))
+    .map(missing => `${config}: report ${missing} was not written`);
+
+  const metricsFile = expectedMetrics[config] && path.join(scratchDir, expectedMetrics[config].file);
+  const document = metricsFile && fs.existsSync(metricsFile) ? JSON.parse(fs.readFileSync(metricsFile, 'utf8')) : undefined;
+  return [
+    ...failures,
+    ...checkConfigMetrics(config, document),
+    ...checkConfigMark(config, scratchDir),
+    ...checkSnapshotReports(config, scratchDir, reports),
+  ];
+}
+
+/**
  * Run every config and collect what failed
  *
  * @param {string} scratchDir folder prepared by `prepareScratch`
@@ -384,27 +823,86 @@ function runConfigs(scratchDir) {
       fs.rmSync(path.join(scratchDir, report), {force: true});
     }
 
-    const args = ['--no-install', 'playwright', 'test', '--config', config];
-    const expectation = expectedFailures[config];
-    if (expectation) {
-      const {status, output} = runAndCapture('npx', args, scratchDir);
-      const results = readResults(path.join(scratchDir, expectation.results));
-      failures.push(...checkExpectedFailure(config, expectation, {status, output, results}));
-    } else {
-      const status = run('npx', args, scratchDir);
-      if (status !== 0) {
-        failures.push(`${config}: Playwright exited with ${status}`);
-      }
-    }
-
-    for (const missing of reports.filter(report => !fs.existsSync(path.join(scratchDir, report)))) {
-      failures.push(`${config}: report ${missing} was not written`);
-    }
-
-    failures.push(...checkSnapshotReports(config, scratchDir, reports));
+    failures.push(...runConfig(config, scratchDir), ...checkWrittenReports(config, reports, scratchDir));
   }
 
   return failures;
+}
+
+/**
+ * Newest run record in a history folder, undefined if there is none
+ *
+ * @param {string} folder history folder
+ * @returns {string | undefined} path of the record
+ */
+function newestRecord(folder) {
+  const files = fs.existsSync(folder) ? fs.readdirSync(folder).filter(file => file.endsWith('.json')).toSorted() : [];
+  return files.length === 0 ? undefined : path.join(folder, files.at(-1));
+}
+
+/**
+ * Run the shard config once per shard, each into its own output folder as on its own CI machine
+ *
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @param {string} shardsDir folder of the outputs of the shards
+ * @returns {{dirs: string[], failures: string[]}} output folder of each shard and failures
+ */
+function runShards(scratchDir, shardsDir) {
+  const ciRunId = `e2e-${Date.now()}`;
+  const dirs = Array.from({length: shardTotal}, (_, index) => path.join(shardsDir, `shard-${index + 1}`));
+  const failures = dirs.flatMap((dir, index) => {
+    const args = ['--no-install', 'playwright', 'test', '--config', shardConfig, `--shard=${index + 1}/${shardTotal}`];
+    const status = run('npx', args, scratchDir, {...process.env, SHARD_OUTPUT_DIR: dir, SHARD_RUN_ID: ciRunId});
+    return status === 0 ? [] : [`${shardConfig} --shard=${index + 1}/${shardTotal}: Playwright exited with ${status}`];
+  });
+  return {dirs, failures};
+}
+
+/**
+ * Run both shards, merge them with the command line of the packed reporter against a history with only the record of
+ * shard 1, and check that every test, the shard of each record and the incomplete group of that history reach the merge
+ *
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function runShardConfig(scratchDir) {
+  const shardsDir = path.join(scratchDir, 'shard-output');
+  fs.rmSync(shardsDir, {recursive: true, force: true});
+  const {dirs, failures} = runShards(scratchDir, shardsDir);
+  if (failures.length > 0) {
+    return failures;
+  }
+
+  const shardRecords = dirs.map(dir => newestRecord(path.join(dir, shardFiles.historyFolder)));
+  const unrecorded = shardRecords.flatMap((record, index) => record === undefined ? [`shards: shard ${index + 1} wrote no run record`] : []);
+  if (unrecorded.length > 0) {
+    return unrecorded;
+  }
+
+  const historyDir = path.join(shardsDir, 'history');
+  const outDir = path.join(shardsDir, 'merged');
+  fs.mkdirSync(historyDir, {recursive: true});
+  fs.copyFileSync(shardRecords[0], path.join(historyDir, path.basename(shardRecords[0])));
+  const flags = {
+    '--history-folder': shardFiles.historyFolder,
+    '--aggregate-file': shardFiles.aggregate,
+    '--summary-file': shardFiles.summary,
+    '--out': outDir,
+    '--history': historyDir,
+  };
+  const cli = path.join(scratchDir, 'node_modules', '.bin', 'playwright-performance-reporter');
+  const status = run(cli, ['merge', ...dirs, ...Object.entries(flags).flat()], scratchDir);
+  if (status !== 0) {
+    return [`shards: the merge exited with ${status}`];
+  }
+
+  return checkMergedShards({
+    results: dirs.map(dir => readJson(path.join(dir, shardFiles.results))),
+    shardRecords: shardRecords.map(record => readJson(record)),
+    mergedRecord: readJson(path.join(historyDir, fs.readdirSync(historyDir).find(file => file.includes(`-shards-${shardTotal}`)) ?? 'missing')),
+    aggregate: readJson(path.join(outDir, shardFiles.aggregate)),
+    comparison: readJson(path.join(outDir, 'performance-comparison.json')),
+  });
 }
 
 function main(args) {
@@ -412,7 +910,12 @@ function main(args) {
   const version = resolvePlaywrightVersion(playwrightVersion);
   console.log(`E2e suite against @playwright/test@${version}`);
   const scratchDir = prepareScratch(version, withDeps);
-  const failures = runConfigs(scratchDir);
+  const declarationsFile = path.join(scratchDir, 'node_modules', 'playwright-performance-reporter', 'lib', 'index.d.ts');
+  const failures = [
+    ...checkPublicDeclarations(path.relative(rootDir, declarationsFile), readOptional(declarationsFile), publicDeclarations),
+    ...runConfigs(scratchDir),
+    ...runShardConfig(scratchDir),
+  ];
   if (failures.length > 0) {
     console.error(`\nE2e suite failed against @playwright/test@${version}:\n${failures.map(failure => `- ${failure}`).join('\n')}`);
     return 1;

@@ -6,6 +6,8 @@ import {
   type TestPerformance,
   unthrottledDescription,
   entityDurationMetric,
+  shardCurrentMetadataKey,
+  shardTotalMetadataKey,
 } from '@test-metrics/core';
 import {
   ignoredMetrics,
@@ -22,6 +24,7 @@ import {
 } from '../../../comparison/comparison.interfaces';
 import {
   isLongAnimationFrameScript,
+  isShardPosition,
 } from '../../../comparison/comparison.guards';
 import {
   mergeRepeats,
@@ -369,16 +372,27 @@ function repeatsOf(chunks: ResultAccumulator[]): Map<string, number> {
 }
 
 /**
- * Metadata of a run, taken from the first test that recorded it
+ * Metadata of a run without the shard keys the reporter adds, and the shard they describe if they are valid
+ *
+ * @param metadata metadata of the first test of a run
+ */
+function splitShard(metadata: Record<string, string>): Pick<RunSummary, 'metadata' | 'shard'> {
+  const {[shardCurrentMetadataKey]: current, [shardTotalMetadataKey]: total, ...rest} = metadata;
+  const shard = {current: Number(current), total: Number(total)};
+  return isShardPosition(shard) ? {metadata: rest, shard} : {metadata: rest};
+}
+
+/**
+ * Metadata and shard of a run, taken from the first test that recorded them
  *
  * @param chunks json chunks of a run
  */
-function metadataOf(chunks: ResultAccumulator[]): {metadata?: Record<string, string>} {
+export function metadataOf(chunks: ResultAccumulator[]): Pick<RunSummary, 'metadata' | 'shard'> {
   for (const chunk of chunks) {
     for (const steps of Object.values(chunk)) {
       const metadata = steps[testCaseParent]?.metadata;
       if (metadata && typeof metadata === 'object') {
-        return {metadata};
+        return splitShard(metadata);
       }
     }
   }

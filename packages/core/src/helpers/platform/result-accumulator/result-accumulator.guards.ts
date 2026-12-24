@@ -5,11 +5,11 @@ import {
 } from '../../../types';
 
 /**
- * Whether a value is an object of named entries, but no array
+ * Whether a value is an object of named entries, but no array, the first step of every guard of untrusted input
  *
- * @param value parsed json
+ * @param value parsed json or a protocol value
  */
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
