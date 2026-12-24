@@ -49,9 +49,60 @@ export type HeapSnapshotJson = {
 };
 
 /**
+ * Heap snapshot whose edges are present too, which a walk along the references needs
+ */
+export type HeapSnapshotGraphJson = HeapSnapshotJson & {
+  snapshot: {
+    meta: {
+
+      edge_fields: string[];
+
+      edge_types: [string[], ...unknown[]];
+    };
+  };
+  edges: number[];
+};
+
+/**
+ * Positions of the fields inside a node of the flat node list, -1 for an optional field the snapshot lacks
+ */
+export type HeapNodeLayout = {
+  size: number;
+  type: number;
+  name: number;
+  id: number;
+  selfSize: number;
+  edgeCount: number;
+  detachedness: number;
+};
+
+/**
+ * Positions of the fields inside an edge of the flat edge list
+ */
+export type HeapEdgeLayout = {
+  size: number;
+  type: number;
+  target: number;
+};
+
+/**
+ * Snapshot with everything a walk along its references needs
+ */
+export type HeapGraph = {
+  snapshot: HeapSnapshotGraphJson;
+  layout: HeapNodeLayout;
+  edgeLayout: HeapEdgeLayout;
+};
+
+/**
+ * Called with a node and its raw type, e.g. `object` or `native`
+ */
+export type HeapNodeVisitor = (node: HeapNode, type: string) => void;
+
+/**
  * Node of a heap snapshot, as needed for a diff
  */
-export type HeapNode = {
+type HeapNode = {
   id: number;
   className: string;
   selfSize: number;

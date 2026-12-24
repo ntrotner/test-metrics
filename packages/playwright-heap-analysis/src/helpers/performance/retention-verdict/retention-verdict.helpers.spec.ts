@@ -1,0 +1,155 @@
+/* eslint-disable @typescript-eslint/naming-convention -- mirrors the heap snapshot format */
+import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  countRetainedObjects,
+  findRetentionViolations,
+  formatRetentionViolations,
+} from './retention-verdict.helpers';
+
+type Node = {name: string; type?: string; detached?: boolean};
+
+const nodeTypes = ['hidden', 'object', 'native', 'synthetic', 'string', 'closure'];
+
+/**
+ * Snapshot whose root holds every given node
+ */
+const snapshot = (nodes: Node[]) => JSON.stringify({
+  snapshot: {
+    meta: {
+      node_fields: ['type', 'name', 'id', 'self_size', 'edge_count', 'detachedness'],
+      node_types: [nodeTypes],
+      edge_fields: ['type', 'name_or_index', 'to_node'],
+      edge_types: [['property', 'weak']],
+    },
+  },
+  nodes: [
+    [nodeTypes.indexOf('synthetic'), 0, 1, 0, nodes.length, 0],
+    ...nodes.map(({type = 'object', detached = false}, index) => [nodeTypes.indexOf(type), index + 1, index + 2, 8, 0, detached ? 2 : 0]),
+  ].flat(),
+  edges: nodes.flatMap((_, index) => [0, 0, (index + 1) * 6]),
+  strings: ['', ...nodes.map(({name}) => name)],
+});
+
+describe('Retention verdict helpers', () => {
+  it('should count objects and natives by their clean class name', () => {
+    expect(countRetainedObjects(snapshot([
+      {name: 'Cart'},
+      {name: 'Cart'},
+      {name: '<div data-token="T0KEN">', type: 'native'},
+      {name: '<div class="row">', type: 'native'},
+      {name: 'T0KEN', type: 'string'},
+      {name: 'onClick', type: 'closure'},
+    ]))).toStrictEqual({classes: new Map([['Cart', 2], ['<div>', 2]]), detachedNodes: 0});
+  });
+
+  it('should skip the natives of the engine, but count an object with such a name', () => {
+    const names = ['InternalNode', 'PerformanceEventTiming', 'PerformanceResourceTiming', 'PerformancePaintTiming', 'LargestContentfulPaint'];
+
+    expect(countRetainedObjects(snapshot([
+      ...names.map(name => ({name, type: 'native', detached: true})),
+      {name: 'InternalNode'},
+    ]))).toStrictEqual({classes: new Map([['InternalNode', 1]]), detachedNodes: 0});
+  });
+
+  it('should count the detached nodes of all tags together', () => {
+    expect(countRetainedObjects(snapshot([
+      {name: '<div>', type: 'native', detached: true},
+      {name: 'Detached <span class="a">', type: 'native'},
+      {name: 'Text', type: 'native', detached: true},
+      {name: '<div>', type: 'native'},
+    ]))).toStrictEqual({classes: new Map([['<div>', 2], ['<span>', 1], ['Text', 1]]), detachedNodes: 3});
+  });
+
+  it.each([
+    ['unparsable', '"T0KEN" T0KEN'],
+    ['truncated', snapshot([{name: 'T0KEN'}]).slice(0, -5)],
+    ['empty', ''],
+    ['without nodes', JSON.stringify({token: 'T0KEN'})],
+    ['without edges', snapshot([{name: 'T0KEN'}]).replace('"edges"', '"T0KEN"')],
+  ])('should not quote a snapshot that is %s', (_, json) => {
+    let failure: unknown;
+    try {
+      countRetainedObjects(json);
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toStrictEqual(new Error('heap snapshot is missing, truncated or not parsable'));
+    expect(failure).not.toHaveProperty('cause');
+  });
+
+  it('should report a class that grows by at least one object per repetition', () => {
+    expect(findRetentionViolations(
+      {classes: new Map([['Passes', 3], ['Fails', 3], ['Shrinks', 30]]), detachedNodes: 0},
+      {classes: new Map([['Passes', 12], ['Fails', 13], ['Shrinks', 3], ['New', 10]]), detachedNodes: 9},
+      10,
+    )).toStrictEqual([
+      {
+        kind: 'class', className: 'Fails', count: 13, growth: 10,
+      },
+      {
+        kind: 'class', className: 'New', count: 10, growth: 10,
+      },
+    ]);
+  });
+
+  it('should pass a cache that replaces its entries', () => {
+    const cache = () => countRetainedObjects(snapshot(Array.from({length: 50}, () => ({name: 'Entry'}))));
+
+    expect(findRetentionViolations(cache(), cache(), 10)).toStrictEqual([]);
+  });
+
+  it('should report detached nodes in total, although no tag reaches the limit', () => {
+    const tags = ['<div>', '<span>', '<p>'];
+    const after = countRetainedObjects(snapshot(tags.map(name => ({name, type: 'native', detached: true}))));
+
+    expect(findRetentionViolations({classes: new Map(), detachedNodes: 0}, after, 3)).toStrictEqual([{kind: 'detached', count: 3, growth: 3}]);
+  });
+
+  it('should list every violation, the largest growth first and then by name', () => {
+    const names = Array.from({length: 30}, (_, index) => `Class${index + 10}`);
+    const violations = findRetentionViolations(
+      {classes: new Map(), detachedNodes: 0},
+      {classes: new Map([...names.toReversed().map((name): [string, number] => [name, 5]), ['Zebra', 7]]), detachedNodes: 6},
+      5,
+    );
+
+    expect(violations).toStrictEqual([
+      {
+        kind: 'class', className: 'Zebra', count: 7, growth: 7,
+      },
+      {kind: 'detached', count: 6, growth: 6},
+      ...names.map(className => ({
+        kind: 'class', className, count: 5, growth: 5,
+      })),
+    ]);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])('should reject %d repetitions', repetitions => {
+    const nothing = {classes: new Map<string, number>(), detachedNodes: 0};
+
+    expect(() => findRetentionViolations(nothing, nothing, repetitions)).toThrow(`repetitions must be a positive integer, got ${repetitions}`);
+  });
+
+  it('should format a line per violation and then both snapshots', () => {
+    expect(formatRetentionViolations([
+      {
+        kind: 'class', className: '<div>', count: 42, growth: 20,
+      },
+      {kind: 'detached', count: 14, growth: 14},
+      {
+        kind: 'class', className: 'Cart', count: 11, growth: 10,
+      },
+    ], {repetitions: 6, snapshotPaths: ['/out/before.heapsnapshot', '/out/after.heapsnapshot']})).toBe([
+      '<div>: 42 retained, +20 over 6 repetitions (+3.33 per repetition)',
+      'detached DOM nodes: 14 retained, +14 over 6 repetitions (+2.33 per repetition)',
+      'Cart: 11 retained, +10 over 6 repetitions (+1.67 per repetition)',
+      'Snapshot before: /out/before.heapsnapshot',
+      'Snapshot after: /out/after.heapsnapshot',
+    ].join('\n'));
+  });
+});
