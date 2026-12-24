@@ -37,7 +37,12 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
 | [`@test-metrics/metrics-engine`](packages/metrics-engine/) | private | Browser clients, metric observers and plugins that measure via the Chrome DevTools Protocol, and the `Options` of the reporter. |
 | [`@test-metrics/presenters`](packages/presenters/) | private | Presenters that write the collected metrics as JSON, Markdown and HTML reports. |
 
-`metrics-engine` and `presenters` build on `core`, and `playwright-performance-reporter` on all three. The private packages are not published: the build of `playwright-performance-reporter` inlines them, and its package root re-exports their observers, plugins, presenters and types.
+`metrics-engine` and `presenters` build on `core`, and `playwright-performance-reporter` on all three. The private packages are not published: the build of `playwright-performance-reporter` inlines them, and its package root re-exports their observers, plugins, presenters and types. [Fallow](#fallow) enforces the directions between the packages, see [Adding a package](#adding-a-package):
+
+- `core` imports no other package of the workspace.
+- `metrics-engine` and `presenters` import only `core`; the specs and fixtures of `metrics-engine` may also import `presenters`.
+- A private package never imports a published one and uses no Playwright.
+- Published packages never depend on each other.
 
 ## playwright-performance-reporter
 
@@ -1832,7 +1837,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). It validates the JSON reports and history records of every config and of the merged shards against the schemas of the packed tarball. `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes. `playwright.shard.config.ts` runs as `--shard=1/2` and `--shard=2/2`, is merged by the packed `playwright-performance-reporter merge`, and passes only if the merge has every test of both shards, and `playwright.history-store.config.ts` only if its second run, without the local history, finds the first as its baseline. `playwright.app-state.config.ts` passes only if its report shows the seeded change of `features.newCheckout`. The main config has to write `event-logs/step*.json` files of `{kind, text}` entries that together hold all four kinds |
 | `pnpm run test:matrix`         | `test:e2e` against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
 | `pnpm run lint`                | oxlint (`.oxlintrc.json`: correctness and suspicious rules), then xo (style and type-aware rules) on `packages/` and `scripts/`. xo **applies fixes** (`--fix`). The pre-commit hook runs oxlint, then Fallow on the staged files |
-| `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |
+| `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, imports against the package boundaries, Playwright or a published package in a private package, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |
 | `cd example && pnpm run test`  | Build the reporter and run the example suite. Writes `example/example-*.json` / `.html` and `example/performance-history/` |
 | `cd example && pnpm run test:budget-failure` | Build the reporter and run a passing test whose budgets always fail the run, so it exits with 1. Compares against the baseline runs committed in `example/tests-budget-failure/performance-baseline/` |
 | `cd example && pnpm run test:app-state` | Build the reporter and compare the app state of a test with the baseline committed in `example/tests-app-state/state-baseline.json`, which holds one seeded difference |
@@ -1852,6 +1857,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 - unresolved imports, unlisted dependencies and binaries, unused dependencies and devDependencies;
 - unused files, exports, types, and enum, class and namespace members;
 - import cycles: circular dependencies, re-export cycles and cycles between the workspace packages;
+- package boundaries: an import that the `boundaries` rules do not allow, a file under `packages/` in no zone, and Playwright or a published package in a private package, imported or declared (`bannedDependencies`). The ban names the published package because, once its gitignored `lib/` is built, Fallow may resolve the import to it and miss the boundary;
 - suppression comments without a reason or that no longer match a finding;
 - complex functions: cyclomatic complexity of 20 or more, cognitive complexity of 15 or more, or a CRAP score (complexity weighed against the untested share of the function) of 30 or more. The CRAP score reads the coverage of the unit tests (`health.coverage`), so run `pnpm run test:unit` first; without `coverage/coverage-final.json`, Fallow fails with exit 2 instead of estimating it. Split a complex function into smaller ones, and test a function with a high CRAP score;
 - duplication above 3.2% of the lines (`duplicates.threshold`, just above the 3.17% measured when it was set). `pnpm exec fallow dupes --config .fallowrc.json` lists the clone groups; remove a clone rather than raise the threshold;
@@ -1865,6 +1871,26 @@ Its other dead-code checks are off, as `--fail-on-issues` fails on warnings too.
 - **Exit status**: 0 no findings of a rule set to `error`, 1 such findings, 2 a tool, configuration or execution failure, including a missing or invalid `.fallowrc.json` (CI passes it with `--config` rather than relying on discovery). The CI job keeps the status and annotates 1 as findings and anything else as a failure of Fallow.
 - **Gate**: the `Fallow` job of `pr.yml` is a required status check of the `main protect` ruleset, so a pull request merges only once it passes.
 - **Pre-commit**: `.husky/pre-commit` runs oxlint, then `fallow dead-code --fail-on-issues` limited to the findings in the staged `.ts` and `.mjs` files (`--file`). Fallow analyzes the working tree, not the staged content, and builds the whole graph, so findings that only show in another file, like an unused dependency, are left to CI. Both run from `node_modules/.bin` instead of `pnpm exec`, which alone takes about half a second. The complete hook on three staged files took 0.51 to 0.55 s (0.54 to 0.60 s with a cold Fallow cache), against 0.60 to 0.84 s for oxlint alone through `pnpm exec` before (7 interleaved runs each, `git hook run pre-commit`).
+
+### Adding a package
+
+A published package inlines the private packages it uses and never depends on another published one. Published packages are versioned independently: `playwright-performance-reporter` keeps its `v<version>` tags, every other one is tagged `<name>@<version>`.
+
+1. Create `packages/<name>/` with a `package.json`.
+   - **Private**: set `"private": true` and export the source under the `@test-metrics/source` condition, like `packages/core/`. Only private packages have this condition; a published one exports its built `lib/`.
+   - **Published**: copy the shape of `packages/playwright-performance-reporter/`:
+     - `exports` into `lib/`, `files`, `engines` (`"node": ">=22"`) and the script `"build": "tsdown"`, without which `pnpm run build` skips the package;
+     - the private packages as `devDependencies` (`workspace:*`), and the runtime dependencies of their inlined code as `dependencies`: `onlyBundle: []` in `tsdown.config.ts` fails the build on one that is not declared;
+     - `tsdown.config.ts`, and `tsconfig.build.json`, whose `include` lists the sources of the inlined packages;
+     - its own `README.md` and `LICENSE`.
+2. Put the specs next to the sources. The root `tsconfig.json` and `vitest.config.ts` already include `packages/*/src`, so they need no change.
+3. In `.fallowrc.json`, add a zone for `packages/<name>/**` to `boundaries.zones` and a rule with the zones it may import to `boundaries.rules`, including `metrics-engine-tests` if its specs use the fixtures of `metrics-engine`. Without a zone Fallow fails; without a rule the zone may import everything, and Fallow does not report it. The first matching zone wins, so a narrower zone like `metrics-engine-tests` comes before the one of its package.
+4. Published: add the name to `publicPackages`, its zone to no `allow` list, and an entry with its name to `bannedDependencies` whose `zones` are all others; add its own zone to the entries of the other published packages. Private: add its zone to the `zones` of every `bannedDependencies` entry, and to the `allow` list of the packages that use it.
+5. Published: give the package its own e2e script, which packs it and installs the tarball like `scripts/e2e.mjs` does for the reporter; don't extend `scripts/e2e.mjs`.
+6. Run `pnpm install`, then `pnpm exec fallow list --boundaries` to check that the zone holds the files and has its rule, and the checks under [Commands](#commands).
+7. Add the package to [Packages](#packages), [Repository layout](#repository-layout) and `AGENTS.md`.
+
+`release.yml`, `scripts/check-version.mjs` (it reads only `v*` tags) and `e2e.yml` cover only `playwright-performance-reporter`. Extend all three before the first release of another published package.
 
 ### Conventions
 
