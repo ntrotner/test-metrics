@@ -133,6 +133,8 @@ async function captureSnapshots(page: Page, {flow, repetitions, snapshotPaths}: 
     await settle(page, session);
     await checkContext(marker);
     await writeHeapSnapshot(session, snapshotPaths.after);
+    // Again, as a reload the flow did not wait for may commit after the check above and leave a snapshot of the new page
+    await checkContext(marker);
     return product;
   } catch (error) {
     // Whatever failed on a closed page failed because of that

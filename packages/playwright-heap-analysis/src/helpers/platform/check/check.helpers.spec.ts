@@ -20,6 +20,22 @@ import {
 
 const carts = (count: number) => [heapSnapshotJson(Array.from({length: count}, () => ({name: 'Cart'})))];
 
+/**
+ * Page whose JS context is replaced as soon as Chromium has taken the second snapshot
+ */
+function pageReplacedDuringSecondSnapshot(): PageFixture {
+  const session = new CDPSessionFixture(carts(1), carts(1));
+  const fixture = new PageFixture(session);
+  fixture.marker.evaluate.mockImplementation(async script => {
+    if (session.send.mock.calls.filter(([method]) => method === 'HeapProfiler.takeHeapSnapshot').length === 2) {
+      throw new Error('JSHandle is disposed');
+    }
+
+    return script();
+  });
+  return fixture;
+}
+
 describe('Check helpers', () => {
   let directory: string;
   const outputPath = (name: string) => path.join(directory, name);
@@ -74,6 +90,7 @@ describe('Check helpers', () => {
       'HeapProfiler.collectGarbage',
       'checkMarker',
       'HeapProfiler.takeHeapSnapshot',
+      'checkMarker',
       'dispose',
       'detach',
     ]);
@@ -184,6 +201,13 @@ describe('Check helpers', () => {
 
     expect(fs.existsSync(outputPath('cart-after.heapsnapshot'))).toBe(false);
     expect(session.detach).toHaveBeenCalledOnce();
+  });
+
+  it('should reject a page that was reloaded or navigated while the second snapshot was taken', async () => {
+    const {page} = pageReplacedDuringSecondSnapshot();
+
+    await expect(runRetentionCheck(page, {name: 'cart', async flow() {}}, outputPath)).rejects
+      .toThrow('page reloaded or navigated; JS context replaced');
   });
 
   it('should say that the flow closed the page, whatever fails because of it', async () => {
