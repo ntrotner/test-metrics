@@ -100,9 +100,7 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
     }
 
     try {
-      const tracingComplete = this.waitForTracingComplete(developmentTools);
-      await developmentTools.Tracing.end();
-      const {stream, dataLossOccurred} = await tracingComplete;
+      const {stream, dataLossOccurred} = await this.endTracing(developmentTools);
       // Chrome stopped tracing, so the next trace can start while this one is written
       this.releaseTrace(developmentTools, runningTrace);
       if (!stream) {
@@ -172,22 +170,25 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
   }
 
   /**
-   * Resolve once Chrome has collected the trace and provides the stream handle
+   * End tracing and wait until Chrome has collected the trace and provides the stream handle.
+   * The command and the completion are awaited together, so neither can reject unhandled if the other one fails first.
    *
    * @param client CDP client of the target
    */
-  private async waitForTracingComplete(client: CDP.Client): Promise<Protocol.Tracing.TracingCompleteEvent> {
-    return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        unsubscribe();
-        reject(new Error('Trace was not completed in time'));
-      }, tracingCompleteTimeoutInMilliseconds);
-      const unsubscribe = client.Tracing.tracingComplete(event => {
-        clearTimeout(timeout);
-        unsubscribe();
-        resolve(event);
-      });
-    });
+  private async endTracing(client: CDP.Client): Promise<Protocol.Tracing.TracingCompleteEvent> {
+    const {promise: completed, resolve, reject} = Promise.withResolvers<Protocol.Tracing.TracingCompleteEvent>();
+    const unsubscribe = client.Tracing.tracingComplete(resolve);
+    const timeout = setTimeout(() => {
+      reject(new Error('Trace was not completed in time'));
+    }, tracingCompleteTimeoutInMilliseconds);
+
+    try {
+      const [, event] = await Promise.all([client.Tracing.end(), completed]);
+      return event;
+    } finally {
+      clearTimeout(timeout);
+      unsubscribe();
+    }
   }
 
   /**
