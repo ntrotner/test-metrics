@@ -87,6 +87,16 @@ describe('Merge repeats', () => {
       expect(merged['d']).not.toHaveProperty('signatures');
     });
 
+    it('should keep the event log file of the repeats with the most frequent signature', () => {
+      const merged = mergeRepeats({
+        a: entity('a', 'login', {signatures: {eventLogSignature: 'x', eventLogFile: '1.json'}}),
+        b: entity('b', 'login', {signatures: {eventLogSignature: 'x', eventLogFile: '2.json'}}),
+        c: entity('c', 'login', {signatures: {eventLogSignature: 'y', eventLogFile: '3.json'}}),
+      }, new Map([['a', 0], ['b', 1], ['c', 2]]), 0.05);
+
+      expect(merged['a']?.signatures).toStrictEqual({eventLogSignature: 'x', eventLogFile: '2.json'});
+    });
+
     it('should keep the snapshots of the first repeat', () => {
       const merged = mergeRepeats({
         a: entity('a', 'login', {snapshots: {page: {cart: {items: 2}}}}),

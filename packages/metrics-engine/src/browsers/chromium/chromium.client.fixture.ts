@@ -56,15 +56,21 @@ export class ChromiumCDPFixture {
     loadingFailed: vi.fn().mockReturnValue(() => {}),
   };
 
+  public Runtime = {
+    consoleAPICalled: vi.fn().mockReturnValue(() => {}),
+    exceptionThrown: vi.fn().mockReturnValue(() => {}),
+  };
+
+  public Page = {
+    frameNavigated: vi.fn().mockReturnValue(() => {}),
+    enable: vi.fn().mockReturnValue(Promise.resolve({})),
+    addScriptToEvaluateOnNewDocument: vi.fn().mockReturnValue(Promise.resolve({identifier: '1'})),
+  };
+
   public Tracing = {
     start: vi.fn().mockReturnValue(Promise.resolve({})),
     end: vi.fn().mockReturnValue(Promise.resolve({})),
     tracingComplete: vi.fn().mockReturnValue(() => {}),
-  };
-
-  public Page = {
-    enable: vi.fn().mockReturnValue(Promise.resolve({})),
-    addScriptToEvaluateOnNewDocument: vi.fn().mockReturnValue(Promise.resolve({identifier: '1'})),
   };
 
   public IO = {

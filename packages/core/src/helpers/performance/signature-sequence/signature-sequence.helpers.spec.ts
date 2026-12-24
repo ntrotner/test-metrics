@@ -22,7 +22,10 @@ describe('Signature sequence', () => {
     expect(splitSequence('')).toStrictEqual([]);
   });
 
-  it('registers the store actions sequence with its payload digest', () => {
-    expect([...signatureMetrics]).toStrictEqual([['storeActions:sequence', {digest: 'storeActions:payloadDigest'}]]);
+  it('registers the store actions sequence with its payload digest and the event log with its file', () => {
+    expect([...signatureMetrics]).toStrictEqual([
+      ['storeActions:sequence', {digest: 'storeActions:payloadDigest'}],
+      ['eventLogSignature', {file: 'eventLogFile'}],
+    ]);
   });
 });

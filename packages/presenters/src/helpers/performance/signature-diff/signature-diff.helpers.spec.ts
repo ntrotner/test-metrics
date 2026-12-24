@@ -6,8 +6,11 @@ import {
 import {
   diffSequences,
   diffSignature,
+  findFirstDivergence,
   maxListedEntries,
   pickBaselineSignature,
+  pickSignature,
+  summarizeSignatures,
 } from '.';
 
 describe('Signature diff', () => {
@@ -81,5 +84,55 @@ describe('Signature diff', () => {
 
   it('picks no signature without runs', () => {
     expect(pickBaselineSignature([])).toBeUndefined();
+  });
+
+  it('reports hashed sequences only as changed, without splitting the hash', () => {
+    const metric = {file: 'eventLogFile'};
+    expect([diffSignature({sequence: 'a'}, {sequence: 'b'}, metric), diffSignature({sequence: 'a'}, {sequence: 'a'}, metric)]).toStrictEqual([
+      {
+        changes: ['sequenceChanged'], added: [], addedCount: 0, removed: [], removedCount: 0,
+      },
+      {
+        changes: [], added: [], addedCount: 0, removed: [], removedCount: 0,
+      },
+    ]);
+  });
+
+  it('finds the first swapped, added and removed entry', () => {
+    expect([
+      findFirstDivergence(['a', 'b'], ['b', 'a']),
+      findFirstDivergence(['a'], ['a', 'b']),
+      findFirstDivergence(['a', 'b'], ['a']),
+    ]).toStrictEqual([
+      {
+        index: 0, baseline: 'a', recent: 'b', baselineLength: 2, recentLength: 2,
+      },
+      {
+        index: 1, baseline: undefined, recent: 'b', baselineLength: 1, recentLength: 2,
+      },
+      {
+        index: 1, baseline: 'b', recent: undefined, baselineLength: 2, recentLength: 1,
+      },
+    ]);
+  });
+
+  it('finds no divergence in equal or empty sequences', () => {
+    expect([findFirstDivergence(['a'], ['a']), findFirstDivergence([], [])]).toStrictEqual([undefined, undefined]);
+  });
+
+  it('picks the latest file of the summaries with the picked sequence', () => {
+    expect(pickSignature([
+      {eventLogSignature: 'a', eventLogFile: '1.json'},
+      {eventLogSignature: 'a', eventLogFile: '2.json'},
+      undefined,
+      {eventLogSignature: 'b', eventLogFile: '3.json'},
+    ], 'eventLogSignature', {file: 'eventLogFile'})).toStrictEqual({sequence: 'a', digest: undefined, file: '2.json'});
+  });
+
+  it('never pairs the latest signature with the file of an earlier measurement', () => {
+    expect(summarizeSignatures([
+      {time: 2, target: 'page', metric: {eventLogSignature: 'empty'}},
+      {time: 1, target: 'page', metric: {eventLogSignature: 'older', eventLogFile: '1.json'}},
+    ])).toStrictEqual({eventLogSignature: 'empty'});
   });
 });

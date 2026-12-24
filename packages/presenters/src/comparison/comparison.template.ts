@@ -300,8 +300,8 @@ renderSelectors();
 `;
 
 /**
- * Section with the informational verdicts of the signature metrics, e.g. the store actions, empty without changes.
- * Step names and action types come from the page, so they are escaped.
+ * Section with the informational verdicts of the signature metrics, e.g. the store actions and the event log, empty without changes.
+ * Step names, action types and events come from the page, so they are escaped.
  *
  * @param report machine readable report
  */

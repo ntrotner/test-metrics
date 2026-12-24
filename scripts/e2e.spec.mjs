@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   fileURLToPath,
@@ -9,6 +11,7 @@ import {
 } from 'node:test';
 import {
   checkConfigMetrics,
+  checkEventLogs,
   checkExpectedChanges,
   checkExpectedFailure,
   checkExpectedMetrics,
@@ -82,6 +85,20 @@ const aggregate = snapshots => JSON.stringify({
     },
   },
 });
+
+/**
+ * Temporary folder with the given event files
+ *
+ * @param {Record<string, string>} files content by file name
+ */
+function createEventLogs(files) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-event-logs-'));
+  for (const [name, content] of Object.entries(files)) {
+    fs.writeFileSync(path.join(directory, name), content);
+  }
+
+  return directory;
+}
 
 describe('e2e', () => {
   describe('parseArguments', () => {
@@ -592,6 +609,48 @@ describe('e2e', () => {
         isAggregateReport({test: {step: {...step, stopMetrics: [{metric: [1]}]}}}),
         isAggregateReport(null),
       ], [false, false, false, false, false]);
+    });
+  });
+
+  describe('checkEventLogs', () => {
+    it('passes step files that hold entries of a kind and a text', () => {
+      const directory = createEventLogs({
+        'step-2026-12-22T10-00-00.000Z-1.json': JSON.stringify([{kind: 'navigation', text: 'https://example.com/'}, {kind: 'console', text: 'error:boom'}]),
+        'step-2026-12-22T10-00-01.000Z-2.json': JSON.stringify([{kind: 'error', text: 'Error: boom'}, {kind: 'request', text: 'GET https://example.com/'}]),
+      });
+      assert.deepEqual(checkEventLogs(directory), []);
+    });
+
+    it('fails without a folder or without a step file', () => {
+      const directory = createEventLogs({'other.json': '[]'});
+      assert.deepEqual(checkEventLogs(path.join(directory, 'missing')), [
+        `event log: no step*.json in ${path.join(directory, 'missing')}`,
+      ]);
+      assert.deepEqual(checkEventLogs(directory), [`event log: no step*.json in ${directory}`]);
+    });
+
+    it('fails a step file that is invalid JSON or not a list of entries', () => {
+      const directory = createEventLogs({
+        'step-a.json': '[{',
+        'step-b.json': JSON.stringify([{kind: 'dialog', text: 'x'}]),
+        'step-c.json': JSON.stringify({kind: 'console', text: 'log:x'}),
+      });
+      assert.deepEqual(checkEventLogs(directory), [
+        'event log: step-a.json is not a JSON list of {kind, text} entries',
+        'event log: step-b.json is not a JSON list of {kind, text} entries',
+        'event log: step-c.json is not a JSON list of {kind, text} entries',
+        'event log: no entry of the kind(s) console, error, navigation, request in any step file',
+      ]);
+    });
+
+    it('fails when a kind is missing from every step file', () => {
+      const directory = createEventLogs({
+        'step-a.json': JSON.stringify([{kind: 'request', text: 'GET https://example.com/'}, {kind: 'console', text: 'error:boom'}]),
+        'step-b.json': JSON.stringify([{kind: 'request', text: 'GET https://example.com/data'}]),
+      });
+      assert.deepEqual(checkEventLogs(directory), [
+        'event log: no entry of the kind(s) error, navigation in any step file',
+      ]);
     });
   });
 });

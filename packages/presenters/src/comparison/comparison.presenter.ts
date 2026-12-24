@@ -32,6 +32,9 @@ import {
   shardGroupFileOf,
 } from '../helpers/performance/merge-runs';
 import {
+  withEventLogDiff,
+} from '../helpers/platform/event-log-file';
+import {
   toRunRecord,
 } from '../helpers/performance/run-record';
 import {
@@ -463,7 +466,7 @@ export class ComparisonPresenter implements PresenterWriter {
     report.currentRun = describeRun(current);
     report.recentRuns = recent.map(run => describeRun(run));
     report.baselineRuns = baseline.map(run => describeRun(run));
-    report.signatures = compareSignatures(recent, baseline, this.settings);
+    report.signatures = await Promise.all(compareSignatures(recent, baseline, this.settings).map(async signature => withEventLogDiff(signature)));
     report.steps = buildStepComparisons(collectEntities([...baseline, ...recent]), comparisons, report.signatures);
 
     if (baseline.length === 0) {

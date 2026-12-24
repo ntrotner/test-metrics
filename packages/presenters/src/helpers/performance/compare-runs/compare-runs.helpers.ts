@@ -1,4 +1,5 @@
 import {
+  type SignatureMetric,
   entityDurationMetric,
   median,
   metricUnit,
@@ -18,9 +19,9 @@ import {
   type StepStatus,
 } from '../../../comparison/comparison.interfaces';
 import {
-  type SignatureValues,
   diffSignature,
-  pickBaselineSignature,
+  emptySignatureDiff,
+  pickSignature,
 } from '../signature-diff';
 import {
   type ComparisonContext,
@@ -238,57 +239,43 @@ export function compareRuns(recent: RunSummary[], baseline: RunSummary[], settin
 }
 
 /**
- * The most frequent sequence of a signature metric across runs and the most frequent digest of the runs with that sequence
- *
- * @param runs runs to look into, oldest first
- * @param entityKey stable key of the test or step across runs
- * @param metrics name of the sequence metric and of its digest metric
- */
-function pickSignature(runs: RunSummary[], entityKey: string, metrics: {sequence: string; digest: string | undefined}): SignatureValues | undefined {
-  const signatures = runs.map(run => run.entities[entityKey]?.signatures);
-  const sequence = pickBaselineSignature(signatures.map(signature => signature?.[metrics.sequence]).filter(value => value !== undefined));
-  if (sequence === undefined) {
-    return undefined;
-  }
-
-  const digests = signatures
-    .filter(signature => signature?.[metrics.sequence] === sequence)
-    .map(signature => (metrics.digest === undefined ? undefined : signature?.[metrics.digest]))
-    .filter(value => value !== undefined);
-  return {sequence, digest: pickBaselineSignature(digests)};
-}
-
-/**
- * Compare one signature metric of an entity, undefined if no run has it
+ * Compare one signature metric of an entity, undefined if no run has it. A changed sequence names the files of its
+ * entries, which are not read here.
  *
  * @param entity test or step
- * @param metrics name of the sequence metric and of its digest metric
+ * @param signature name of the signature metric, and the names of its digest and file metrics
  * @param runs recent runs and baseline, oldest first
  */
 function compareSignature(
   entity: ComparisonEntity,
-  metrics: {sequence: string; digest: string | undefined},
+  [metricName, metric]: [string, SignatureMetric],
   {recent, baseline}: Pick<ComparisonContext, 'recent' | 'baseline'>,
 ): SignatureComparison | undefined {
-  const recentSignature = pickSignature(recent, entity.key, metrics);
-  const baselineSignature = pickSignature(baseline, entity.key, metrics);
-  const reference = {entityKey: entity.key, entityName: describeEntity(entity), metric: metrics.sequence};
+  const pickFrom = (runs: RunSummary[]) => pickSignature(runs.map(run => run.entities[entity.key]?.signatures), metricName, metric);
+  const recentSignature = pickFrom(recent);
+  const baselineSignature = pickFrom(baseline);
+  const reference = {entityKey: entity.key, entityName: describeEntity(entity), metric: metricName};
   if (recentSignature === undefined && baselineSignature === undefined) {
     return undefined;
   }
 
   if (recentSignature === undefined || baselineSignature === undefined) {
-    return {
-      ...reference, status: recentSignature === undefined ? 'missing' : 'new', changes: [], added: [], addedCount: 0, removed: [], removedCount: 0,
-    };
+    return {...reference, status: recentSignature === undefined ? 'missing' : 'new', ...emptySignatureDiff};
   }
 
-  const diff = diffSignature(baselineSignature, recentSignature);
-  return {...reference, status: diff.changes.length > 0 ? 'changed' : 'unchanged', ...diff};
+  const diff = diffSignature(baselineSignature, recentSignature, metric);
+  const changed = diff.changes.length > 0;
+  return {
+    ...reference,
+    status: changed ? 'changed' : 'unchanged',
+    ...diff,
+    ...(changed && baselineSignature.file !== undefined ? {baselineFile: baselineSignature.file} : {}),
+    ...(changed && recentSignature.file !== undefined ? {recentFile: recentSignature.file} : {}),
+  };
 }
 
 /**
- * Compare the signature metrics, e.g. the dispatched store actions, of every entity of the current run against the baseline.
+ * Compare the signature metrics, e.g. the dispatched store actions or the event log, of every entity of the current run against the baseline.
  * The verdicts are informational and never change the status of a test or step.
  *
  * @param recent recent runs, oldest first and the current run last
@@ -297,13 +284,11 @@ function compareSignature(
  */
 export function compareSignatures(recent: RunSummary[], baseline: RunSummary[], settings: ComparisonSettings): SignatureComparison[] {
   const current = recent.at(-1);
-  const compared = [...signatureMetrics]
-    .filter(([sequence]) => !settings.comparedMetrics || settings.comparedMetrics.includes(sequence))
-    .map(([sequence, {digest}]) => ({sequence, digest}));
+  const compared = [...signatureMetrics].filter(([metricName]) => !settings.comparedMetrics || settings.comparedMetrics.includes(metricName));
   return collectEntities([...baseline, ...recent])
     // An entity that vanished from the current run is reported once by its duration
     .filter(entity => current?.entities[entity.key] !== undefined)
-    .flatMap(entity => compared.map(metrics => compareSignature(entity, metrics, {recent, baseline})))
+    .flatMap(entity => compared.map(signature => compareSignature(entity, signature, {recent, baseline})))
     .filter(comparison => comparison !== undefined);
 }
 

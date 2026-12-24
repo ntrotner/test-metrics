@@ -86,8 +86,8 @@ function cell(text: string): string {
 }
 
 /**
- * Informational verdicts of the signature metrics of the steps, e.g. the store actions, only if there are any.
- * Action types come from the page, so their markup is escaped.
+ * Informational verdicts of the signature metrics of the steps, e.g. the store actions and the event log, only if there are any.
+ * Action types and events come from the page, so their markup is escaped.
  *
  * @param report comparison of the run
  */

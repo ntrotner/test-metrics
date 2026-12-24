@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import {
   afterEach,
   beforeEach,
@@ -269,6 +270,20 @@ function withAppState(chunks: ResultAccumulator[], beta: string): ResultAccumula
 
     return {case: {step: {...step, stopMetrics: [...step.stopMetrics, target({'appState:flags.beta': beta, 'appState:items.0.id': '7'})]}}};
   });
+}
+
+/**
+ * Chunks of a run whose step `step` of the test `case` ends with an eventLog measurement
+ *
+ * @param chunks chunks of a run of the test `case`
+ * @param eventLog signature and file the observer reported
+ */
+function withEventLog(chunks: ResultAccumulator[], eventLog: {signature: string; file?: string}): ResultAccumulator[] {
+  const copy = structuredClone(chunks);
+  latestStopOfStep(copy).stopMetrics.push(target({
+    eventLogSignature: eventLog.signature, totalEventLogEvents: 2, ...(eventLog.file === undefined ? {} : {eventLogFile: eventLog.file}),
+  }));
+  return copy;
 }
 
 describe('Comparison presenter', () => {
@@ -948,6 +963,63 @@ describe('Comparison presenter', () => {
       const {report} = await runPresenter(withStoreActions(buildRun(baselineInputs[0]), 'load'));
 
       expect(report.steps.map(step => step.signatureChanges)).toStrictEqual(report.steps.map(() => []));
+    });
+
+    describe('event log', () => {
+      const navigation = {kind: 'navigation', text: 'https://shop.com/'};
+      const request = {kind: 'request', text: 'GET https://shop.com/api'};
+      const consoleError = {kind: 'console', text: 'error:<b>failed</b>'};
+
+      // Event log file next to the history, as the observer writes it with an `outputDir`
+      const writeEventLog = (file: string, entries: unknown[]) => {
+        const filePath = path.join(path.dirname(historyDir), file);
+        fs.writeFileSync(filePath, JSON.stringify(entries));
+        return filePath;
+      };
+
+      const compareEventLog = async (baseline: {signature: string; file?: string}, current: {signature: string; file?: string}) => {
+        fs.rmSync(historyDir, {recursive: true, force: true});
+        fs.mkdirSync(historyDir);
+        for (const [index, input] of baselineInputs.entries()) {
+          writeRun(`run-${index}.json`, withEventLog(buildRun(input), baseline));
+        }
+
+        const {report, html} = await runPresenter(withEventLog(buildRun({...baselineInputs[0], start: 10_000, taskDuration: 2}), current));
+        return {report, html, changes: report.steps.find(step => step.key === 'case|open page|0')?.signatureChanges};
+      };
+
+      it('should report a changed sequence without changing the verdict or the message', async () => {
+        const changed = await compareEventLog({signature: 'baseline'}, {signature: 'current'});
+        const unchanged = await compareEventLog({signature: 'baseline'}, {signature: 'baseline'});
+        const verdictOf = ({message, steps}: typeof changed.report) => ({message, statuses: steps.map(step => step.status)});
+
+        expect(verdictOf(changed.report)).toStrictEqual(verdictOf(unchanged.report));
+        expect([changed.changes, unchanged.changes]).toStrictEqual([[{
+          metric: 'eventLogSignature', status: 'changed', changes: ['sequenceChanged'], added: [], addedCount: 0, removed: [], removedCount: 0,
+        }], []]);
+      });
+
+      it('should name the first divergent event when both event logs can be read', async () => {
+        const baselineFile = writeEventLog('baseline-events.json', [navigation, request]);
+        const recentFile = path.relative(process.cwd(), writeEventLog('current-events.json', [navigation, consoleError, request]));
+        const {changes, html} = await compareEventLog({signature: 'baseline', file: baselineFile}, {signature: 'current', file: recentFile});
+
+        expect(changes).toStrictEqual([{
+          metric: 'eventLogSignature',
+          status: 'changed',
+          changes: ['added'],
+          added: ['console "error:<b>failed</b>"'],
+          addedCount: 1,
+          removed: [],
+          removedCount: 0,
+          baselineFile,
+          recentFile,
+          firstDivergence: {
+            index: 1, baseline: 'request "GET https://shop.com/api"', recent: 'console "error:<b>failed</b>"', baselineLength: 2, recentLength: 3,
+          },
+        }]);
+        expect({escaped: html.includes('error:&lt;b&gt;failed&lt;/b&gt;'), raw: html.includes('<b>failed</b>')}).toStrictEqual({escaped: true, raw: false});
+      });
     });
 
     it('should classify small changes within the noise as noisy', async () => {

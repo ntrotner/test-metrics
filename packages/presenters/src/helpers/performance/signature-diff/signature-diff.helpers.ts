@@ -1,4 +1,5 @@
 import {
+  type SignatureMetric,
   signatureMetrics,
   splitSequence,
 } from '@test-metrics/core';
@@ -6,11 +7,13 @@ import {
   type Observation,
 } from '../summarize-metric';
 import {
+  emptySignatureDiff,
   maxListedEntries,
 } from './signature-diff.consts';
 import {
   type SignatureChange,
   type SignatureDiff,
+  type SignatureDivergence,
   type SignatureValues,
 } from './signature-diff.interfaces';
 
@@ -72,13 +75,34 @@ export function diffSequences(baseline: readonly string[], recent: readonly stri
 }
 
 /**
+ * First entry that differs between two sequences, as order matters; undefined if they are equal
+ *
+ * @param baseline sequence of the baseline
+ * @param recent sequence of the recent runs
+ */
+export function findFirstDivergence(baseline: readonly string[], recent: readonly string[]): SignatureDivergence | undefined {
+  const longer = baseline.length > recent.length ? baseline : recent;
+  const index = longer.findIndex((_, position) => baseline[position] !== recent[position]);
+  return index === -1
+    ? undefined
+    : {
+      index, baseline: baseline[index], recent: recent[index], baselineLength: baseline.length, recentLength: recent.length,
+    };
+}
+
+/**
  * Compares the sequences of two signatures, and their payload digests only if the sequences are equal and both have one,
- * as a digest of another sequence differs anyway
+ * as a digest of another sequence differs anyway. Of hashed sequences, only whether they differ is known.
  *
  * @param baseline sequence and digest the recent runs are compared against
  * @param recent sequence and digest of the recent runs
+ * @param metric tells whether the sequence is a hash whose entries are in a file
  */
-export function diffSignature(baseline: SignatureValues, recent: SignatureValues): SignatureDiff {
+export function diffSignature(baseline: SignatureValues, recent: SignatureValues, metric: SignatureMetric = {}): SignatureDiff {
+  if (metric.file !== undefined) {
+    return {...emptySignatureDiff, changes: baseline.sequence === recent.sequence ? [] : ['sequenceChanged']};
+  }
+
   const diff = diffSequences(splitSequence(baseline.sequence), splitSequence(recent.sequence));
   if (baseline.sequence === recent.sequence && baseline.digest !== undefined && recent.digest !== undefined && baseline.digest !== recent.digest) {
     return {...diff, changes: ['payloadChanged']};
@@ -88,21 +112,23 @@ export function diffSignature(baseline: SignatureValues, recent: SignatureValues
 }
 
 /**
- * Latest string value of every signature metric and its digest in the observations of a test or step.
+ * Latest string value of every signature metric in the observations of a test or step, with the digest and the file of
+ * the same observation, as those of an earlier one belong to another sequence.
  * Of observations at the same time, the one recorded last wins, as the stop follows the sampling.
  *
  * @param observations of a test or step in the order they were recorded
  */
 export function summarizeSignatures(observations: readonly Observation[]): Record<string, string> | undefined {
-  const metricNames = [...signatureMetrics].flatMap(([sequence, {digest}]) => (digest === undefined ? [sequence] : [sequence, digest]));
   const signatures: Record<string, string> = {};
-  const times = new Map<string, number>();
-  for (const {time, metric} of observations) {
-    for (const metricName of metricNames) {
-      const value = metric[metricName];
-      if (typeof value === 'string' && time >= (times.get(metricName) ?? Number.NEGATIVE_INFINITY)) {
+  for (const [sequence, {digest, file}] of signatureMetrics) {
+    const latest = observations
+      .filter(({metric}) => typeof metric[sequence] === 'string')
+      .toSorted((a, b) => a.time - b.time)
+      .at(-1)?.metric;
+    for (const metricName of [sequence, digest, file]) {
+      const value = metricName === undefined ? undefined : latest?.[metricName];
+      if (metricName !== undefined && typeof value === 'string') {
         signatures[metricName] = value;
-        times.set(metricName, time);
       }
     }
   }
@@ -129,4 +155,27 @@ export function pickBaselineSignature(values: readonly string[]): string | undef
   }
 
   return picked;
+}
+
+/**
+ * The most frequent sequence of a signature metric, with the most frequent digest and the latest file of the summaries
+ * with that sequence
+ *
+ * @param summaries `EntitySummary.signatures` of a test or step across runs or repeats, oldest first
+ * @param sequenceMetric name of the signature metric
+ * @param metric names of its digest and file metrics
+ */
+export function pickSignature(
+  summaries: ReadonlyArray<Record<string, string> | undefined>,
+  sequenceMetric: string,
+  metric: SignatureMetric,
+): SignatureValues | undefined {
+  const sequence = pickBaselineSignature(summaries.map(summary => summary?.[sequenceMetric]).filter(value => value !== undefined));
+  if (sequence === undefined) {
+    return undefined;
+  }
+
+  const matching = summaries.filter(summary => summary?.[sequenceMetric] === sequence);
+  const valuesOf = (metricName: string | undefined) => (metricName === undefined ? [] : matching.map(summary => summary?.[metricName]).filter(value => value !== undefined));
+  return {sequence, digest: pickBaselineSignature(valuesOf(metric.digest)), file: valuesOf(metric.file).at(-1)};
 }

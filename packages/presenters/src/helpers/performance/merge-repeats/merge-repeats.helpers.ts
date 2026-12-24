@@ -1,13 +1,14 @@
 import {
   median,
   percentile,
+  signatureMetrics,
 } from '@test-metrics/core';
 import {
   type EntitySummary,
   type MetricSummary,
 } from '../../../comparison/comparison.interfaces';
 import {
-  pickBaselineSignature,
+  pickSignature,
 } from '../signature-diff';
 
 /**
@@ -72,16 +73,19 @@ function mergeRepeatFinalMetrics(group: EntitySummary[]): Record<string, number[
 }
 
 /**
- * The most frequent value of every signature metric across the repeats, the latest repeat on a tie
+ * The most frequent sequence of every signature metric across the repeats, the latest repeat on a tie, with the digest
+ * and the file of the repeats with that sequence
  *
  * @param sorted entities of the same test or step, ordered by their repeat index
  */
 function mergeRepeatSignatures(sorted: EntitySummary[]): Record<string, string> {
   const signatures: Record<string, string> = {};
-  for (const metricName of new Set(sorted.flatMap(entity => Object.keys(entity.signatures ?? {})))) {
-    const picked = pickBaselineSignature(sorted.map(entity => entity.signatures?.[metricName]).filter(value => value !== undefined));
-    if (picked !== undefined) {
-      signatures[metricName] = picked;
+  for (const [metricName, metric] of signatureMetrics) {
+    const picked = pickSignature(sorted.map(entity => entity.signatures), metricName, metric);
+    for (const [name, value] of [[metricName, picked?.sequence], [metric.digest, picked?.digest], [metric.file, picked?.file]]) {
+      if (name !== undefined && value !== undefined) {
+        signatures[name] = value;
+      }
     }
   }
 

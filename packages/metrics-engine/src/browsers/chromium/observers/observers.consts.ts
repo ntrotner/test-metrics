@@ -11,6 +11,9 @@ import {
   CpuProfilerObserver,
 } from './cpu-profiler/cpu-profiler.observer';
 import {
+  EventLogObserver,
+} from './event-log/event-log.observer';
+import {
   HeapDiffObserver,
 } from './heap-diff/heap-diff.observer';
 import {
@@ -67,6 +70,7 @@ export const nativeChromiumObservers = {
   appState: AppStateObserver,
   coverage: CoverageObserver,
   cpuProfiler: CpuProfilerObserver,
+  eventLog: EventLogObserver,
   heapDiff: HeapDiffObserver,
   heapDump: HeapDumpObserver,
   heapGrowth: HeapGrowthObserver,

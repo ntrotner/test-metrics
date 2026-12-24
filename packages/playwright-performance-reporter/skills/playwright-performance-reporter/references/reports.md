@@ -10,7 +10,7 @@ Presenters are classes of `nativePresenters`, passed in `Options.presenters`. Ev
 | `statisticsPresenter` | count, min, max, mean, MAD and percentiles of every metric per test and step across executions | `{outputDir, outputFile, percentiles?: [0.5, 0.75, 0.95], includeRetries?: false, pretty?}` |
 | `chartPresenter` | Self-contained HTML: summary cards and a timeline per test and metric, links to files of observers (`*File` keys) | `{outputDir, outputFile, inlineAssets?: true}` |
 | `comparisonPresenter` | `historyDir/<runFilePrefix>-<ISO time>.json` (compact record of the run; `performance-run-<ciRunId>-<hash>-shards-<total>.json` for a merge of shards), `performance-comparison.json` and `.html` in `outputDir` | `{historyDir, outputDir, historyStore?, runFilePrefix?, maxHistoryRuns?: 200, requiredMetrics?, comparedMetrics?, recentRuns?: 3, baselineWindow?: 20, relativeThreshold?: 0.1, zScoreThreshold?: 2, minBaselineRuns?: 3, bandPercentile?, visualReportOutputFile?, jsonReportOutputFile?, runSortValue?, runLabel?}` |
-| `markdownSummaryPresenter` | Markdown table: duration, metrics and verdict per test and step, then *Budget violations* and *Skipped budget rules*; appended to `$GITHUB_STEP_SUMMARY` | `{outputDir, outputFile, metrics?, comparison?: <the comparisonPresenter instance>, githubStepSummary?: true, title?}` |
+| `markdownSummaryPresenter` | Markdown table: duration, metrics and verdict per test and step, then *Sequence changes*, *Budget violations* and *Skipped budget rules*; appended to `$GITHUB_STEP_SUMMARY` | `{outputDir, outputFile, metrics?, comparison?: <the comparisonPresenter instance>, githubStepSummary?: true, title?}` |
 | `junitPresenter` | JUnit XML, written on close: a `<testcase>` per test (`classname` = `name` = title) and per step (`classname` = test name, `name` = step), duration and metrics as `<property>` (raw) and `<system-out>` (formatted), budget violations as `<failure type="BudgetViolation">` or in `<system-out>`; unmatched violations on a `Budget` testcase | `{outputDir, outputFile, metrics?, title?: 'Performance report', violationsAs?: 'failure' \| 'system-out'}` |
 | `csvPresenter` | CSV, written on close: header `test,step,metric,value,unit`, then a row per test or step and metric (the duration first as `duration`), the step cell empty for tests | `{outputDir, outputFile, metrics?}` |
 | `waterfallPresenter` | Self-contained HTML with a waterfall and transfer per domain of every HAR of `networkActivity({har})` | `{outputDir, outputFile, maxRequests?: 200}` |
@@ -78,6 +78,7 @@ for (const [testId, entries] of Object.entries(report))
 | `excludedRuns` | `{file, reason, missingMetrics?}`: other conditions, missing metrics, old history format or record version, incomplete or duplicate shard groups, partial runs |
 | `steps[]` | `{key, kind: 'test' \| 'step', name, status, duration, changes[]}`, `status` one of `regressed`, `improved`, `mixed`, `unchanged`, `noisy`, `new`, `missing` |
 | `steps[].changes[]` | `{metric, kind, unit, status, current, baselineMedian, baselineSpread, absoluteChange, relativeChange, zScore, recentRuns, baselineRuns, series: [{runId, value}]}` |
+| `steps[].signatureChanges[]` | Changed order of `storeActions:sequence` or `eventLogSignature`: `{metric, status: 'new' \| 'missing' \| 'changed', changes, added, addedCount, removed, removedCount}`, `changes` of `added`, `removed`, `reordered`, `payloadChanged`, `sequenceChanged` (event files not comparable); for `eventLogSignature` also `baselineFile?`, `recentFile?` and `firstDivergence?: {index, baseline?, recent?, baselineLength, recentLength}`. `signatures` holds them for every test and step, `unchanged` included. The most frequent sequence of the recent runs against that of the baseline runs, the latest on a tie. Informational: it changes no `status`, message, budget or exit code |
 
 `current` is the median of the latest `recentRuns` runs, so a regression shows up after one run but needs a few to dominate. `kind` is `cumulative` (growth within the step, counters and durations), `gauge` (time-weighted mean, e.g. heap) or `total` (Web Vitals, CPU profile, as is). `regressed` means only increases (or a lower `performanceScore`).
 
@@ -106,6 +107,7 @@ Every file `<runFilePrefix>-<ISO time>.json` in `historyDir` is a `RunRecord` (`
    finalMetrics: {<metric>: number[]},                                       // onStop values, what budgets check
    attribution: {lcp: {element, url, ...}, cls: {...}, inp: {...}},          // with webVitals({attribution: true})
    longAnimationFrameScripts: [{sourceURL, sourceFunctionName, invoker, duration, count, ...}],
+   signatures: {<signature metric>: string},                                 // storeActions:sequence, eventLogSignature, eventLogFile, ...
    snapshots: {<target id or 'default'>: {<name>: <JSON>}}}}}               // latest per name, only if recorded
 ```
 

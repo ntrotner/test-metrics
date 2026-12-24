@@ -5,7 +5,7 @@
 > A Playwright reporter that collects performance metrics from the browser dev tools (Chrome DevTools Protocol) while your tests run, and writes them as JSON, interactive HTML charts and run-over-run regression reports.
 
 - **No test instrumentation.** Metrics are collected per `test()` and per `test.step()`.
-- **Built-in observers.** JS heap, CDP performance counters, CPU profiles, Web Vitals, navigation timing, long tasks, long animation frames, User Timing, store actions of Redux DevTools stores, network activity with HAR export, Chrome traces, heap snapshots, memory leak detection and unused JS and CSS coverage.
+- **Built-in observers.** JS heap, CDP performance counters, CPU profiles, Web Vitals, navigation timing, long tasks, long animation frames, User Timing, store actions of Redux DevTools stores, network activity with HAR export, the ordered console, error, navigation and request events, Chrome traces, heap snapshots, memory leak detection and unused JS and CSS coverage.
 - **Budgets, sampling and presenters.** Fail the run on a threshold or on a regression relative to previous runs, poll metrics during long steps, and write streamed JSON, aggregated JSON, Chart.js HTML reports, a comparison against previous runs or OTLP metrics for an OpenTelemetry collector.
 
 The full documentation (observers, presenters, output format, multiple workers, fixture mode, sharding, extending, FAQ) is in the [repository README](https://github.com/ntrotner/test-metrics#playwright-performance-reporter).

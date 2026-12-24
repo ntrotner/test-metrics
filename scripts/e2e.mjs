@@ -5,6 +5,8 @@
  * scratch folder `example/.e2e/playwright-<version>/`, runs the example configs there and fails on a
  * non-zero exit of Playwright, a report file that one of the configs declares but that was not written, or a mark of
  * `expectedMarks` missing from its report.
+ * The main config also has to write the event files of `eventLog`, each a JSON list of `{kind, text}` entries,
+ * which together hold every kind.
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
  * A config of `historyStoreRuns` runs twice with its local history removed in between, and its second comparison has
  * to find the first run as its baseline, restored by the history store.
@@ -141,6 +143,17 @@ export const expectedMetricNames = {
     metrics: ['storeActions:count', 'storeActions:sequence', 'storeActions:payloadDigest'],
   },
 };
+
+/**
+ * Config whose `eventLog` observer writes event files, and their folder relative to the config
+ */
+const eventLogConfig = 'playwright.config.ts';
+const eventLogDir = 'event-logs';
+
+/**
+ * Kinds of an entry of an event file
+ */
+const eventLogKinds = new Set(['console', 'error', 'navigation', 'request']);
 
 /**
  * Configs whose history store has to restore the first run for the second: the local history folder, the folder that
@@ -707,6 +720,53 @@ export function runEnvironment(expectation, environment) {
 }
 
 /**
+ * Whether a parsed event file is a list of `{kind, text}` entries
+ *
+ * @param {unknown} entries parsed content of the file
+ */
+function isEventLogEntryList(entries) {
+  return Array.isArray(entries) && entries.every(entry => isObject(entry)
+    && eventLogKinds.has(entry.kind) && typeof entry.text === 'string');
+}
+
+/**
+ * Failures of the event files of `eventLog`: the folder needs at least one `step*.json`, each has to parse as a
+ * list of `{kind, text}` entries, and together they have to hold every kind, as a step of the example produces all
+ * four. Their order is not checked, as the order across kinds is best effort.
+ *
+ * @param {string} directory folder of the event files
+ * @returns {string[]} failures
+ */
+export function checkEventLogs(directory) {
+  const files = fs.existsSync(directory)
+    ? fs.readdirSync(directory).filter(file => file.startsWith('step') && file.endsWith('.json')).toSorted((a, b) => a.localeCompare(b))
+    : [];
+  if (files.length === 0) {
+    return [`event log: no step*.json in ${directory}`];
+  }
+
+  const failures = [];
+  const writtenKinds = new Set();
+  for (const file of files) {
+    const entries = readJson(path.join(directory, file));
+    if (isEventLogEntryList(entries)) {
+      for (const {kind} of entries) {
+        writtenKinds.add(kind);
+      }
+    } else {
+      failures.push(`event log: ${file} is not a JSON list of {kind, text} entries`);
+    }
+  }
+
+  const missingKinds = [...eventLogKinds].filter(kind => !writtenKinds.has(kind));
+  if (missingKinds.length > 0) {
+    failures.push(`event log: no entry of the kind(s) ${missingKinds.join(', ')} in any step file`);
+  }
+
+  return failures;
+}
+
+/**
  * Run a command with the output of the terminal, its exit code
  *
  * @param {string} command executable
@@ -962,8 +1022,8 @@ function checkConfigMetricNames(config, scratchDir) {
 }
 
 /**
- * Failures of the reports of a run: a declared report that was not written, or a metric of `expectedMetrics` or a mark
- * of `expectedMarks` its report misses
+ * Failures of the reports of a run: a declared report that was not written, a metric of `expectedMetrics` or a mark
+ * of `expectedMarks` its report misses, or an event file the main config did not write as expected
  *
  * @param {string} config file name of the config
  * @param {string[]} reports report files the config declares
@@ -984,6 +1044,7 @@ function checkWrittenReports(config, reports, scratchDir) {
     ...checkConfigMark(config, scratchDir),
     ...checkConfigChanges(config, scratchDir),
     ...checkSnapshotReports(config, scratchDir, reports),
+    ...(config === eventLogConfig ? checkEventLogs(path.join(scratchDir, eventLogDir)) : []),
   ];
 }
 

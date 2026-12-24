@@ -35,4 +35,30 @@ describe('Signature change template', () => {
       }),
     ]).toStrictEqual(['Store actions: reordered', 'Store actions: payload changed', 'Store actions: new', 'other:sequence: missing']);
   });
+
+  it('describes a changed event log by its first divergent event, numbered from 1', () => {
+    const eventLog: Parameters<typeof describeSignatureChange>[0] = {
+      metric: 'eventLogSignature', status: 'changed', changes: [], added: [], addedCount: 0, removed: [], removedCount: 0,
+    };
+
+    expect([
+      describeSignatureChange({
+        ...eventLog,
+        changes: ['reordered'],
+        firstDivergence: {
+          index: 0, baseline: 'console "log:a"', recent: 'error "Error: b"', baselineLength: 2, recentLength: 2,
+        },
+      }),
+      describeSignatureChange({
+        ...eventLog, changes: ['removed'], removed: ['console "log:a"'], removedCount: 1, firstDivergence: {
+          index: 1, baseline: 'console "log:a"', baselineLength: 2, recentLength: 1,
+        },
+      }),
+      describeSignatureChange({...eventLog, changes: ['sequenceChanged']}),
+    ]).toStrictEqual([
+      'Event log: event 1 differs, baseline console "log:a", current error "Error: b" (reordered)',
+      'Event log: event 2 differs, baseline console "log:a", current (end of log) (+0, -1)',
+      'Event log: sequence changed, its entries could not be compared',
+    ]);
+  });
 });

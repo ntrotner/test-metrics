@@ -212,7 +212,7 @@ export type EntitySummary = ComparisonEntity & {
   finalMetrics?: Record<string, number[]> | undefined;
 
   /**
-   * Latest value of every signature metric and its payload digest (see `signatureMetrics`), compared as strings
+   * Latest value of every signature metric, its payload digest and the file of its entries (see `signatureMetrics`), compared as strings
    */
   signatures?: Record<string, string> | undefined;
 
@@ -385,6 +385,16 @@ export type SignatureComparison = SignatureDiff & {
    */
   metric: string;
   status: 'new' | 'missing' | 'unchanged' | 'changed';
+
+  /**
+   * File with the entries of the changed baseline sequence, of the latest run with it, if one was written
+   */
+  baselineFile?: string | undefined;
+
+  /**
+   * File with the entries of the changed recent sequence, of the latest run with it, if one was written
+   */
+  recentFile?: string | undefined;
 };
 
 /**

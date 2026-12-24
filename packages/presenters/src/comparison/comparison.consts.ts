@@ -1,4 +1,5 @@
 import {
+  eventLogSignatureMetric,
   storeActionsDroppedMetric,
   storeActionsSequenceMetric,
 } from '@test-metrics/core';
@@ -37,4 +38,10 @@ export const ignoredMetrics = new Set([
  */
 export const signatureLabels: ReadonlyMap<string, string> = new Map([
   [storeActionsSequenceMetric, 'Store actions'],
+  [eventLogSignatureMetric, 'Event log'],
 ]);
+
+/**
+ * Stands for the side of a divergence whose sequence has already ended
+ */
+export const endOfLogLabel = '(end of log)';

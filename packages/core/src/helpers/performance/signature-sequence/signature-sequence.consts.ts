@@ -33,8 +33,19 @@ export const storeActionsPayloadDigestMetric = 'storeActions:payloadDigest';
 export const storeActionsDroppedMetric = 'storeActions:dropped';
 
 /**
- * String metrics that hold a sequence, by metric name, with the metric of their payload digest
+ * The md5 hash of the ordered events of the event log
+ */
+export const eventLogSignatureMetric = 'eventLogSignature';
+
+/**
+ * Path of the file with the events behind `eventLogSignature`, only written with the `outputDir` of the observer
+ */
+export const eventLogFileMetric = 'eventLogFile';
+
+/**
+ * String metrics that hold a sequence or its hash, by metric name, with the metric of their payload digest or entries
  */
 export const signatureMetrics: ReadonlyMap<string, SignatureMetric> = new Map([
   [storeActionsSequenceMetric, {digest: storeActionsPayloadDigestMetric}],
+  [eventLogSignatureMetric, {file: eventLogFileMetric}],
 ]);
