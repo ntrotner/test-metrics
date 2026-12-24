@@ -12,6 +12,11 @@ export const unknownElement = '<?>';
  */
 export const systemName = /^system \/ [\p{L}\p{N}_$.]+$/u;
 /**
+ * C++ class of the engine with its template arguments, as in `blink::HeapVectorBacking<blink::Node>`. The compiler wrote
+ * it, not the page, and without quotes, slashes and equals signs it can hold neither an attribute nor a URL
+ */
+export const engineClassName = /^\w+::[\w:<>,*&() ]+$/;
+/**
  * Separates a class from the URL of its page, as in `Window / https://...`
  */
 export const urlSeparator = ' / ';

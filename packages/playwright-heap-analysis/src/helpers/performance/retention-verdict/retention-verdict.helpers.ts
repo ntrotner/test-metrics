@@ -7,7 +7,6 @@ import {
 import {
   countedTypes,
   detachedNodesName,
-  engineNative,
   excludedNatives,
   growthDecimals,
   unreadableSnapshotMessage,
@@ -29,7 +28,7 @@ export function countRetainedObjects(json: string): RetainedObjects {
   try {
     forEachRetainedHeapNode(json, (node, type) => {
       // Also keeps strings out of the detached nodes: the name of a string is its text, which may start like one of them
-      if (!countedTypes.has(type) || (type === 'native' && (excludedNatives.has(node.className) || engineNative.test(node.className)))) {
+      if (!countedTypes.has(type) || (type === 'native' && excludedNatives.has(node.className))) {
         return;
       }
 

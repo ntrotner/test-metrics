@@ -106,8 +106,18 @@ Chromium and Playwright create objects of their own while a flow runs, also on a
   | `PerformancePaintTiming` | The paints of the page, which may happen after the first snapshot |
   | `LargestContentfulPaint` | An entry per larger element painted, which depends on when the page paints |
   | `InteractionContentfulPaint` | The same for the paints that follow an interaction |
+  | `blink::UndoStep` | The undo history of a text field keeps a step per edit, so every `fill()` or key press adds one |
+  | `blink::SetCharacterDataCommand` | The replaced text in an undo step |
+  | `blink::InsertIntoTextNodeCommand` | The typed text in an undo step |
+  | `blink::DeleteFromTextNodeCommand` | The deleted text in an undo step |
+  | `blink::HeapVectorBacking<cppgc::internal::BasicMember<blink::SimpleEditCommand, cppgc::internal::StrongMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>` | The list of edits in an undo step |
+  | `blink::NetworkResourcesData::ResourceData` | The network inspector that Playwright turns on keeps an entry per request |
+  | `blink::ComputedStyle` | Styles that Blink shares between elements, added and dropped as elements appear |
+  | `system / WeakArrayList` | Lists of weak references of V8, which grow with the scripts and handles of Playwright |
+  | `system / PropertyArray` | Storage of the further properties of an object, which counts by its own class; V8 allocates some of its own |
+  | `system / RegExpDataWrapper` | Compiled regular expressions, also those of Playwright's selectors |
 
-- **Native objects named after a C++ class or a V8 internal**, such as `blink::UndoStep` or `system / WeakArrayList`. Newer versions of Chromium list these instead of `InternalNode`.
+  The names with `::` and `system / ` come from newer versions of Chromium, which list them instead of `InternalNode`. Only these exact names are left out: any other C++ class or V8 internal counts, so a future version of Chromium may need an entry more.
 
 A leak that consists only of these objects is not found.
 

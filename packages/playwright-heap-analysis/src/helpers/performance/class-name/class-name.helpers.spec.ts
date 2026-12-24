@@ -37,12 +37,23 @@ describe('cleanClassName', () => {
   });
 
   it.each([
+    'blink::UndoStep',
+    'blink::NetworkResourcesData::ResourceData',
+    'blink::HeapVectorBacking<cppgc::internal::BasicMember<blink::SimpleEditCommand, cppgc::internal::StrongMemberTag>>',
+  ])('keeps the C++ class %s of the engine', raw => {
+    expect(cleanClassName(raw)).toBe(raw);
+  });
+
+  it.each([
     'data:text/html,T0KEN',
     'https://h/T0KEN',
     'blob:https://h/T0KEN',
     '/home/T0KEN/file.js',
     'Cart (https://h/T0KEN)',
     'Cart (a) (T0KEN)',
+    'Cart<T0KEN>',
+    'blink::Cart<https://h/T0KEN>',
+    'blink::Cart<div data-token="T0KEN">',
     'Cart\n<div data-token="T0KEN">',
     '',
   ])('replaces %j, which has no known shape', raw => {

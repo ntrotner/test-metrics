@@ -33,15 +33,36 @@ describe('Retention verdict helpers', () => {
     ]))).toStrictEqual({classes: new Map([['InternalNode', 1]]), detachedNodes: 0});
   });
 
-  it('should skip natives named after C++ classes and V8 internals, but no element or object with such a text', () => {
+  it('should skip the C++ classes and V8 internals that pile up on a clean page', () => {
+    const names = [
+      'blink::UndoStep',
+      'blink::SetCharacterDataCommand',
+      'blink::InsertIntoTextNodeCommand',
+      'blink::DeleteFromTextNodeCommand',
+      'blink::HeapVectorBacking<cppgc::internal::BasicMember<blink::SimpleEditCommand, cppgc::internal::StrongMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>',
+      'blink::NetworkResourcesData::ResourceData',
+      'blink::ComputedStyle',
+      'system / WeakArrayList',
+      'system / PropertyArray',
+      'system / RegExpDataWrapper',
+    ];
+
+    expect(countRetainedObjects(heapSnapshotJson(names.map(name => ({name, type: 'native', detached: true}))))).toStrictEqual({classes: new Map(), detachedNodes: 0});
+  });
+
+  it('should count every other C++ class and V8 internal by its name', () => {
     expect(countRetainedObjects(heapSnapshotJson([
-      {name: 'blink::UndoStep', type: 'native'},
-      {name: 'v8_inspector::V8InspectorSessionImpl', type: 'native'},
-      {name: 'system / WeakArrayList', type: 'native'},
+      {name: 'blink::AudioContext', type: 'native'},
+      {name: 'blink::HeapVectorBacking<blink::Node>', type: 'native'},
+      {name: 'system / ArrayBufferData', type: 'native'},
       {name: 'system / Context'},
       {name: '<div data-name="blink::UndoStep">', type: 'native', detached: true},
-      {name: 'HTMLDivElement', type: 'native'},
-    ]))).toStrictEqual({classes: new Map([['system / Context', 1], ['<div>', 1], ['HTMLDivElement', 1]]), detachedNodes: 1});
+    ]))).toStrictEqual({
+      classes: new Map([
+        ['blink::AudioContext', 1], ['blink::HeapVectorBacking<blink::Node>', 1], ['system / ArrayBufferData', 1], ['system / Context', 1], ['<div>', 1],
+      ]),
+      detachedNodes: 1,
+    });
   });
 
   it('should count the detached nodes of all tags together', () => {

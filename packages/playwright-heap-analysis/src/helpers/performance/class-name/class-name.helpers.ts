@@ -1,5 +1,6 @@
 import {
   elementName,
+  engineClassName,
   readableName,
   systemName,
   tagStart,
@@ -19,7 +20,7 @@ export function cleanClassName(raw: string): string {
     return tagStart.test(tag) ? `<${tag}>` : unknownElement;
   }
 
-  if (systemName.test(raw)) {
+  if (systemName.test(raw) || engineClassName.test(raw)) {
     return raw;
   }
 
