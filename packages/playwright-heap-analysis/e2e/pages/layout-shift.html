@@ -1,0 +1,39 @@
+<!doctype html>
+<title>layout-shift</title>
+<label>Search <input></label>
+<button type="button">Open</button>
+<p>Pushed down by the notice, which appears above it</p>
+<script>
+  // Called after the check, as an observer of the page would hold entries itself
+  function countLayoutShifts() {
+    return new Promise(resolve => {
+      new PerformanceObserver((list, observer) => {
+        observer.disconnect();
+        resolve(list.getEntries().length);
+      }).observe({type: 'layout-shift', buffered: true});
+    });
+  }
+
+  const content = document.querySelector('p');
+  document.querySelector('button').addEventListener('click', () => {
+    const notice = document.createElement('div');
+    notice.style.height = '200px';
+    content.before(notice);
+
+    // Opens once the notice is painted, so the flow cannot close it before the layout has shifted
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const dialog = document.createElement('dialog');
+        dialog.innerHTML = '<button type="button">Close</button>';
+        dialog.querySelector('button').addEventListener('click', () => {
+          // Removed while open, the document of Chromium 133 (Playwright 1.50.0) would keep it
+          dialog.close();
+          dialog.remove();
+          notice.remove();
+        });
+        document.body.append(dialog);
+        dialog.showModal();
+      });
+    });
+  });
+</script>

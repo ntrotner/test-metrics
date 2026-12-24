@@ -1,5 +1,6 @@
 import {
   forEachRetainedHeapNode,
+  type HeapHolder,
 } from '@test-metrics/core';
 import {
   cleanClassName,
@@ -8,6 +9,7 @@ import {
   countedTypes,
   detachedNodesName,
   excludedNatives,
+  excludedNativesByHolder,
   growthDecimals,
   unreadableSnapshotMessage,
 } from './retention-verdict.consts';
@@ -18,6 +20,21 @@ import {
 } from './retention-verdict.interfaces';
 
 /**
+ * Whether the browser made an object for itself, so that it says nothing about the page
+ *
+ * @param object class and type of the object
+ * @param onlyHolder the only object that holds it, `undefined` if there are several
+ */
+function isEngineObject({type, className}: HeapHolder, onlyHolder: HeapHolder | undefined): boolean {
+  if (type !== 'native') {
+    return false;
+  }
+
+  return excludedNatives.has(className)
+    || (onlyHolder?.type === 'native' && excludedNativesByHolder.get(className) === onlyHolder.className);
+}
+
+/**
  * Count what a heap snapshot retains, by names that are safe to print
  *
  * @param json content of a `.heapsnapshot` file
@@ -26,9 +43,9 @@ export function countRetainedObjects(json: string): RetainedObjects {
   const classes = new Map<string, number>();
   let detachedNodes = 0;
   try {
-    forEachRetainedHeapNode(json, (node, type) => {
+    forEachRetainedHeapNode(json, (node, type, onlyHolder) => {
       // Also keeps strings out of the detached nodes: the name of a string is its text, which may start like one of them
-      if (!countedTypes.has(type) || (type === 'native' && excludedNatives.has(node.className))) {
+      if (!countedTypes.has(type) || isEngineObject({type, className: node.className}, onlyHolder)) {
         return;
       }
 
@@ -36,7 +53,7 @@ export function countRetainedObjects(json: string): RetainedObjects {
         detachedNodes++;
       }
 
-      const className = cleanClassName(node.className);
+      const className = cleanClassName(node.className, type);
       classes.set(className, (classes.get(className) ?? 0) + 1);
     });
   } catch {

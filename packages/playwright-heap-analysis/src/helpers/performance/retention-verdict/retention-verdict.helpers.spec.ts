@@ -33,12 +33,48 @@ describe('Retention verdict helpers', () => {
       'PerformancePaintTiming',
       'LargestContentfulPaint',
       'InteractionContentfulPaint',
+      'LayoutShift',
+      'LayoutShiftAttribution',
     ];
 
     expect(countRetainedObjects(heapSnapshotJson([
       ...names.map(name => ({name, type: 'native', detached: true})),
-      {name: 'InternalNode'},
-    ]))).toStrictEqual({classes: new Map([['InternalNode', 1]]), detachedNodes: 0});
+      ...names.map(name => ({name})),
+    ]))).toStrictEqual({classes: new Map(names.map(name => [name, 1])), detachedNodes: 0});
+  });
+
+  it('should skip a native rectangle that only the attribution of a layout shift holds', () => {
+    expect(countRetainedObjects(heapSnapshotJson([
+      {name: 'LayoutShiftAttribution', type: 'native'},
+      {name: 'DOMRectReadOnly', type: 'native', heldBy: ['LayoutShiftAttribution']},
+    ]))).toStrictEqual({classes: new Map(), detachedNodes: 0});
+  });
+
+  it.each([
+    ['the page holds itself', [{name: 'DOMRectReadOnly', type: 'native'}]],
+    ['the page holds next to the attribution', [
+      {name: 'LayoutShiftAttribution', type: 'native'},
+      {name: 'DOMRectReadOnly', type: 'native', heldBy: ['', 'LayoutShiftAttribution']},
+    ]],
+    ['is of a class of the page', [
+      {name: 'LayoutShiftAttribution', type: 'native'},
+      {name: 'DOMRectReadOnly', heldBy: ['LayoutShiftAttribution']},
+    ]],
+  ])('should count a rectangle that %s', (_, nodes) => {
+    expect(countRetainedObjects(heapSnapshotJson(nodes))).toStrictEqual({classes: new Map([['DOMRectReadOnly', 1]]), detachedNodes: 0});
+  });
+
+  it('should count a native rectangle held by a page class named like the attribution', () => {
+    expect(countRetainedObjects(heapSnapshotJson([
+      {name: 'LayoutShiftAttribution'},
+      {name: 'DOMRectReadOnly', type: 'native', heldBy: ['LayoutShiftAttribution']},
+    ]))).toStrictEqual({classes: new Map([['LayoutShiftAttribution', 1], ['DOMRectReadOnly', 1]]), detachedNodes: 0});
+  });
+
+  it('should not print the name of a page class that looks like a C++ class', () => {
+    expect(countRetainedObjects(heapSnapshotJson([
+      {name: 'T0KEN::Cart'},
+    ]))).toStrictEqual({classes: new Map([['[unreadable name]', 1]]), detachedNodes: 0});
   });
 
   it('should skip the C++ classes and V8 internals that pile up on a clean page', () => {

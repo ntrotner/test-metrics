@@ -55,6 +55,18 @@ const heapCases = [
   {title: 'clean', projects: ['chromium', 'trace'], files: allFiles('clean')},
   {title: 'warm-up cache', projects: ['chromium'], files: allFiles('warm-up-cache')},
   {title: 'bounded cache', projects: ['chromium'], files: allFiles('bounded-cache')},
+  {title: 'layout shift', projects: ['chromium'], files: allFiles('layout-shift')},
+  {
+    title: 'layout shift classes',
+    projects: ['chromium'],
+    files: allFiles('layout-shift-classes'),
+    reasons: [
+      /^LayoutShift: 11 retained, \+10 over 10 repetitions \(\+1 per repetition\)$/m,
+      /^LayoutShiftAttribution: 11 retained, \+10 over 10 repetitions \(\+1 per repetition\)$/m,
+      // One of the page's own class and one of the browser's, which the page holds itself, next to the prototypes
+      /^DOMRectReadOnly: \d+ retained, \+20 over 10 repetitions \(\+2 per repetition\)$/m,
+    ],
+  },
   {
     title: 'seeded leak',
     projects: ['chromium'],

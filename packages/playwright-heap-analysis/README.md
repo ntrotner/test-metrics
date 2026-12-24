@@ -107,6 +107,9 @@ Chromium and Playwright create objects of their own while a flow runs, also on a
   | `PerformancePaintTiming` | The paints of the page, which may happen after the first snapshot |
   | `LargestContentfulPaint` | An entry per larger element painted, which depends on when the page paints |
   | `InteractionContentfulPaint` | The same for the paints that follow an interaction |
+  | `LayoutShift` | The performance timeline buffers an entry per layout shift |
+  | `LayoutShiftAttribution` | The elements that moved in such an entry |
+  | `DOMRectReadOnly` | Where such an element was before and after. Left out only while nothing but a native `LayoutShiftAttribution` holds it |
   | `blink::UndoStep` | The undo history of a text field keeps a step per edit, so every `fill()` or key press adds one |
   | `blink::SetCharacterDataCommand` | The replaced text in an undo step |
   | `blink::InsertIntoTextNodeCommand` | The typed text in an undo step |
@@ -118,7 +121,7 @@ Chromium and Playwright create objects of their own while a flow runs, also on a
   | `system / PropertyArray` | Storage of the further properties of an object, which counts by its own class; V8 allocates some of its own |
   | `system / RegExpDataWrapper` | Compiled regular expressions, also those of Playwright's selectors |
 
-  The names with `::` and `system / ` come from newer versions of Chromium, which list them instead of `InternalNode`. Only these exact names are left out: any other C++ class or V8 internal counts, so a future version of Chromium may need an entry more.
+  The names with `::` and `system / ` come from newer versions of Chromium, which list them instead of `InternalNode`. Only native objects with these exact names are left out: a class of the page that shares one, such as its own `LayoutShift`, counts, and so does any other C++ class or V8 internal. A future version of Chromium may need an entry more.
 
 A leak that consists only of these objects is not found.
 
@@ -178,7 +181,6 @@ It can also fail, or not run, without a leak in the page:
 - **Caches that are still filling.** One entry per repetition looks like a leak until the cache is full. Fill it before the check, or use more repetitions than it has room for.
 - **The size of a snapshot.** Each file has to fit into one JavaScript string, about 512 MB in Node.js on 64-bit systems. A larger one throws.
 - **Chromium only.** A leak that shows only in Firefox or WebKit needs other tools.
-- **Layout shifts.** On Playwright 1.66.1, a flow during which the layout shifts fails on `LayoutShift`, `LayoutShiftAttribution` and `DOMRectReadOnly`.
 - **Edits that remove nodes.** On Playwright 1.66.1, e.g. Enter in a textarea or `contenteditable` fails on `Text` and `<br>`.
 
 ## Look deeper with Heap Analysis

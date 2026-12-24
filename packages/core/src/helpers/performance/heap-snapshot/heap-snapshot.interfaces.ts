@@ -100,6 +100,23 @@ export type HeapGraph = {
 export type HeapNodeVisitor = (node: HeapNode, type: string) => void;
 
 /**
+ * Called with a retained node, its raw type and its only holder, which is `undefined` if several nodes keep it alive
+ */
+export type RetainedHeapNodeVisitor = (node: HeapNode, type: string, onlyHolder: HeapHolder | undefined) => void;
+
+/**
+ * Node that keeps another one alive
+ */
+export type HeapHolder = {
+  type: string;
+
+  /**
+   * Constructor name, or the node type in parentheses, e.g. `(array)`
+   */
+  className: string;
+};
+
+/**
  * Node of a heap snapshot, as needed for a diff
  */
 type HeapNode = {

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  expect,
   type Page,
   test,
 } from '@playwright/test';
@@ -81,6 +82,24 @@ test.describe('expectNoRetainedObjects', () => {
   test('bounded cache', async ({page}) => {
     await open(page, 'bounded-cache');
     await expectNoRetainedObjects(page, {name: 'bounded cache', flow: async () => search(page)});
+  });
+
+  test('layout shift', async ({page}) => {
+    await open(page, 'layout-shift');
+    await expectNoRetainedObjects(page, {
+      name: 'layout shift',
+      async flow() {
+        await search(page);
+        await page.getByRole('button', {name: 'Close'}).click();
+      },
+    });
+    // Without a shift in every run of the flow, warm-up included, the check would have passed for nothing
+    expect(await page.evaluate('countLayoutShifts()')).toBeGreaterThanOrEqual(11);
+  });
+
+  test('layout shift classes', async ({page}) => {
+    await open(page, 'layout-shift-classes');
+    await expectNoRetainedObjects(page, {name: 'layout shift classes', flow: async () => search(page)});
   });
 
   test('seeded leak', async ({page}) => {

@@ -19,7 +19,7 @@ describe('cleanClassName', () => {
     ['< T0KEN>', '<?>'],
     ['<"T0KEN">', '<?>'],
   ])('keeps only the tag of the element %s', (raw, cleaned) => {
-    expect(cleanClassName(raw)).toBe(cleaned);
+    expect(cleanClassName(raw, 'native')).toBe(cleaned);
   });
 
   it.each([
@@ -33,7 +33,7 @@ describe('cleanClassName', () => {
     ['$Cart_2.Item', '$Cart_2.Item'],
     ['Größe', 'Größe'],
   ])('keeps the class of %s without its URL', (raw, cleaned) => {
-    expect(cleanClassName(raw)).toBe(cleaned);
+    expect(cleanClassName(raw, 'object')).toBe(cleaned);
   });
 
   it.each([
@@ -41,7 +41,11 @@ describe('cleanClassName', () => {
     'blink::NetworkResourcesData::ResourceData',
     'blink::HeapVectorBacking<cppgc::internal::BasicMember<blink::SimpleEditCommand, cppgc::internal::StrongMemberTag>>',
   ])('keeps the C++ class %s of the engine', raw => {
-    expect(cleanClassName(raw)).toBe(raw);
+    expect(cleanClassName(raw, 'native')).toBe(raw);
+  });
+
+  it('replaces such a name of an object, which the page can give to its class', () => {
+    expect(cleanClassName('T0KEN::Cart', 'object')).toBe('[unreadable name]');
   });
 
   it.each([
@@ -57,6 +61,6 @@ describe('cleanClassName', () => {
     'Cart\n<div data-token="T0KEN">',
     '',
   ])('replaces %j, which has no known shape', raw => {
-    expect(cleanClassName(raw)).toBe('[unreadable name]');
+    expect(cleanClassName(raw, 'native')).toBe('[unreadable name]');
   });
 });

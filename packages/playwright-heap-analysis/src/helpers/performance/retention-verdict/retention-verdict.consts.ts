@@ -22,6 +22,10 @@ export const excludedNatives: ReadonlySet<string> = new Set([
   'LargestContentfulPaint',
   // The same for the paints that follow an interaction, so every click of a flow may add one
   'InteractionContentfulPaint',
+  // The performance timeline buffers an entry per layout shift, so a flow that moves the content of the page adds some
+  'LayoutShift',
+  // The elements that moved in such an entry
+  'LayoutShiftAttribution',
   // Chromium 161 and other new versions list the following by name instead of as `InternalNode`.
   // The undo history of a text field keeps a step per edit, so every `fill()` or key press adds one
   'blink::UndoStep',
@@ -40,6 +44,14 @@ export const excludedNatives: ReadonlySet<string> = new Set([
   'system / PropertyArray',
   // Compiled regular expressions, also those of Playwright's selectors, which V8 compiles again when they get hot
   'system / RegExpDataWrapper',
+]);
+
+/**
+ * Natives that count unless nothing but the named excluded native holds them, as a page can create and keep them too
+ */
+export const excludedNativesByHolder: ReadonlyMap<string, string> = new Map([
+  // Where an element was before and after a layout shift
+  ['DOMRectReadOnly', 'LayoutShiftAttribution'],
 ]);
 
 /**

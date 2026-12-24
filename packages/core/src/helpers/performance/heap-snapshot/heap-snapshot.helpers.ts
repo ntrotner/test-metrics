@@ -3,6 +3,8 @@ import {
   detachedValue,
   namedTypes,
   defaultTopClasses,
+  noSingleHolder,
+  notRetained,
   weakEdgeType,
 } from './heap-snapshot.consts';
 import {
@@ -14,9 +16,11 @@ import {
   type HeapDiffClass,
   type HeapEdgeLayout,
   type HeapGraph,
+  type HeapHolder,
   type HeapNodeLayout,
   type HeapNodeVisitor,
   type HeapSnapshotJson,
+  type RetainedHeapNodeVisitor,
 } from './heap-snapshot.interfaces';
 
 /**
@@ -72,6 +76,18 @@ function nodeField(nodes: number[], position: number): number {
 }
 
 /**
+ * Type and class of the node at an offset
+ *
+ * @param snapshot heap snapshot
+ * @param layout where the fields of a node are
+ * @param offset index of the first field of the node in the flat node list
+ */
+function readClass({snapshot: {meta}, nodes, strings}: HeapSnapshotJson, layout: HeapNodeLayout, offset: number): HeapHolder {
+  const type = meta.node_types[0][nodeField(nodes, offset + layout.type)] ?? 'unknown';
+  return {type, className: namedTypes.has(type) ? strings[nodeField(nodes, offset + layout.name)] ?? '' : `(${type})`};
+}
+
+/**
  * Call back for the node at an offset, unless it is a synthetic one
  *
  * @param source snapshot, the layout of its nodes and the callback
@@ -79,7 +95,7 @@ function nodeField(nodes: number[], position: number): number {
  */
 function visitNode({snapshot, layout, visit}: {snapshot: HeapSnapshotJson; layout: HeapNodeLayout; visit: HeapNodeVisitor}, offset: number): void {
   const {nodes, strings} = snapshot;
-  const type = snapshot.snapshot.meta.node_types[0][nodeField(nodes, offset + layout.type)] ?? 'unknown';
+  const {type, className} = readClass(snapshot, layout, offset);
   if (type === 'synthetic') {
     return;
   }
@@ -87,7 +103,7 @@ function visitNode({snapshot, layout, visit}: {snapshot: HeapSnapshotJson; layou
   const name = strings[nodeField(nodes, offset + layout.name)] ?? '';
   visit({
     id: nodeField(nodes, offset + layout.id),
-    className: namedTypes.has(type) ? name : `(${type})`,
+    className,
     selfSize: nodeField(nodes, offset + layout.selfSize),
     detached: (layout.detachedness !== -1 && nodes[offset + layout.detachedness] === detachedValue) || name.startsWith('Detached '),
   }, type);
@@ -176,35 +192,53 @@ function checkEdgeTargets({snapshot: {nodes, edges}, layout, edgeLayout}: HeapGr
 }
 
 /**
- * Marks the nodes, by index, that the root holds
+ * Indexes of the nodes that a node keeps alive itself, which an allocation site does with none
+ *
+ * @param graph snapshot with its edges
+ * @param firstEdges position of the first edge of every node
+ * @param index index of the holding node
+ */
+function heldNodes({snapshot: {snapshot: {meta}, nodes, edges, strings}, layout, edgeLayout}: HeapGraph, firstEdges: Float64Array, index: number): number[] {
+  const held: number[] = [];
+  if (strings[nodeField(nodes, (index * layout.size) + layout.name)] === allocationSiteName) {
+    return held;
+  }
+
+  const end = firstEdges[index + 1] ?? edges.length;
+  for (let position = firstEdges[index] ?? end; position < end; position += edgeLayout.size) {
+    if (meta.edge_types[0][edges[position + edgeLayout.type] ?? -1] !== weakEdgeType) {
+      held.push((edges[position + edgeLayout.target] ?? 0) / layout.size);
+    }
+  }
+
+  return held;
+}
+
+/**
+ * Index of the only holder of every node that the root keeps alive, or `noSingleHolder`, and `notRetained` for the others
  *
  * @param graph snapshot with its edges
  */
-function markRetainedNodes(graph: HeapGraph): Uint8Array {
-  const {snapshot: {snapshot: {meta}, nodes, edges, strings}, layout, edgeLayout} = graph;
+function findHolders(graph: HeapGraph): Int32Array {
   const firstEdges = firstEdgePositions(graph);
   checkEdgeTargets(graph);
 
-  const retained = new Uint8Array(firstEdges.length);
-  retained[0] = 1;
+  const holders = new Int32Array(firstEdges.length).fill(notRetained);
+  holders[0] = noSingleHolder;
   // A list instead of recursion, as chains of references get deeper than the call stack
   const pending = [0];
   for (let index = pending.pop(); index !== undefined; index = pending.pop()) {
-    if (strings[nodeField(nodes, (index * layout.size) + layout.name)] === allocationSiteName) {
-      continue;
-    }
-
-    const end = firstEdges[index + 1] ?? edges.length;
-    for (let position = firstEdges[index] ?? end; position < end; position += edgeLayout.size) {
-      const target = (edges[position + edgeLayout.target] ?? 0) / layout.size;
-      if (retained[target] === 0 && meta.edge_types[0][edges[position + edgeLayout.type] ?? -1] !== weakEdgeType) {
-        retained[target] = 1;
+    for (const target of heldNodes(graph, firstEdges, index)) {
+      if (holders[target] === notRetained) {
+        holders[target] = index;
         pending.push(target);
+      } else if (holders[target] !== index) {
+        holders[target] = noSingleHolder;
       }
     }
   }
 
-  return retained;
+  return holders;
 }
 
 /**
@@ -214,13 +248,22 @@ function markRetainedNodes(graph: HeapGraph): Uint8Array {
  * @param json heap snapshot, with its edges
  * @param visit called for every retained node, in the order of the snapshot
  */
-export function forEachRetainedHeapNode(json: string, visit: HeapNodeVisitor): void {
+export function forEachRetainedHeapNode(json: string, visit: RetainedHeapNodeVisitor): void {
   const graph = readGraph(json);
   const {snapshot, layout} = graph;
-  for (const [index, mark] of markRetainedNodes(graph).entries()) {
-    if (mark === 1) {
-      visitNode({snapshot, layout, visit}, index * layout.size);
+  for (const [index, holder] of findHolders(graph).entries()) {
+    if (holder === notRetained) {
+      continue;
     }
+
+    const onlyHolder = holder === noSingleHolder ? undefined : readClass(snapshot, layout, holder * layout.size);
+    visitNode({
+      snapshot,
+      layout,
+      visit(node, type) {
+        visit(node, type, onlyHolder);
+      },
+    }, index * layout.size);
   }
 }
 

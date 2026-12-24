@@ -13,14 +13,15 @@ import {
  * Name of a heap node that is safe to print: only known shapes pass, so an unknown one cannot leak page data
  *
  * @param raw node name from the snapshot, which may hold DOM attributes and URLs of the page
+ * @param type raw type of the node; only a `native` one can be a C++ class, as the page names its own classes freely
  */
-export function cleanClassName(raw: string): string {
+export function cleanClassName(raw: string, type: string): string {
   const tag = elementName.exec(raw)?.groups?.['tag'];
   if (tag !== undefined) {
     return tagStart.test(tag) ? `<${tag}>` : unknownElement;
   }
 
-  if (systemName.test(raw) || engineClassName.test(raw)) {
+  if (systemName.test(raw) || (type === 'native' && engineClassName.test(raw))) {
     return raw;
   }
 

@@ -1,0 +1,16 @@
+<!doctype html>
+<title>layout-shift-classes</title>
+<label>Search <input></label>
+<button type="button">Open</button>
+<script>
+  // Classes of the page that share their names with the ones of the browser, which it leaves out
+  const retained = [];
+  document.querySelector('button').addEventListener('click', (() => {
+    class LayoutShift {}
+    class LayoutShiftAttribution {}
+    class DOMRectReadOnly {}
+    return () => {
+      retained.push(new LayoutShift(), new LayoutShiftAttribution(), new DOMRectReadOnly(), new globalThis.DOMRectReadOnly());
+    };
+  })());
+</script>

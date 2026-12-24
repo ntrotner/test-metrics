@@ -95,6 +95,31 @@ describe('Heap snapshot helpers', () => {
     ]))).toStrictEqual([`object ${site}`, 'object WeakAndHeld', 'object SiteAndHeld']);
   });
 
+  it('should name the holder of a node that nothing else keeps alive', () => {
+    const site = 'system / AllocationSite';
+    const holders: Array<[string, unknown]> = [];
+    forEachRetainedHeapNode(graph(['root', site, 'Cart', 'Row', 'HeldTwice', 'Shared', 'WeaklyShared', 'SiteShared', 'Garbage'], [
+      {from: 'root', to: site},
+      {from: 'root', to: 'Cart'},
+      {from: 'Cart', to: 'Row'},
+      {from: 'Cart', to: 'HeldTwice'},
+      {from: 'Cart', to: 'HeldTwice', type: 'element'},
+      {from: 'Cart', to: 'Shared'},
+      {from: 'Row', to: 'Shared'},
+      {from: 'Cart', to: 'WeaklyShared'},
+      {from: 'Row', to: 'WeaklyShared', type: 'weak'},
+      {from: 'Cart', to: 'SiteShared'},
+      {from: site, to: 'SiteShared'},
+      {from: 'Garbage', to: 'Row'},
+    ]), ({className}, _, onlyHolder) => holders.push([className, onlyHolder]));
+
+    const root = {className: '(synthetic)', type: 'synthetic'};
+    const cart = {className: 'Cart', type: 'object'};
+    expect(holders).toStrictEqual([
+      [site, root], ['Cart', root], ['Row', cart], ['HeldTwice', cart], ['Shared', undefined], ['WeaklyShared', cart], ['SiteShared', cart],
+    ]);
+  });
+
   it('should follow a chain that is deeper than the call stack', () => {
     const names = Array.from({length: 20_000}, (_, index) => `n${index}`);
     const nodes = names.flatMap((_, index) => [3, index, index, 8, 1, 0]);
