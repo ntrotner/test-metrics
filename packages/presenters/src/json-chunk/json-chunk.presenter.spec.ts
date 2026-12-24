@@ -113,6 +113,23 @@ describe('Json chunk presenter', () => {
       expect(JSON.parse(readOutput())).toStrictEqual([chunk('entry1', large), chunk('entry2', large), chunk('entry3', large)]);
     });
 
+    it('should keep the entries if a worker process loads the config again while the report is written', async () => {
+      // Exceeds the buffer of the file stream, so the entry is in the file once the write is done
+      const large = chunk('first', 'x'.repeat(256 * 1024));
+      await jsonChunkWriter.write(large);
+
+      // Playwright evaluates the config, and so this constructor, in every worker, also after a failed test
+      const presenterOfWorker = new nativePresenters.jsonChunkPresenter({outputDir, outputFile: 'output.json'});
+      await new Promise(resolve => {
+        setTimeout(resolve, 100);
+      });
+      await jsonChunkWriter.write(chunk('second'));
+      await jsonChunkWriter.close();
+
+      expect(presenterOfWorker).toBeDefined();
+      expect(JSON.parse(readOutput())).toStrictEqual([large, chunk('second')]);
+    });
+
     it('should refuse writes after close and close only once', async () => {
       await jsonChunkWriter.write(chunk('key'));
 

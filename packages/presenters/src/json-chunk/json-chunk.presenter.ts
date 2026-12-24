@@ -21,7 +21,7 @@ export class JsonChunkPresenter implements PresenterWriter {
   /**
    * Locator where to store the output
    */
-  private readonly filePath: string | undefined;
+  private readonly filePath: string;
 
   /**
    * Status whether writer is usable
@@ -29,9 +29,10 @@ export class JsonChunkPresenter implements PresenterWriter {
   private isClosed = false;
 
   /**
-   * File writer
+   * File writer, opened by the first write or the close. Playwright evaluates the config, and so the constructor, in
+   * every worker process as well: opening the file there would truncate the report the reporter process is writing.
    */
-  private readonly fileStream: WriteStream;
+  private fileStream: WriteStream | undefined;
 
   /**
    * Whether an entry was written: the first one opens the array, the others are separated by a comma
@@ -40,7 +41,6 @@ export class JsonChunkPresenter implements PresenterWriter {
 
   constructor(options: JsonChunkPresenterOptions) {
     this.filePath = path.join(options.outputDir, options.outputFile);
-    this.fileStream = fs.createWriteStream(this.filePath, {flags: 'w'});
   }
 
   /**
@@ -63,8 +63,9 @@ export class JsonChunkPresenter implements PresenterWriter {
 
     const chunk = `${this.hasEntries ? ',' : '['}${json}`;
     this.hasEntries = true;
-    if (!this.fileStream.write(chunk)) {
-      await once(this.fileStream, 'drain');
+    const fileStream = this.openFile();
+    if (!fileStream.write(chunk)) {
+      await once(fileStream, 'drain');
     }
 
     return true;
@@ -74,15 +75,16 @@ export class JsonChunkPresenter implements PresenterWriter {
    * Finish json stream
    */
   public async close(): Promise<boolean> {
-    if (this.fileStream.writableEnded) {
+    if (this.fileStream?.writableEnded) {
       return true;
     }
 
     this.isClosed = true;
     return new Promise(resolve => {
       try {
-        this.fileStream.end(this.hasEntries ? ']' : '[]');
-        this.fileStream.once('finish', () => {
+        const fileStream = this.openFile();
+        fileStream.end(this.hasEntries ? ']' : '[]');
+        fileStream.once('finish', () => {
           resolve(true);
         });
       } catch (error) {
@@ -102,11 +104,15 @@ export class JsonChunkPresenter implements PresenterWriter {
       return false;
     }
 
-    if (this.filePath) {
-      fs.rmSync(this.filePath, {maxRetries: 5, retryDelay: 500});
-      return true;
-    }
+    fs.rmSync(this.filePath, {maxRetries: 5, retryDelay: 500});
+    return true;
+  }
 
-    return false;
+  /**
+   * File writer of the report, which replaces the file of an earlier run when it is opened
+   */
+  private openFile(): WriteStream {
+    this.fileStream ??= fs.createWriteStream(this.filePath, {flags: 'w'});
+    return this.fileStream;
   }
 }
