@@ -178,6 +178,8 @@ It can also fail, or not run, without a leak in the page:
 - **Caches that are still filling.** One entry per repetition looks like a leak until the cache is full. Fill it before the check, or use more repetitions than it has room for.
 - **The size of a snapshot.** Each file has to fit into one JavaScript string, about 512 MB in Node.js on 64-bit systems. A larger one throws.
 - **Chromium only.** A leak that shows only in Firefox or WebKit needs other tools.
+- **Layout shifts.** On Playwright 1.66.1, a flow during which the layout shifts fails on `LayoutShift`, `LayoutShiftAttribution` and `DOMRectReadOnly`.
+- **Edits that remove nodes.** On Playwright 1.66.1, e.g. Enter in a textarea or `contenteditable` fails on `Text` and `<br>`.
 
 ## Look deeper with Heap Analysis
 
