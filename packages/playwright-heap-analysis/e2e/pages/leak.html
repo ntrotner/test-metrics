@@ -1,0 +1,24 @@
+<!doctype html>
+<title>leak</title>
+<label>Search <input></label>
+<button type="button">Open</button>
+<script>
+  // The secrets are only written here, so whatever else holds one read it from the page
+  history.replaceState(null, "", "?session=urlSecret5f0c");
+
+  class RetainedRecord {
+    constructor(search) {
+      this.search = search;
+    }
+  }
+
+  const retained = [];
+  document.querySelector("button").addEventListener("click", () => {
+    const panel = document.createElement("div");
+    panel.innerHTML = `<div data-token="attributeSecret81ad"><a href="https://files.heap.test/?key=linkSecret27be">File</a></div>`;
+    const element = panel.firstElementChild;
+    document.body.append(element);
+    element.remove();
+    retained.push(element, new RetainedRecord(document.querySelector("input").value));
+  });
+</script>

@@ -25,12 +25,23 @@ describe('Retention verdict helpers', () => {
   });
 
   it('should skip the natives of the engine, but count an object with such a name', () => {
-    const names = ['InternalNode', 'PerformanceEventTiming', 'PerformanceResourceTiming', 'PerformancePaintTiming', 'LargestContentfulPaint'];
+    const names = ['InternalNode', 'PerformanceEventTiming', 'PerformanceResourceTiming', 'PerformancePaintTiming', 'LargestContentfulPaint', 'InteractionContentfulPaint'];
 
     expect(countRetainedObjects(heapSnapshotJson([
       ...names.map(name => ({name, type: 'native', detached: true})),
       {name: 'InternalNode'},
     ]))).toStrictEqual({classes: new Map([['InternalNode', 1]]), detachedNodes: 0});
+  });
+
+  it('should skip natives named after C++ classes and V8 internals, but no element or object with such a text', () => {
+    expect(countRetainedObjects(heapSnapshotJson([
+      {name: 'blink::UndoStep', type: 'native'},
+      {name: 'v8_inspector::V8InspectorSessionImpl', type: 'native'},
+      {name: 'system / WeakArrayList', type: 'native'},
+      {name: 'system / Context'},
+      {name: '<div data-name="blink::UndoStep">', type: 'native', detached: true},
+      {name: 'HTMLDivElement', type: 'native'},
+    ]))).toStrictEqual({classes: new Map([['system / Context', 1], ['<div>', 1], ['HTMLDivElement', 1]]), detachedNodes: 1});
   });
 
   it('should count the detached nodes of all tags together', () => {

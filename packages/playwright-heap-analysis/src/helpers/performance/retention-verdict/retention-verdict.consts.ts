@@ -17,7 +17,15 @@ export const excludedNatives: ReadonlySet<string> = new Set([
   'PerformancePaintTiming',
   // The performance timeline keeps an entry per larger element painted, which depends on when the page paints
   'LargestContentfulPaint',
+  // The same for the paints that follow an interaction, so every click of a flow may add one
+  'InteractionContentfulPaint',
 ]);
+
+/**
+ * Native objects named after a C++ class (`blink::UndoStep`) or a V8 internal (`system / WeakArrayList`), as newer
+ * versions of Chromium list them instead of `InternalNode`. Elements start with `<` and classes of the DOM have no `::`
+ */
+export const engineNative = /^(?:\w+::|system \/ )/;
 
 /**
  * Says nothing about the content, as the parser's own messages quote it

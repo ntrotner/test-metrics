@@ -1,0 +1,29 @@
+<!doctype html>
+<title>clean</title>
+<label>Search <input></label>
+<button type="button">Open</button>
+<script>
+  class ShownRecord {
+    constructor(name) {
+      this.name = name;
+    }
+  }
+
+  document.querySelector('button').addEventListener('click', async () => {
+    const response = await fetch('/api/records');
+    const list = document.createElement('ul');
+    for (const {name} of await response.json()) {
+      const entry = document.createElement('li');
+      entry.textContent = new ShownRecord(name).name;
+      list.append(entry);
+    }
+
+    const close = document.createElement('button');
+    close.textContent = 'Close';
+    close.addEventListener('click', () => {
+      list.remove();
+      close.remove();
+    });
+    document.body.append(list, close);
+  });
+</script>
