@@ -36,6 +36,7 @@ Match the metric to the evidence the run already has, and to the observer that w
 | `JSHeapUsedSize`, `usedJsHeapSize`, `Nodes`, `JSEventListeners` | Heap over time in `samplingMetrics`, growth between steps | `heapGrowth()`, `heapDiff({topClasses: 20, writeSnapshots: true})` with `repeatEach` |
 | `requestDuration:<endpoint>`, `requestFailedCount` | `slowestRequests` of `requestTiming` | `requestTiming({endpoints})` in fixture mode |
 | `userTiming:measure:<name>` | The marks around the measure | `userTiming()` with the marks of the app |
+| `storeActions:count`, `storeActions:count:<type>` | `signatureChanges` of the step in the comparison report (`added loadUser (+1)`, `reordered`, `payload changed`); the dispatching code is in the suspect commits | `storeActions()` in `onTest` |
 | `performanceScore` | `performanceScoreMissing` and the component metrics above | `webVitals()`, `longTasks()` |
 | A path in `changed`, `added` or `removed` of the state comparison report | `path: old → new` of the test or step in its Markdown report; an entry entirely `removed` is a test or step that didn't run | `appState({expression})` with `stateComparisonPresenter`; mask or ignore volatile paths, or rewrite the baseline with `UPDATE_STATE_BASELINE=1` for an expected change |
 | `entityDuration` only | The test itself got slower, e.g. waits; compare the Playwright trace | — |

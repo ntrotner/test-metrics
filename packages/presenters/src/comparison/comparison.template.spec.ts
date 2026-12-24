@@ -93,6 +93,29 @@ describe('Comparison template', () => {
     });
   });
 
+  it('should list the escaped signature changes of a step', () => {
+    const [step] = report.steps;
+    const html = renderComparisonHtml({
+      ...report,
+      steps: [{
+        ...step!,
+        name: 'Open <b>profile</b>',
+        signatureChanges: [{
+          metric: 'storeActions:sequence', status: 'changed', changes: ['added'], added: ['<b>loadUser</b>'], addedCount: 1, removed: [], removedCount: 0,
+        }],
+      }],
+    }, [], runAxis);
+
+    expect({
+      line: html.includes('<li><strong>Open &lt;b&gt;profile&lt;/b&gt;</strong>: Store actions: added &lt;b&gt;loadUser&lt;/b&gt; (+1)</li>'),
+      raw: html.includes('<b>loadUser</b>'),
+    }).toStrictEqual({line: true, raw: false});
+  });
+
+  it('should leave out the signature changes without any', () => {
+    expect(renderComparisonHtml(report, [], runAxis)).not.toContain('Sequence changes');
+  });
+
   it('should load Chart.js from the CDN only without inlined assets', () => {
     expect(renderComparisonHtml(report, [], runAxis)).toMatch(/cdn\.jsdelivr\.net\/npm\/chart\.js@/);
     expect(renderComparisonHtml(report, [], {...runAxis, inlineAssets: true})).not.toMatch(/<script src="https:\/\/cdn\.jsdelivr\.net/);

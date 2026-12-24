@@ -3,8 +3,8 @@ import {
   type Metric,
 } from '@test-metrics/core';
 import {
-  type ChromiumMetricObserver,
-} from '../../../../types/observers.interfaces';
+  PageBufferObserver,
+} from '../page-buffer/page-buffer.observer';
 import {
   evaluatePageObject,
 } from '../../../../helpers/performance/page-evaluation';
@@ -15,35 +15,14 @@ import {
  * The page keeps a single buffer, which is reset on every `onStart`, so each measurement
  * only contains the long tasks since the latest start.
  */
-export class LongTasksObserver implements ChromiumMetricObserver {
-  public readonly name = 'longTasks';
-  public readonly plugins = [];
-
-  /**
-   * @inheritdoc
-   */
-  public async onStart(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, true);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onSampling(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, false);
-  }
-
-  /**
-   * @inheritdoc
-   */
-  public async onStop(accumulator: Metric, developmentTools: CDP.Client): Promise<void> {
-    await this.common(accumulator, developmentTools, false);
-  }
+export class LongTasksObserver extends PageBufferObserver {
+  public override readonly name = 'longTasks';
+  public override readonly plugins = [];
 
   /**
    * Evaluate the long tasks in the page and write them into the accumulator
    */
-  private async common(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
+  protected override async collect(accumulator: Metric, client: CDP.Client, reset: boolean): Promise<void> {
     Object.assign(accumulator, await evaluatePageObject(client, this.getLongTasksExpression(reset)));
   }
 

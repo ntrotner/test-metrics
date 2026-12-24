@@ -114,6 +114,20 @@ describe('Comparison guards', () => {
           },
         },
       }],
+      ['signatures that are no strings', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, signatures: {'storeActions:sequence': ['a']},
+          },
+        },
+      }],
+      ['signatures that are null', {
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, signatures: null,
+          },
+        },
+      }],
       ['snapshots that are no object', {
         ...valid, entities: {
           case: {
@@ -162,6 +176,16 @@ describe('Comparison guards', () => {
 
     it('should accept a record without conditions', () => {
       expect(isRunRecord({...valid, conditions: undefined})).toBe(true);
+    });
+
+    it('should accept an entity with signatures', () => {
+      expect(isRunRecord({
+        ...valid, entities: {
+          case: {
+            key: 'case', testName: 'checkout', metrics: {}, signatures: {'storeActions:sequence': 'a,b', 'storeActions:payloadDigest': 'digest'},
+          },
+        },
+      })).toBe(true);
     });
 
     it('should accept a record of a shard and a partial merge', () => {

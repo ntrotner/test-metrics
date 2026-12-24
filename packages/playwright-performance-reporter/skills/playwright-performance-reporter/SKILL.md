@@ -24,6 +24,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Memory leaks | `heapGrowth()`, `heapDiff({writeSnapshots: true})` with `repeatEach` | Heap kept alive after GC, surviving classes, detached DOM nodes, `.heapsnapshot` files |
 | Application milestones | `userTiming({namePattern: 'app:*'})` | `performance.mark/measure` and `elementtiming` as metrics, usable in budgets and the comparison |
 | Catch application state changes (store, feature flags) | `appState({expression: 'window.__store.getState()'})` in `onTest` and `onTestStep`, `stateComparisonPresenter({baselineFile, outputDir, outputFile})` | `path: old → new` per test and step against a committed JSON baseline, in a JSON and a Markdown report |
+| Which store actions a step dispatches | `storeActions({ignoreTypes})` in `onTest` (NgRx, NGXS, Zustand via the Redux DevTools API) | Count per action type, the ordered types and a payload digest; the comparison lists added, removed, reordered or payload-changed actions per step, informational only |
 | API tests without a page | `requestTiming({endpoints})` in fixture mode | Request counts, failures, p50/p95/max durations per endpoint |
 | A single score per page | `scoring: {device: 'mobile' \| 'desktop'}` (on by default) | Lighthouse-like `performanceScore` 0 to 100 from LCP, CLS, FCP, TBT |
 | Mobile-like conditions | `browsers.chromium.conditions: {cpuSlowdown, network, disableCache}` | Throttled measurements, labelled with their conditions |

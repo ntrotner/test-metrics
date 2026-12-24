@@ -11,6 +11,9 @@ import {
   escapeHtml,
 } from '../helpers/platform/escape-html';
 import {
+  describeSignatureChange,
+} from './signature-change.template';
+import {
   type ComparisonReport,
   type RunSummary,
 } from './comparison.interfaces';
@@ -297,6 +300,28 @@ renderSelectors();
 `;
 
 /**
+ * Section with the informational verdicts of the signature metrics, e.g. the store actions, empty without changes.
+ * Step names and action types come from the page, so they are escaped.
+ *
+ * @param report machine readable report
+ */
+function renderSignatureChanges(report: ComparisonReport): string {
+  const verdictLines = report.steps.flatMap(step => (step.signatureChanges ?? [])
+    .map(change => `<li><strong>${escapeHtml(step.name)}</strong>: ${escapeHtml(describeSignatureChange(change))}</li>`));
+  if (verdictLines.length === 0) {
+    return '';
+  }
+
+  return `<section>
+    <h2>Sequence changes</h2>
+    <p class="conditions">Informational, they never change the verdict of a step.</p>
+    <ul>
+      ${verdictLines.join('\n      ')}
+    </ul>
+  </section>`;
+}
+
+/**
  * Generate the visual comparison report focused on test steps
  *
  * @param report machine readable report
@@ -367,6 +392,8 @@ export function renderComparisonHtml(report: ComparisonReport, runs: RunSummary[
     <div id="attribution" class="attribution" hidden></div>
     <div id="scripts" class="scripts" hidden></div>
   </section>
+
+  ${renderSignatureChanges(report)}
 
   <script id="comparisonData" type="application/json">${serializeForScript(embeddedData)}</script>
   <script>${clientScript}</script>

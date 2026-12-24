@@ -132,6 +132,17 @@ export const expectedMetrics = {
 };
 
 /**
+ * Configs whose aggregate report has to hold metrics that an observer emits only if its page code ran,
+ * e.g. the store actions shim that has to be installed before the store of the page connects
+ */
+export const expectedMetricNames = {
+  'playwright.config.ts': {
+    report: 'example-json-aggregate.json',
+    metrics: ['storeActions:count', 'storeActions:sequence', 'storeActions:payloadDigest'],
+  },
+};
+
+/**
  * Configs whose history store has to restore the first run for the second: the local history folder, the folder that
  * stands in for the remote store, and the comparison report of the second run
  */
@@ -570,6 +581,66 @@ export function checkConfigMetrics(config, document) {
 }
 
 /**
+ * @typedef {{metric: Record<string, unknown>}} AggregateMeasurement one measurement of a test or step
+ * @typedef {{startMetrics: AggregateMeasurement[], stopMetrics: AggregateMeasurement[], samplingMetrics: AggregateMeasurement[]}} AggregateEntity measurements of a test or step
+ * @typedef {Record<string, Record<string, AggregateEntity>>} AggregateReport entities by test of the JSON aggregate presenter
+ */
+
+/**
+ * Whether a value is an array of measurements that each hold a metric object
+ *
+ * @param {unknown} measurements start, stop or sampling measurements of a test or step
+ * @returns {measurements is AggregateMeasurement[]} whether their metric names can be read
+ */
+function isMeasurements(measurements) {
+  return Array.isArray(measurements) && measurements.every(measurement => isObject(measurement) && isObject(measurement.metric));
+}
+
+/**
+ * Whether a value is a test or step of the aggregate report with its three lists of measurements
+ *
+ * @param {unknown} entity test or step of the aggregate report
+ * @returns {entity is AggregateEntity} whether its measurements can be read
+ */
+function isEntity(entity) {
+  return isObject(entity) && isMeasurements(entity.startMetrics) && isMeasurements(entity.stopMetrics) && isMeasurements(entity.samplingMetrics);
+}
+
+/**
+ * Whether a parsed report has the shape of the JSON aggregate presenter: an object of tests, each an object of
+ * tests and steps whose start, stop and sampling measurements are arrays of objects with a metric object
+ *
+ * @param {unknown} report parsed report
+ * @returns {report is AggregateReport} whether its metrics can be read
+ */
+export function isAggregateReport(report) {
+  return isObject(report) && Object.values(report).every(entities => isObject(entities) && Object.values(entities).every(entity => isEntity(entity)));
+}
+
+/**
+ * Failures of a config whose aggregate report misses an expected metric in every start, stop and sampling
+ * measurement of every test and step; a missing or invalid report misses every metric
+ *
+ * @param {string} config file name of the config
+ * @param {{metrics: string[]}} expectation entry of `expectedMetricNames`
+ * @param {unknown} aggregate parsed report of the JSON aggregate presenter, undefined if it is missing or invalid JSON
+ * @returns {string[]} failures
+ */
+export function checkMetricNames(config, {metrics}, aggregate) {
+  const found = new Set();
+  const entities = isAggregateReport(aggregate) ? Object.values(aggregate).flatMap(steps => Object.values(steps)) : [];
+  for (const {startMetrics, stopMetrics, samplingMetrics} of entities) {
+    for (const {metric} of [...startMetrics, ...stopMetrics, ...samplingMetrics]) {
+      for (const key of Object.keys(metric)) {
+        found.add(key);
+      }
+    }
+  }
+
+  return metrics.filter(metric => !found.has(metric)).map(metric => `${config}: metric ${metric} is missing in the aggregate report`);
+}
+
+/**
  * Failures of the second run of a history store config: its comparison report has to name at least one baseline run,
  * which only the store can have restored, as the local history was removed before the run
  *
@@ -877,6 +948,20 @@ function checkConfigChanges(config, scratchDir) {
 }
 
 /**
+ * Failures of the metric names a config has to report; none for a config without an expectation or a missing report, as
+ * the check of the report files already names the missing file
+ *
+ * @param {string} config file name of the config
+ * @param {string} scratchDir folder prepared by `prepareScratch`
+ * @returns {string[]} failures
+ */
+function checkConfigMetricNames(config, scratchDir) {
+  const expectation = expectedMetricNames[config];
+  const report = expectation && path.join(scratchDir, expectation.report);
+  return report && fs.existsSync(report) ? checkMetricNames(config, expectation, readJson(report)) : [];
+}
+
+/**
  * Failures of the reports of a run: a declared report that was not written, or a metric of `expectedMetrics` or a mark
  * of `expectedMarks` its report misses
  *
@@ -895,6 +980,7 @@ function checkWrittenReports(config, reports, scratchDir) {
   return [
     ...failures,
     ...checkConfigMetrics(config, document),
+    ...checkConfigMetricNames(config, scratchDir),
     ...checkConfigMark(config, scratchDir),
     ...checkConfigChanges(config, scratchDir),
     ...checkSnapshotReports(config, scratchDir, reports),

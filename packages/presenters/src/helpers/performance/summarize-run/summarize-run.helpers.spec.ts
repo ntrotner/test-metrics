@@ -175,6 +175,24 @@ describe('Summarize run', () => {
         cpuProfileActiveTime: flat('total', 120, 1),
       });
     });
+
+    it('should carry the latest value of every signature metric, without other string metrics', () => {
+      const {entities} = summarizeRun([{
+        case: {
+          [testCaseParent]: performance('checkout', {
+            startMeasurement: 0,
+            endMeasurement: 2000,
+            startMetrics: page({'storeActions:count': 0, 'storeActions:sequence': '', 'storeActions:payloadDigest': 'empty'}),
+            samplingMetrics: page({'storeActions:sequence': 'user/load', 'storeActions:payloadDigest': 'first'}),
+            stopMetrics: page({
+              'storeActions:count': 2, 'storeActions:sequence': 'user/load,user/loaded', 'storeActions:payloadDigest': 'last', lcpElement: 'img',
+            }),
+          }),
+        },
+      }], {file: 'run.json', bandPercentile: 0.05, fallbackStartedAt: 0});
+
+      expect(entities['case']?.signatures).toStrictEqual({'storeActions:sequence': 'user/load,user/loaded', 'storeActions:payloadDigest': 'last'});
+    });
   });
 
   describe('missingMetricsOf', () => {

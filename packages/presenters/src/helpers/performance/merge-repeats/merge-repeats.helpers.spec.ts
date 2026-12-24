@@ -74,6 +74,19 @@ describe('Merge repeats', () => {
       expect(merged['a']).not.toHaveProperty('finalMetrics');
     });
 
+    it('should keep the most frequent signature of the repeats, the latest repeat on a tie', () => {
+      const merged = mergeRepeats({
+        a: entity('a', 'login', {signatures: {'storeActions:sequence': 'x', 'storeActions:payloadDigest': 'first'}}),
+        b: entity('b', 'login', {signatures: {'storeActions:sequence': 'y', 'storeActions:payloadDigest': 'second'}}),
+        c: entity('c', 'login', {signatures: {'storeActions:sequence': 'y'}}),
+        d: entity('d', 'logout', {}),
+        e: entity('e', 'logout', {}),
+      }, new Map([['a', 0], ['c', 2], ['b', 1], ['d', 0], ['e', 1]]), 0.05);
+
+      expect(merged['a']?.signatures).toStrictEqual({'storeActions:sequence': 'y', 'storeActions:payloadDigest': 'second'});
+      expect(merged['d']).not.toHaveProperty('signatures');
+    });
+
     it('should keep the snapshots of the first repeat', () => {
       const merged = mergeRepeats({
         a: entity('a', 'login', {snapshots: {page: {cart: {items: 2}}}}),

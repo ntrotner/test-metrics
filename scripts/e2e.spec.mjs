@@ -15,15 +15,18 @@ import {
   checkHistoryStoreRun,
   checkMarkReported,
   checkMergedShards,
+  checkMetricNames,
   checkNoSnapshots,
   checkPublicDeclarations,
   checkSnapshots,
   expectedChanges,
   expectedFailures,
   expectedMarks,
+  expectedMetricNames,
   expectedMetrics,
   expectedReports,
   expectedSnapshots,
+  isAggregateReport,
   isPlaywrightResults,
   isStateComparisonReport,
   latestVersion,
@@ -527,6 +530,68 @@ describe('e2e', () => {
 
     it('fails a report that is no JSON', () => {
       assert.deepEqual(checkNoSnapshots(config, report, '[{'), [`${config}: ${report} is no valid JSON`]);
+    });
+  });
+
+  describe('checkMetricNames', () => {
+    const config = 'playwright.config.ts';
+    const expectation = expectedMetricNames[config];
+    const storeReport = {
+      test: {
+        test: {
+          name: 'Dispatch store actions',
+          startMetrics: [],
+          stopMetrics: [],
+          samplingMetrics: [],
+        },
+        step: {
+          name: 'Dispatch an action',
+          startMetrics: [{metric: {'storeActions:count': 0}}],
+          stopMetrics: [{metric: {'storeActions:count': 1, 'storeActions:sequence': 'example/increment', 'storeActions:payloadDigest': 'abc'}}],
+          samplingMetrics: [],
+        },
+      },
+    };
+
+    it('passes an aggregate that holds every expected metric', () => {
+      assert.deepEqual(checkMetricNames(config, expectation, storeReport), []);
+    });
+
+    it('reports the config and every metric the aggregate misses', () => {
+      const {step} = storeReport.test;
+      const withoutDigest = {
+        test: {step: {...step, startMetrics: [], stopMetrics: [{metric: {'storeActions:count': 1}}]}},
+      };
+      assert.deepEqual(checkMetricNames(config, expectation, withoutDigest), [
+        `${config}: metric storeActions:sequence is missing in the aggregate report`,
+        `${config}: metric storeActions:payloadDigest is missing in the aggregate report`,
+      ]);
+    });
+
+    it('reports every metric if the aggregate report is missing', () => {
+      assert.equal(checkMetricNames(config, expectation, undefined).length, 3);
+    });
+
+    it('reports every metric if the aggregate report has another shape', () => {
+      assert.equal(checkMetricNames(config, expectation, {test: {step: {stopMetrics: [{metric: {'storeActions:count': 1}}]}}}).length, 3);
+    });
+  });
+
+  describe('isAggregateReport', () => {
+    const step = {startMetrics: [], stopMetrics: [{metric: {'storeActions:count': 1}}], samplingMetrics: []};
+
+    it('accepts an object of tests with measurements of metric objects', () => {
+      assert.equal(isAggregateReport({test: {step}}), true);
+    });
+
+    it('rejects arrays, missing measurement lists and measurements without a metric object', () => {
+      assert.deepEqual([
+        isAggregateReport([{step}]),
+        isAggregateReport({test: [step]}),
+        isAggregateReport({test: {step: {...step, samplingMetrics: undefined}}}),
+        isAggregateReport({test: {step: {...step, stopMetrics: [{metric: [1]}]}}}),
+        isAggregateReport(null),
+      ], [false, false, false, false, false]);
     });
   });
 });

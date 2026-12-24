@@ -138,6 +138,21 @@ describe('Statistics presenter', () => {
     expect(fs.readFileSync(path.join(outputDir, 'statistics.json'), 'utf8')).toContain('\n  "schemaVersion": 1');
   });
 
+  it('should leave out the string metrics of the store actions', async () => {
+    const chunks = execution('a', 0, 0, 100).map(chunk => structuredClone(chunk));
+    for (const step of Object.values(chunks[1]!['a']!)) {
+      step.stopMetrics.push({type: 'page', metric: {'storeActions:count': 1, 'storeActions:sequence': 'load', 'storeActions:payloadDigest': 'digest'}});
+    }
+
+    const {report} = await generate(chunks);
+
+    expect({
+      count: JSON.stringify(report).includes('storeActions:count'),
+      sequence: JSON.stringify(report).includes('storeActions:sequence'),
+      digest: JSON.stringify(report).includes('storeActions:payloadDigest'),
+    }).toStrictEqual({count: true, sequence: false, digest: false});
+  });
+
   it('should throw on invalid percentiles and delete its output', async () => {
     expect(() => new nativePresenters.statisticsPresenter({outputDir, outputFile: 'statistics.json', percentiles: [1.5]})).toThrow('Invalid percentile');
 

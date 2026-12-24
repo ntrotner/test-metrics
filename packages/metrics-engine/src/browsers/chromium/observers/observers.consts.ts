@@ -44,6 +44,9 @@ import {
   ResourceTimingObserver,
 } from './resource-timing/resource-timing.observer';
 import {
+  StoreActionsObserver,
+} from './store-actions/store-actions.observer';
+import {
   TraceCaptureObserver,
 } from './trace-capture/trace-capture.observer';
 import {
@@ -75,6 +78,7 @@ export const nativeChromiumObservers = {
   networkActivity: NetworkActivityObserver,
   requestTiming: RequestTimingObserver,
   resourceTiming: ResourceTimingObserver,
+  storeActions: StoreActionsObserver,
   totalJsHeapSize: TotalJsHeapSizeObserver,
   traceCapture: TraceCaptureObserver,
   usedJsHeapSize: UsedJsHeapSizeObserver,

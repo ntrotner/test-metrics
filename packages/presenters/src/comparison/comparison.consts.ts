@@ -1,3 +1,8 @@
+import {
+  storeActionsDroppedMetric,
+  storeActionsSequenceMetric,
+} from '@test-metrics/core';
+
 /**
  * Version of the compact run records in the history, records of other versions are not read
  */
@@ -23,4 +28,13 @@ export const ignoredMetrics = new Set([
   'loafSupported',
   // Bound of the output of the user timing observer, not a measurement
   'userTimingDroppedNames',
+  // Bound of the output of the store actions observer, not a measurement
+  storeActionsDroppedMetric,
+]);
+
+/**
+ * Label of a signature metric in the reports, by the metric of its sequence
+ */
+export const signatureLabels: ReadonlyMap<string, string> = new Map([
+  [storeActionsSequenceMetric, 'Store actions'],
 ]);

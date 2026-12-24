@@ -206,6 +206,23 @@ function withRenamedStep(chunks: ResultAccumulator[], name: string): ResultAccum
 }
 
 /**
+ * Chunks of a run whose step `step` of the test `case` dispatched the given store actions
+ *
+ * @param chunks chunks of a run of the test `case`
+ * @param sequence dispatched action types, joined
+ */
+function withStoreActions(chunks: ResultAccumulator[], sequence: string): ResultAccumulator[] {
+  return chunks.map(chunk => {
+    const copy = structuredClone(chunk);
+    for (const stop of copy['case']?.['step']?.stopMetrics ?? []) {
+      Object.assign(stop.metric, {'storeActions:sequence': sequence, 'storeActions:payloadDigest': 'digest'});
+    }
+
+    return copy;
+  });
+}
+
+/**
  * Chunks of a run whose every measurement carries snapshots, one of them named like a compared metric
  *
  * @param chunks chunks of a run of the test `case`
@@ -901,6 +918,36 @@ describe('Comparison presenter', () => {
       const {html} = await runPresenter(run);
 
       expect(html).not.toContain('</script><script>alert(1)');
+    });
+
+    it('should report changed store actions without changing the status of the step', async () => {
+      for (const [index, input] of baselineInputs.entries()) {
+        writeRun(`run-${index}.json`, withStoreActions(buildRun(input), 'load'));
+      }
+
+      const {report, html} = await runPresenter(withStoreActions(buildRun({...baselineInputs[0], start: 10_000}), 'load,<b>loadUser</b>'));
+      const openPage = report.steps.find(step => step.key === 'case|open page|0');
+
+      expect({
+        signatures: report.signatures?.map(({entityKey, status, changes, added}) => ({
+          entityKey, status, changes, added,
+        })),
+        status: openPage?.status,
+        signatureChanges: openPage?.signatureChanges?.map(({metric, status}) => ({metric, status})),
+      }).toStrictEqual({
+        signatures: [{
+          entityKey: 'case|open page|0', status: 'changed', changes: ['added'], added: ['<b>loadUser</b>'],
+        }],
+        status: 'unchanged',
+        signatureChanges: [{metric: 'storeActions:sequence', status: 'changed'}],
+      });
+      expect(html).toContain('Store actions: added &lt;b&gt;loadUser&lt;/b&gt; (+1)');
+    });
+
+    it('should report no store action changes without a baseline', async () => {
+      const {report} = await runPresenter(withStoreActions(buildRun(baselineInputs[0]), 'load'));
+
+      expect(report.steps.map(step => step.signatureChanges)).toStrictEqual(report.steps.map(() => []));
     });
 
     it('should classify small changes within the noise as noisy', async () => {

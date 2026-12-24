@@ -62,6 +62,11 @@ export class ChromiumCDPFixture {
     tracingComplete: vi.fn().mockReturnValue(() => {}),
   };
 
+  public Page = {
+    enable: vi.fn().mockReturnValue(Promise.resolve({})),
+    addScriptToEvaluateOnNewDocument: vi.fn().mockReturnValue(Promise.resolve({identifier: '1'})),
+  };
+
   public IO = {
     read: vi.fn().mockReturnValue(Promise.resolve({data: '', eof: true})),
     close: vi.fn().mockReturnValue(Promise.resolve({})),
