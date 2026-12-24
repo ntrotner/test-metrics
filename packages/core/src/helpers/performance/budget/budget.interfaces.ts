@@ -35,3 +35,17 @@ export type Bound = Pick<BudgetViolation, 'direction' | 'limit'> & {
  * Baseline a relative rule is checked against
  */
 export type ResolvedBaseline = Pick<RelativeBudgetDetails, 'baseline' | 'condition' | 'baselineRuns'>;
+
+/**
+ * Severity of a GitHub Actions annotation, the name of its workflow command
+ */
+type GithubAnnotationLevel = 'error' | 'warning' | 'notice';
+
+/**
+ * Annotation of a GitHub Actions run, written as a workflow command to stdout
+ */
+export type GithubAnnotation = {
+  level: GithubAnnotationLevel;
+  title: string;
+  message: string;
+};

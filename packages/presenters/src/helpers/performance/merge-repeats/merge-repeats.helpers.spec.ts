@@ -86,5 +86,17 @@ describe('Merge repeats', () => {
       expect(merged['a']?.signatures).toStrictEqual({'storeActions:sequence': 'y', 'storeActions:payloadDigest': 'second'});
       expect(merged['d']).not.toHaveProperty('signatures');
     });
+
+    it('should keep the snapshots of the first repeat', () => {
+      const merged = mergeRepeats({
+        a: entity('a', 'login', {snapshots: {page: {cart: {items: 2}}}}),
+        b: entity('b', 'login', {snapshots: {page: {cart: {items: 1}}, worker: {queue: []}}}),
+        c: entity('c', 'login', {}),
+      }, new Map([['a', 1], ['b', 0], ['c', 2]]), 0.05);
+
+      expect(Object.fromEntries(Object.entries(merged).map(([key, value]) => [key, value.snapshots]))).toStrictEqual({
+        b: {page: {cart: {items: 1}}, worker: {queue: []}},
+      });
+    });
   });
 });

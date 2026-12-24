@@ -14,3 +14,4 @@ export * from './platform/logger';
 export * from './platform/metadata';
 export * from './platform/result-accumulator';
 export * from './performance/time';
+export * from './performance/snapshot';

@@ -10,9 +10,17 @@ import type {
  * Fixture of `withPerformance` that measures a test, as the specs call it
  */
 export type CollectorFixture = [
-  (fixtures: {context: unknown; browserName: string}, use: () => Promise<void>, testInfo: {attach: Mock}) => Promise<void>,
+  (fixtures: {context: unknown; browserName: string}, use: (collector: unknown) => Promise<void>, testInfo: {attach: Mock}) => Promise<void>,
   {auto: boolean},
 ];
+
+/**
+ * Fixture of `withPerformance` that hands the test its `captureState`, as the specs call it
+ */
+export type CaptureStateFixture = (
+  fixtures: {performanceCollector: unknown},
+  use: (captureState: (name: string) => Promise<void>) => Promise<void>,
+) => Promise<void>;
 
 /**
  * Test type of Playwright that records the fixtures it's extended with
@@ -44,5 +52,12 @@ export class PlaywrightTestFixture {
    */
   public get collectorFixture(): CollectorFixture {
     return this.extension['performanceCollector'] as CollectorFixture;
+  }
+
+  /**
+   * `captureState` fixture of the extension
+   */
+  public get captureStateFixture(): CaptureStateFixture {
+    return this.extension['captureState'] as CaptureStateFixture;
   }
 }

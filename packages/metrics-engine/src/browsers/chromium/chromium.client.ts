@@ -4,6 +4,7 @@ import {
   type HookOrder,
   type TargetMetric,
   type AppliedConditions,
+  type SnapshotOptions,
   Lock,
   Logger,
 } from '@test-metrics/core';
@@ -16,6 +17,10 @@ import {
 import {
   type ChromiumMetricObserver,
 } from '../../types/observers.interfaces';
+import {
+  createSnapshotRecorder,
+  defaultSnapshotOptions,
+} from '../../helpers/performance/snapshot';
 import {
   createThrottlingPlugin,
 } from './plugins/throttling/throttling.plugin';
@@ -50,9 +55,15 @@ export class ChromiumClient implements BrowserClient {
   private areClientOptionsValid = false;
 
   /**
-   * @inheritdoc
+   * @param options project settings, e.g. the launch arguments with the debugging port
+   * @param conditions throttling to apply to every target
+   * @param snapshotOptions whether observers may record snapshots, disabled by default
    */
-  constructor(private readonly options: ProjectSettings, private readonly conditions?: AppliedConditions) {}
+  constructor(
+    private readonly options: ProjectSettings,
+    private readonly conditions?: AppliedConditions,
+    private readonly snapshotOptions: SnapshotOptions = defaultSnapshotOptions,
+  ) {}
 
   /**
    * @inheritdoc
@@ -200,7 +211,13 @@ export class ChromiumClient implements BrowserClient {
     }
 
     await this.runPlugins(targetId, metric);
-    await metric[hookOrder](newTargetMetric.metric, client);
+    const recorder = createSnapshotRecorder({options: this.snapshotOptions, target: targetId});
+    await metric[hookOrder](newTargetMetric.metric, client, recorder);
+    const snapshots = recorder.collected();
+    if (snapshots !== undefined) {
+      newTargetMetric.snapshots = snapshots;
+    }
+
     return newTargetMetric;
   }
 

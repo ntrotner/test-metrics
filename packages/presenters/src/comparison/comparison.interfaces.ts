@@ -1,9 +1,13 @@
 import {
   type MetricUnit,
+  type SnapshotMap,
 } from '@test-metrics/core';
 import {
   type SignatureDiff,
 } from '../helpers/performance/signature-diff/signature-diff.interfaces';
+import {
+  type HistoryStore,
+} from '../helpers/platform/history-store';
 import {
   type runRecordVersion,
 } from './comparison.consts';
@@ -21,6 +25,12 @@ export type ComparisonPresenterOptions = {
    * Folder for the comparison reports
    */
   outputDir: string;
+
+  /**
+   * Remote copy of `historyDir`, e.g. on ephemeral CI runners. It fills `historyDir` before the history is read.
+   * A failing store is logged as a warning and the run continues on the local files. Defaults to none, only the local folder.
+   */
+  historyStore?: HistoryStore | undefined;
 
   /**
    * Prefix of the compact record of the current run. Defaults to `performance-run`.
@@ -205,6 +215,11 @@ export type EntitySummary = ComparisonEntity & {
    * Latest value of every signature metric and its payload digest (see `signatureMetrics`), compared as strings
    */
   signatures?: Record<string, string> | undefined;
+
+  /**
+   * Latest snapshot per target and name, if observers recorded any
+   */
+  snapshots?: Record<string, SnapshotMap> | undefined;
 };
 
 /**
@@ -255,6 +270,14 @@ export type LongAnimationFrameScript = {
 };
 
 /**
+ * Position of a shard in a sharded run (`--shard=current/total`), both one-based
+ */
+export type ShardPosition = {
+  current: number;
+  total: number;
+};
+
+/**
  * Condensed result of a single run
  */
 export type RunSummary = {
@@ -272,6 +295,16 @@ export type RunSummary = {
    * Information about the run, e.g. commit and machine, if recorded by the reporter
    */
   metadata?: Record<string, string> | undefined;
+
+  /**
+   * Shard that measured the run, if it ran with `--shard`. A merged run has none.
+   */
+  shard?: ShardPosition | undefined;
+
+  /**
+   * Set on a merge of shards that lacks some of them, which is never used as a baseline
+   */
+  partial?: true | undefined;
   entities: Record<string, EntitySummary>;
 };
 

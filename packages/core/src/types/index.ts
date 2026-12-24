@@ -18,3 +18,4 @@ export * from './units.consts';
 export type * from './performance.interfaces';
 export type * from './requests.interfaces';
 export type * from './results.interfaces';
+export type * from './snapshot.interfaces';

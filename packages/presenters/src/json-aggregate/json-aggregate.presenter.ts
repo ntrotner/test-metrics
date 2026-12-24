@@ -1,14 +1,15 @@
 import path from 'node:path';
-import fs from 'node:fs';
 import {
   HookOrderToMeasurementOffsetOrder,
   HookOrderToMeasurementOrder,
-  type PresenterWriter,
   type ResultAccumulator,
   type TestPerformance,
   isResultAccumulator,
   Logger,
 } from '@test-metrics/core';
+import {
+  ExportOncePresenter,
+} from '../helpers/platform/export-once';
 import {
   type JsonAggregatePresenterOptions,
 } from './json-aggregate.interfaces';
@@ -16,7 +17,7 @@ import {
 /**
  * Merge all JSON chunks into one object per test and step, written once on close
  */
-export class JsonAggregatePresenter implements PresenterWriter {
+export class JsonAggregatePresenter extends ExportOncePresenter {
   /**
    * Locator where to store the output
    */
@@ -32,27 +33,8 @@ export class JsonAggregatePresenter implements PresenterWriter {
    */
   private results: ResultAccumulator = {};
 
-  /**
-   * Status whether writer is usable
-   */
-  private isClosed = false;
-
-  /**
-   * Status whether the output was discarded
-   */
-  private isDeleted = false;
-
-  /**
-   * Status whether the file was created by this presenter
-   */
-  private isWritten = false;
-
-  /**
-   * Result of closing, to write the file only once
-   */
-  private closing: Promise<boolean> | undefined;
-
   constructor(options: JsonAggregatePresenterOptions) {
+    super();
     this.filePath = path.join(options.outputDir, options.outputFile);
     this.pretty = options.pretty ?? false;
   }
@@ -84,53 +66,24 @@ export class JsonAggregatePresenter implements PresenterWriter {
   }
 
   /**
-   * Write the aggregate to the file
-   */
-  public async close(): Promise<boolean> {
-    this.isClosed = true;
-    this.closing ??= this.flush();
-    return this.closing;
-  }
-
-  /**
-   * Discard the aggregate and delete the file if it was written
-   */
-  public async delete(): Promise<boolean> {
-    this.isClosed = true;
-    this.isDeleted = true;
-    this.results = {};
-    await this.closing;
-
-    if (!this.isWritten) {
-      return true;
-    }
-
-    try {
-      fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
-      this.isWritten = false;
-      return true;
-    } catch (error) {
-      Logger.error(String(error));
-      return false;
-    }
-  }
-
-  /**
    * Write the aggregate as a single JSON document
    */
-  private async flush(): Promise<boolean> {
-    if (this.isDeleted) {
-      return true;
-    }
+  protected async flush(): Promise<boolean> {
+    return this.writeFile(this.filePath, JSON.stringify(this.results, undefined, this.pretty ? 2 : undefined));
+  }
 
-    try {
-      await fs.promises.writeFile(this.filePath, JSON.stringify(this.results, undefined, this.pretty ? 2 : undefined));
-      this.isWritten = true;
-      return true;
-    } catch (error) {
-      Logger.error(String(error));
-      return false;
-    }
+  /**
+   * @inheritdoc
+   */
+  protected discard(): void {
+    this.results = {};
+  }
+
+  /**
+   * @inheritdoc
+   */
+  protected logError(_action: string, error: unknown): void {
+    Logger.error(String(error));
   }
 
   /**

@@ -42,7 +42,12 @@ describe('Options Type', () => {
             },
           },
         },
+        snapshots: {enabled: false, maxBytes: 65_536},
       });
+    });
+
+    it('should keep snapshots disabled with a limit of 64 KiB per snapshot', () => {
+      expect(defaultOptions.snapshots).toStrictEqual({enabled: false, maxBytes: 65_536});
     });
 
     it('should have MetricObserver instances in metrics array', () => {

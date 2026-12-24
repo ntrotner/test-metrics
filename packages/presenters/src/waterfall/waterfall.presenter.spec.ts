@@ -74,6 +74,23 @@ describe('Waterfall presenter', () => {
     expect(fs.existsSync(path.join(outputDir, 'waterfall.html'))).toBe(false);
   });
 
+  it('should render the same waterfall whether the measurements carry snapshots or not', async () => {
+    const harFile = path.join(outputDir, 'step.har');
+    fs.writeFileSync(harFile, JSON.stringify(buildHar([record('https://shop.com/app.js', 1000, 2048)], {id: 'page_1', title: 'Open'}, {name: 'test', version: '1'})));
+    const render = async (written: ResultAccumulator) => {
+      const presenter = new nativePresenters.waterfallPresenter({outputDir, outputFile: 'waterfall.html'});
+      await presenter.write(written);
+      await presenter.close();
+      return fs.readFileSync(path.join(outputDir, 'waterfall.html'), 'utf8');
+    };
+
+    const plain = chunk('Open', harFile);
+    const withSnapshots = structuredClone(plain);
+    withSnapshots['case']!['Open']!.stopMetrics[0]!.snapshots = {store: {cart: [1, 2]}, harFile: 'not a file'};
+
+    expect(await render(withSnapshots)).toStrictEqual(await render(plain));
+  });
+
   it('should report a HAR file without entries as unreadable', async () => {
     const harFile = path.join(outputDir, 'step.har');
     fs.writeFileSync(harFile, JSON.stringify({log: {}}));
