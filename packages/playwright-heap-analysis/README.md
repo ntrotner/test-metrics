@@ -36,6 +36,7 @@ test('closing the dialog frees it', async ({page}) => {
         const dialog = new CartDialog();
         dialog.element.innerHTML = '<button>Close</button>';
         dialog.element.querySelector('button').addEventListener('click', () => {
+          dialog.element.close();
           dialog.element.remove();
           closedDialogs.push(dialog); // The leak: without this line, the test passes
         });
@@ -181,6 +182,7 @@ It can also fail, or not run, without a leak in the page:
 - **Caches that are still filling.** One entry per repetition looks like a leak until the cache is full. Fill it before the check, or use more repetitions than it has room for.
 - **The size of a snapshot.** Each file has to fit into one JavaScript string, about 512 MB in Node.js on 64-bit systems. A larger one throws.
 - **Chromium only.** A leak that shows only in Firefox or WebKit needs other tools.
+- **Modal dialogs removed while open.** Chromium 133, which Playwright 1.50.0 installs, keeps a dialog opened with `showModal()` that is removed without `close()`, so the check fails on `<dialog>`. Call `close()` before `remove()`.
 - **Edits that remove nodes.** On Playwright 1.66.1, e.g. Enter in a textarea or `contenteditable` fails on `Text` and `<br>`.
 
 ## Look deeper with Heap Analysis
