@@ -181,22 +181,25 @@ export class TraceCaptureObserver implements ChromiumMetricObserver {
 
   /**
    * End tracing and wait until Chrome has collected the trace and provides the stream handle.
-   * The command and the completion are awaited together, so neither can reject unhandled if the other one fails first.
+   * The deadline and the disconnect bound the command as well as the completion, as Chrome can leave either unanswered.
+   * All are awaited together, so none can reject unhandled if another one fails first.
    *
    * @param client CDP client of the target
    * @param runningTrace trace to end
    */
   private async endTracing(client: CDP.Client, runningTrace: RunningTrace): Promise<Protocol.Tracing.TracingCompleteEvent> {
-    const {promise: completed, resolve, reject} = Promise.withResolvers<Protocol.Tracing.TracingCompleteEvent>();
-    const unsubscribe = client.Tracing.tracingComplete(resolve);
+    const {promise: completed, resolve: complete} = Promise.withResolvers<Protocol.Tracing.TracingCompleteEvent>();
+    const {promise: deadline, reject: expire} = Promise.withResolvers<never>();
+    const unsubscribe = client.Tracing.tracingComplete(complete);
     const timeout = setTimeout(() => {
-      reject(new Error('Trace was not completed in time'));
+      expire(new Error('Trace was not completed in time'));
     }, tracingCompleteTimeoutInMilliseconds);
 
     try {
-      const [, event] = await Promise.all([
-        client.Tracing.end(),
-        Promise.race([completed, this.failOnDisconnect(runningTrace)]),
+      const [, event] = await Promise.race([
+        Promise.all([client.Tracing.end(), completed]),
+        deadline,
+        this.failOnDisconnect(runningTrace),
       ]);
       return event;
     } finally {

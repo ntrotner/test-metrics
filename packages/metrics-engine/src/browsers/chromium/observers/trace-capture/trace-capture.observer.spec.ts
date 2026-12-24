@@ -29,6 +29,22 @@ import {
 
 type TracingCompleteHandler = (event: {stream?: string; dataLossOccurred: boolean}) => void;
 
+/**
+ * `Tracing.tracingComplete` that emits the event on subscription, or never
+ *
+ * @param completesTrace whether the event is emitted
+ * @param unsubscribe returned to the subscriber
+ */
+function tracingCompleteOf(completesTrace: boolean, unsubscribe: () => void) {
+  return (handler: TracingCompleteHandler) => {
+    if (completesTrace) {
+      handler({stream: 'stream-1', dataLossOccurred: false});
+    }
+
+    return unsubscribe;
+  };
+}
+
 describe('Trace capture observer', () => {
   let outputDir: string;
   let mockClient: ChromiumCDPFixture;
@@ -201,22 +217,46 @@ describe('Trace capture observer', () => {
     await expect(observer.onStart({}, client)).resolves.toBeUndefined();
   });
 
-  it('should fail the stop in time if Chrome never answers the end of the trace', async () => {
+  it.each([
+    {completion: 'never completes the trace', completesTrace: false},
+    {completion: 'already completed the trace', completesTrace: true},
+  ])('should fail the stop in time if Chrome never answers the end of the trace and $completion', async ({completesTrace}) => {
     vi.useFakeTimers();
     const {promise: ended, reject: rejectEnd} = Promise.withResolvers<never>();
+    const unsubscribe = vi.fn();
     mockClient.Tracing.end.mockReturnValueOnce(ended);
+    mockClient.Tracing.tracingComplete.mockImplementation(tracingCompleteOf(completesTrace, unsubscribe));
     const observer = new nativeChromiumObservers.traceCapture({outputDir});
     await observer.onStart({}, client);
 
     await Promise.all([
-      expect(observer.onStop({}, client)).rejects.toThrow('Trace was not completed in time'),
+      expect(observer.onStop({}, client)).rejects.toThrow('TraceCaptureObserver.onStop command failed: Error: Trace was not completed in time'),
       vi.advanceTimersByTimeAsync(30_000),
     ]);
 
+    expect(vi.getTimerCount()).toBe(0);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
     // The late answer must not go unhandled either, which would fail the test run
     rejectEnd(new Error('WebSocket connection closed'));
     await vi.advanceTimersByTimeAsync(0);
     await expect(observer.onStart({}, client)).resolves.toBeUndefined();
+  });
+
+  it('should fail the stop at once if the target disconnects after the trace completed but before its end is answered', async () => {
+    vi.useFakeTimers();
+    const unsubscribe = vi.fn();
+    mockClient.Tracing.end.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    mockClient.Tracing.tracingComplete.mockImplementation(tracingCompleteOf(true, unsubscribe));
+    const observer = new nativeChromiumObservers.traceCapture({outputDir});
+    await observer.onStart({}, client);
+
+    const stop = observer.onStop({}, client);
+    await vi.advanceTimersByTimeAsync(0);
+    mockClient.disconnect();
+    await expect(stop).rejects.toThrow('Target disconnected before the trace was completed');
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   it('should fail the stop at once if the target disconnects before Chrome completes the trace', async () => {
