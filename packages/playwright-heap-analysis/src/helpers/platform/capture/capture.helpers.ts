@@ -92,3 +92,16 @@ export function readHeapSnapshot(snapshotPath: string): string {
     throw captureError(`could not read heap snapshot ${snapshotPath}`, error);
   }
 }
+
+/**
+ * Delete a snapshot; a file that stays has to fail the check, as it holds the memory of the page
+ *
+ * @param snapshotPath file written by {@link writeHeapSnapshot}
+ */
+export function deleteHeapSnapshot(snapshotPath: string): void {
+  try {
+    fs.rmSync(snapshotPath, {force: true});
+  } catch (error) {
+    throw captureError(`could not delete heap snapshot ${snapshotPath}`, error);
+  }
+}

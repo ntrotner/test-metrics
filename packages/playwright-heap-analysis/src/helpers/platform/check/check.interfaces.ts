@@ -16,6 +16,11 @@ export type RetentionCheckOptions = {
    * How often the flow runs between the snapshots, 10 by default; a class fails when it grows by as many objects
    */
   repetitions?: number | undefined;
+
+  /**
+   * Keeps the heap snapshots of a passed check, which are deleted by default; those of a failed one always stay
+   */
+  keepSnapshots?: boolean | undefined;
 };
 
 /**
@@ -30,9 +35,9 @@ export type RetentionCheckResult = {
   manifestPath: string;
 
   /**
-   * Heap snapshots, which hold all data of the page
+   * Heap snapshots, which hold all data of the page; set only with `keepSnapshots`, as they are deleted otherwise
    */
-  snapshotPaths: {before: string; after: string};
+  snapshotPaths?: {before: string; after: string};
 };
 
 /**
@@ -41,5 +46,5 @@ export type RetentionCheckResult = {
 export type RetentionRun = {
   flow: () => Promise<void>;
   repetitions: number;
-  snapshotPaths: RetentionCheckResult['snapshotPaths'];
+  snapshotPaths: NonNullable<RetentionCheckResult['snapshotPaths']>;
 };

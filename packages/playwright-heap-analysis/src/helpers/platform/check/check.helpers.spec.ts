@@ -36,6 +36,20 @@ function pageReplacedDuringSecondSnapshot(): PageFixture {
   return fixture;
 }
 
+/**
+ * Refuse to delete a file that exists; removing a leftover that is not there, as before each write, still works
+ */
+function refuseDeletion(): void {
+  const {rmSync} = fs;
+  vi.spyOn(fs, 'rmSync').mockImplementation((file, options) => {
+    if (fs.existsSync(file)) {
+      throw new Error('EACCES: permission denied');
+    }
+
+    rmSync(file, options);
+  });
+}
+
 describe('Check helpers', () => {
   let directory: string;
   const outputPath = (name: string) => path.join(directory, name);
@@ -49,10 +63,21 @@ describe('Check helpers', () => {
     fs.rmSync(directory, {recursive: true, force: true});
   });
 
-  it('should return the repetitions and the files when nothing piles up', async () => {
+  it('should delete both snapshots when nothing piles up, and return no paths to them', async () => {
     const {page} = new PageFixture(new CDPSessionFixture(carts(1), carts(10)));
 
     await expect(runRetentionCheck(page, {name: 'Open the cart', async flow() {}}, outputPath)).resolves.toStrictEqual({
+      repetitions: 10,
+      manifestPath: outputPath('open-the-cart-manifest.json'),
+    });
+
+    expect(fs.readdirSync(directory)).toStrictEqual(['open-the-cart-manifest.json']);
+  });
+
+  it('should keep both snapshots and return their paths with keepSnapshots', async () => {
+    const {page} = new PageFixture(new CDPSessionFixture(carts(1), carts(10)));
+
+    await expect(runRetentionCheck(page, {name: 'Open the cart', async flow() {}, keepSnapshots: true}, outputPath)).resolves.toStrictEqual({
       repetitions: 10,
       manifestPath: outputPath('open-the-cart-manifest.json'),
       snapshotPaths: {
@@ -60,6 +85,20 @@ describe('Check helpers', () => {
         after: outputPath('open-the-cart-after.heapsnapshot'),
       },
     });
+
+    expect(fs.readdirSync(directory).toSorted()).toStrictEqual([
+      'open-the-cart-after.heapsnapshot',
+      'open-the-cart-before.heapsnapshot',
+      'open-the-cart-manifest.json',
+    ]);
+  });
+
+  it('should fail when a snapshot cannot be deleted, as it holds the memory of the page', async () => {
+    const {page} = new PageFixture(new CDPSessionFixture(carts(1), carts(1)));
+    refuseDeletion();
+
+    await expect(runRetentionCheck(page, {name: 'cart', async flow() {}}, outputPath)).rejects
+      .toStrictEqual(new Error(`could not delete heap snapshot ${outputPath('cart-before.heapsnapshot')}: EACCES: permission denied`));
   });
 
   it('should warm up once, then settle the page before each snapshot', async () => {
@@ -107,11 +146,7 @@ describe('Check helpers', () => {
       name: '../open/close <dialog>', repetitions: 3, browserVersion: 'HeadlessChrome/145.0.7632.6',
     });
     expect(fs.statSync(manifestPath).mode.toString(8)).toBe('100600');
-    expect(fs.readdirSync(directory).toSorted()).toStrictEqual([
-      'open-close-dialog-after.heapsnapshot',
-      'open-close-dialog-before.heapsnapshot',
-      'open-close-dialog-manifest.json',
-    ]);
+    expect(fs.readdirSync(directory)).toStrictEqual(['open-close-dialog-manifest.json']);
   });
 
   it.each([
@@ -136,6 +171,23 @@ describe('Check helpers', () => {
       `Snapshot before: ${outputPath('open-close-before.heapsnapshot')}`,
       `Snapshot after: ${outputPath('open-close-after.heapsnapshot')}`,
     ].join('\n')));
+  });
+
+  it('should keep both snapshots of a flow that retains objects', async () => {
+    const {page} = new PageFixture(new CDPSessionFixture(carts(1), carts(11)));
+
+    await expect(runRetentionCheck(page, {name: 'cart', async flow() {}}, outputPath)).rejects.toThrow('cart retains objects');
+
+    expect(fs.readdirSync(directory).toSorted()).toStrictEqual(['cart-after.heapsnapshot', 'cart-before.heapsnapshot', 'cart-manifest.json']);
+  });
+
+  it('should keep the snapshot it had taken when the flow fails afterwards', async () => {
+    const {page} = new PageFixture(new CDPSessionFixture(carts(1), carts(1)));
+    const flow = vi.fn(async () => {}).mockResolvedValueOnce().mockRejectedValueOnce(new Error('flow failed'));
+
+    await expect(runRetentionCheck(page, {name: 'cart', flow}, outputPath)).rejects.toThrow('flow failed');
+
+    expect(fs.readdirSync(directory)).toStrictEqual(['cart-before.heapsnapshot']);
   });
 
   it.each([
@@ -208,6 +260,8 @@ describe('Check helpers', () => {
 
     await expect(runRetentionCheck(page, {name: 'cart', async flow() {}}, outputPath)).rejects
       .toThrow('page reloaded or navigated; JS context replaced');
+
+    expect(fs.readdirSync(directory).toSorted()).toStrictEqual(['cart-after.heapsnapshot', 'cart-before.heapsnapshot']);
   });
 
   it('should say that the flow closed the page, whatever fails because of it', async () => {

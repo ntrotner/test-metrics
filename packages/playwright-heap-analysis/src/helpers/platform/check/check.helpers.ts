@@ -15,6 +15,7 @@ import {
   type RetainedObjects,
 } from '../../performance/retention-verdict/retention-verdict.interfaces';
 import {
+  deleteHeapSnapshot,
   readHeapSnapshot,
   snapshotFileMode,
   writeHeapSnapshot,
@@ -50,7 +51,7 @@ export async function expectNoRetainedObjects(page: Page, options: RetentionChec
  * @param outputPath path of a file in the output folder of the test
  */
 export async function runRetentionCheck(page: Page, options: RetentionCheckOptions, outputPath: (fileName: string) => string): Promise<RetentionCheckResult> {
-  const {name, flow, repetitions = defaultRepetitions} = options;
+  const {name, flow, repetitions = defaultRepetitions, keepSnapshots = false} = options;
   checkRepetitions(repetitions);
   if (name.trim() === '') {
     throw new Error('name must not be empty');
@@ -74,7 +75,14 @@ export async function runRetentionCheck(page: Page, options: RetentionCheckOptio
     throw new Error(`${name} retains objects:\n${report}`);
   }
 
-  return {repetitions, manifestPath, snapshotPaths};
+  if (keepSnapshots) {
+    return {repetitions, manifestPath, snapshotPaths};
+  }
+
+  // Nothing is left to look into, and the snapshots hold all data of the page
+  deleteHeapSnapshot(snapshotPaths.before);
+  deleteHeapSnapshot(snapshotPaths.after);
+  return {repetitions, manifestPath};
 }
 
 /**
