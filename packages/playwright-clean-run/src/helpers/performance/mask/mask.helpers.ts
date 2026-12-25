@@ -15,7 +15,9 @@ import {
   longRunPattern,
   maxPasses,
   pageSchemes,
+  parameterSeparatorPattern,
   pathSchemes,
+  queryStartPattern,
   secretHeaderPattern,
   secretPlaceholder,
   secretValuePattern,
@@ -105,6 +107,37 @@ export function maskUrl(url: string, appOrigins: readonly string[]): string {
 }
 
 /**
+ * Splits a match into what it is about and the punctuation of the sentence after it
+ *
+ * @param match URL or query found in a message
+ */
+function splitPunctuation(match: string): [string, string] {
+  let end = match.length;
+  while (end > 0 && trailingPunctuation.includes(match.charAt(end - 1))) {
+    end--;
+  }
+
+  return [match.slice(0, end), match.slice(end)];
+}
+
+/**
+ * Drops all parameters of a query but the last, as an unescaped space in one of them would end the URL too early.
+ * The ampersand shows that the query goes on; several queries in a line are taken for one.
+ *
+ * @param line single line of the raw text
+ */
+function joinQuery(line: string): string {
+  const separator = [...line.matchAll(parameterSeparatorPattern)].at(-1);
+  if (separator === undefined) {
+    return line;
+  }
+
+  const start = [...line.matchAll(queryStartPattern)].find(([, urlQuery, otherQuery]) => (urlQuery ?? otherQuery) !== undefined);
+  const queryIndex = start === undefined ? line.length : start.index + start[0].length;
+  return queryIndex < separator.index ? line.slice(0, queryIndex) + line.slice(separator.index + separator[0].length) : line;
+}
+
+/**
  * Masks a URL found in a message and keeps the punctuation of the sentence after it
  *
  * @param match match of `urlPattern`
@@ -116,12 +149,8 @@ function maskUrlInText(match: string, appOrigins: readonly string[]): string {
     return opaqueScheme;
   }
 
-  let end = match.length;
-  while (end > 0 && trailingPunctuation.includes(match.charAt(end - 1))) {
-    end--;
-  }
-
-  return end === 0 ? match : `${maskUrl(match.slice(0, end), appOrigins)}${match.slice(end)}`;
+  const [url, punctuation] = splitPunctuation(match);
+  return url === '' ? match : `${maskUrl(url, appOrigins)}${punctuation}`;
 }
 
 /**
@@ -136,12 +165,13 @@ function replaceOutsideUrls(text: string, pattern: RegExp, replace: (match: stri
 }
 
 /**
- * Masks the values of keys with a secret name
+ * Masks JSON web tokens, credentials and the values of keys with a secret name
  *
- * @param text text whose URLs are masked
+ * @param text raw or masked text
  */
-function maskSecretValues(text: string): string {
-  let masked = text;
+function maskSecrets(text: string): string {
+  let masked = replaceOutsideUrls(text, jwtPattern, () => jwtPlaceholder);
+  masked = replaceOutsideUrls(masked, credentialsPattern, () => secretPlaceholder);
   for (const pattern of [secretHeaderPattern, secretValuePattern]) {
     masked = replaceOutsideUrls(masked, pattern, (_match, key) => `${key}=${secretPlaceholder}`);
   }
@@ -169,11 +199,11 @@ function maskIds(text: string): string {
  * @param appOrigins origins of the tested app
  */
 function maskOnce(text: string, appOrigins: readonly string[]): string {
-  let masked = text.replaceAll(urlPattern, url => maskUrlInText(url, appOrigins));
-  masked = replaceOutsideUrls(masked, leftoverQueryPattern, () => '');
-  masked = replaceOutsideUrls(masked, jwtPattern, () => jwtPlaceholder);
-  masked = replaceOutsideUrls(masked, credentialsPattern, () => secretPlaceholder);
-  masked = maskSecretValues(masked);
+  // Secrets first, as a query may swallow the key or the quote that tells where one of them starts
+  let masked = maskSecrets(text).replaceAll(/[^\r\n]+/g, line => joinQuery(line));
+  masked = masked.replaceAll(urlPattern, url => maskUrlInText(url, appOrigins));
+  masked = replaceOutsideUrls(masked, leftoverQueryPattern, query => splitPunctuation(query)[1]);
+  masked = maskSecrets(masked);
   masked = replaceOutsideUrls(masked, emailPattern, () => emailPlaceholder);
   masked = maskIds(masked);
   return masked.trim().split(/[\r\n]/, 1).join('').replaceAll(/\s+/g, ' ').trim();
