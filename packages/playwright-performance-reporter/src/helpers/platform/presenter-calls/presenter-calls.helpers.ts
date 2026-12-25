@@ -57,14 +57,15 @@ export async function deleteFromPresenters(presenters: PresenterWriter[]): Promi
 }
 
 /**
- * Pass the violations and the skipped rules of the budgets to the presenters that take them, a failing presenter doesn't stop the others
+ * Pass the violations, the skipped and the unchecked rules of the budgets to the presenters that take them, a failing presenter doesn't stop the others
  *
  * @param presenters presenters of the reporter
- * @param evaluation violations and skipped rules
+ * @param evaluation violations, skipped and unchecked rules
  */
 export async function notifyBudgetEvaluation(presenters: PresenterWriter[], evaluation: BudgetEvaluation): Promise<void> {
   await Promise.allSettled(presenters.map(async presenter => presenter.onBudgetViolations?.(evaluation.violations)));
   await Promise.allSettled(presenters.map(async presenter => presenter.onBudgetSkipped?.(evaluation.skipped)));
+  await Promise.allSettled(presenters.map(async presenter => presenter.onBudgetUnchecked?.(evaluation.unchecked ?? [])));
 }
 
 /**

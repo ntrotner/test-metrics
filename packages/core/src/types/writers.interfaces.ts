@@ -2,6 +2,7 @@ import {
   type BudgetResolutionInput,
   type BudgetRuleResolution,
   type BudgetSkip,
+  type BudgetUnchecked,
   type BudgetViolation,
   type ResultAccumulator,
 } from '.';
@@ -38,6 +39,14 @@ export type PresenterWriter = {
    * @param skipped skipped rules, empty if every rule was checked
    */
   onBudgetSkipped?(skipped: BudgetSkip[]): Promise<void>;
+
+  /**
+   * Receive the budget rules that checked nothing or only part of the executions, before `close` is called.
+   * Only called if budgets are configured.
+   *
+   * @param unchecked unchecked and partly unchecked rules, empty if every rule was checked
+   */
+  onBudgetUnchecked?(unchecked: BudgetUnchecked[]): Promise<void>;
 
   /**
    * Resolve the baselines of relative budget rules from previous runs, before the budgets are evaluated.

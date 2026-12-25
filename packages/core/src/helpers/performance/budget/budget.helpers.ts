@@ -369,7 +369,6 @@ export function evaluateBudgetRules(samples: BudgetSample[], rules: BudgetRule[]
       Logger.warning(`Budget skipped non-numeric value of metric "${rule.metric}"`, sample.name);
     });
     if (!groups) {
-      Logger.warning(`Budget metric "${rule.metric}" was never measured for tests matching "${rule.namePattern ?? '*'}"`);
       continue;
     }
 

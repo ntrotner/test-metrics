@@ -1,4 +1,5 @@
 import {
+  type BudgetUnchecked,
   type PresenterWriter,
 } from '@test-metrics/core';
 import {
@@ -52,6 +53,33 @@ describe('presenter calls', () => {
 
       expect(onBudgetViolations).toHaveBeenCalledExactlyOnceWith(evaluation.violations);
       expect(onBudgetSkipped).toHaveBeenCalledExactlyOnceWith(evaluation.skipped);
+    });
+
+    it.each<{title: string; unchecked: BudgetUnchecked[]}>([
+      {title: 'an empty list when every rule was checked', unchecked: []},
+      {
+        title: 'the unchecked rules', unchecked: [{
+          kind: 'unchecked', reason: 'never-measured', metric: 'JSHeapUsedSize', namePattern: '*',
+        }],
+      },
+    ])('should pass $title to the presenters that take them, although one throws', async ({unchecked}) => {
+      const calls: unknown[] = [];
+      const failing: PresenterWriter = {
+        ...presenterOf(Promise.resolve(true)),
+        async onBudgetUnchecked() {
+          throw new Error('presenter failed');
+        },
+      };
+      const working: PresenterWriter = {
+        ...presenterOf(Promise.resolve(true)),
+        async onBudgetUnchecked(received) {
+          calls.push(received);
+        },
+      };
+
+      await notifyBudgetEvaluation([failing, presenterOf(Promise.resolve(true)), working], {violations: [], skipped: [], unchecked});
+
+      expect(calls).toStrictEqual([unchecked]);
     });
   });
 

@@ -3,10 +3,12 @@ import path from 'node:path';
 import process from 'node:process';
 import {
   type BudgetSkip,
+  type BudgetUnchecked,
   type BudgetViolation,
   type PresenterWriter,
   type ResultAccumulator,
   formatBudgetSkip,
+  formatBudgetUnchecked,
   formatBudgetViolation,
   percent,
 } from '@test-metrics/core';
@@ -116,6 +118,11 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
    */
   private skipped: BudgetSkip[] = [];
 
+  /**
+   * Budget rules that checked nothing or only part of the executions
+   */
+  private unchecked: BudgetUnchecked[] = [];
+
   private readonly file: ReportFile;
 
   constructor(private readonly options: MarkdownSummaryPresenterOptions) {
@@ -153,6 +160,13 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   /**
    * @inheritdoc
    */
+  public async onBudgetUnchecked(unchecked: BudgetUnchecked[]): Promise<void> {
+    this.unchecked = unchecked;
+  }
+
+  /**
+   * @inheritdoc
+   */
   public async close(): Promise<boolean> {
     return this.file.close();
   }
@@ -177,7 +191,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   }
 
   /**
-   * Render tests and steps as a table, followed by the budget violations and skipped budget rules
+   * Render tests and steps as a table, followed by the budget violations, skipped and unchecked budget rules
    *
    * @param report comparison of the run
    */
@@ -231,6 +245,16 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
       highlights.push(`${this.skipped.length} budget rule(s) skipped`);
     }
 
+    const uncheckedCount = this.unchecked.filter(({kind}) => kind === 'unchecked').length;
+    if (uncheckedCount > 0) {
+      highlights.push(`${uncheckedCount} budget rule(s) unchecked`);
+    }
+
+    const partlyUncheckedCount = this.unchecked.length - uncheckedCount;
+    if (partlyUncheckedCount > 0) {
+      highlights.push(`${partlyUncheckedCount} budget rule(s) partly unchecked`);
+    }
+
     const metadata = rows.find(({row}) => row.metadata)?.row.metadata;
     if (metadata?.['commit']) {
       highlights.push(`commit \`${metadata['commit'].slice(0, shortCommitLength)}\``);
@@ -254,7 +278,7 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
   }
 
   /**
-   * Budget violations and skipped budget rules, each only if there are any
+   * Budget violations, skipped and unchecked budget rules, each only if there are any
    */
   private renderBudgets(): string[] {
     const lines: string[] = [];
@@ -264,6 +288,11 @@ export class MarkdownSummaryPresenter implements PresenterWriter {
 
     if (this.skipped.length > 0) {
       lines.push('', '### Skipped budget rules', '', ...this.skipped.map(skip => `- ${cell(formatBudgetSkip(skip).replace(/^Budget rule skipped: /, ''))}`));
+    }
+
+    if (this.unchecked.length > 0) {
+      // Step names may come from the page or test data, so their markup is escaped
+      lines.push('', '### Unchecked budget rules', '', ...this.unchecked.map(unchecked => `- ${cell(escapeHtml(formatBudgetUnchecked(unchecked).replace(/^Budget rule /, '')))}`));
     }
 
     return lines;

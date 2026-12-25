@@ -16,6 +16,7 @@ import {
   vi,
 } from 'vitest';
 import {
+  type FullConfig,
   type FullProject,
   type FullResult,
   type Suite,
@@ -169,6 +170,18 @@ const mockTestResult: TestResult = {
 
 vi.useFakeTimers();
 vi.spyOn(globalThis, 'setInterval');
+
+const recordValue = (reporter: PlaywrightPerformanceReporter, name: string, value: number, testName = name) => {
+  const ledger = reporter['budgetLedger'];
+  ledger.nameTest(name, testName);
+  ledger.record([{
+    [name]: {
+      [testCaseParent]: {
+        name, startMetrics: [], stopMetrics: [{metric: {value}}], samplingMetrics: [], startMeasurement: 0, endMeasurement: 0,
+      },
+    },
+  }]);
+};
 
 describe('Playwright Performance Reporter', () => {
   let options: Options;
@@ -749,7 +762,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should fail the run on violation', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+      recordValue(reporter, 'X', 10);
       const result = buildResult('passed');
 
       expect(await reporter.onEnd(result)).toStrictEqual({status: 'failed'});
@@ -759,7 +772,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should keep the run passing when budgets are satisfied', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 50}]});
-      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+      recordValue(reporter, 'X', 10);
       const result = buildResult('passed');
 
       expect(await reporter.onEnd(result)).toStrictEqual({status: 'passed'});
@@ -774,7 +787,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should only warn on violation with onViolation warn', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}], onViolation: 'warn'});
-      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+      recordValue(reporter, 'X', 10);
       const result = buildResult('passed');
 
       await reporter.onEnd(result);
@@ -785,7 +798,7 @@ describe('Playwright Performance Reporter', () => {
 
     it('should not override an interrupted run', async () => {
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+      recordValue(reporter, 'X', 10);
       const result = buildResult('interrupted');
 
       await reporter.onEnd(result);
@@ -796,7 +809,7 @@ describe('Playwright Performance Reporter', () => {
     it('should enforce budgets when closing presenters fails', async () => {
       presenter.close.mockRejectedValue(new Error('close failed'));
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+      recordValue(reporter, 'X', 10);
       const result = buildResult('passed');
 
       expect(await reporter.onEnd(result)).toStrictEqual({status: 'failed'});
@@ -806,7 +819,7 @@ describe('Playwright Performance Reporter', () => {
     it('should delete reports on violation when deleteOnFailure is enabled', async () => {
       options.deleteOnFailure = true;
       const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-      reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+      recordValue(reporter, 'X', 10);
 
       await reporter.onEnd(buildResult('passed'));
 
@@ -823,7 +836,7 @@ describe('Playwright Performance Reporter', () => {
       it('should annotate a failing violation as an error by default on GitHub Actions and still fail the run', async () => {
         vi.stubEnv('GITHUB_ACTIONS', 'true');
         const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-        reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+        recordValue(reporter, 'X', 10);
 
         expect({result: await reporter.onEnd(buildResult('passed')), annotations: rawSpy.mock.calls}).toStrictEqual({
           result: {status: 'failed'},
@@ -837,7 +850,7 @@ describe('Playwright Performance Reporter', () => {
       ])('should not annotate by default with GITHUB_ACTIONS %s', async (_, githubActions) => {
         vi.stubEnv('GITHUB_ACTIONS', githubActions);
         const reporter = createReporter({rules: [{metric: 'value', max: 5}]});
-        reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+        recordValue(reporter, 'X', 10);
 
         await reporter.onEnd(buildResult('passed'));
 
@@ -847,7 +860,7 @@ describe('Playwright Performance Reporter', () => {
       it('should not annotate on GitHub Actions with annotate false', async () => {
         vi.stubEnv('GITHUB_ACTIONS', 'true');
         const reporter = createReporter({rules: [{metric: 'value', max: 5}], annotate: false});
-        reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+        recordValue(reporter, 'X', 10);
 
         await reporter.onEnd(buildResult('passed'));
 
@@ -857,7 +870,7 @@ describe('Playwright Performance Reporter', () => {
       it('should annotate a violation as a warning with onViolation warn and keep the run passing', async () => {
         vi.stubEnv('GITHUB_ACTIONS', 'true');
         const reporter = createReporter({rules: [{metric: 'value', max: 5}], onViolation: 'warn'});
-        reporter['budgetLedger']['samples'].push({name: 'X', metric: {value: 10}});
+        recordValue(reporter, 'X', 10);
 
         expect({result: await reporter.onEnd(buildResult('passed')), annotations: rawSpy.mock.calls}).toStrictEqual({
           result: {status: 'passed'},
@@ -868,7 +881,7 @@ describe('Playwright Performance Reporter', () => {
       it('should annotate a skipped relative rule as a notice on GitHub Actions', async () => {
         vi.stubEnv('GITHUB_ACTIONS', 'true');
         const reporter = createReporter({rules: [{metric: 'value', relative: {max: 0.1}}]});
-        reporter['budgetLedger']['samples'].push({name: 'X', testName: 'T', metric: {value: 12}});
+        recordValue(reporter, 'X', 12, 'T');
 
         expect({result: await reporter.onEnd(buildResult('passed')), annotations: rawSpy.mock.calls}).toStrictEqual({
           result: {status: 'passed'},
@@ -920,7 +933,7 @@ describe('Playwright Performance Reporter', () => {
         const reporter = new PlaywrightPerformanceReporter({
           ...options, presenters: [resolver], budgets: {rules: [relativeRule, {metric: 'value', max: 100}], onViolation},
         });
-        reporter['budgetLedger']['samples'].push({name: 'X', testName: 'T', metric: {value: 12}});
+        recordValue(reporter, 'X', 12, 'T');
         return {reporter, resolver, calls};
       };
 
@@ -986,7 +999,7 @@ describe('Playwright Performance Reporter', () => {
         const onBudgetSkipped = vi.fn(async () => {});
         const reporter = createReporter({rules: [relativeRule, {metric: 'value', max: 5}]});
         Object.assign(presenter, {onBudgetSkipped});
-        reporter['budgetLedger']['samples'].push({name: 'X', testName: 'T', metric: {value: 12}});
+        recordValue(reporter, 'X', 12, 'T');
 
         expect(await reporter.onEnd(buildResult('passed'))).toStrictEqual({status: 'failed'});
         expect(onBudgetSkipped).toHaveBeenCalledWith([expect.objectContaining({
@@ -999,7 +1012,7 @@ describe('Playwright Performance Reporter', () => {
         const {reporter, resolver, calls} = createResolvingReporter(async () => {
           throw new Error('history unreadable');
         });
-        reporter['budgetLedger']['samples'].push({name: 'Y', metric: {value: 200}});
+        recordValue(reporter, 'Y', 200);
 
         expect(await reporter.onEnd(buildResult('passed'))).toStrictEqual({status: 'failed'});
         expect(calls).toStrictEqual(['resolve', 'violations', 'skipped', 'close']);
@@ -1194,6 +1207,85 @@ describe('Playwright Performance Reporter', () => {
       expect(reporter['budgetLedger']['samples']).toStrictEqual([{name: 'a', testName: 'title > path', metric: {largestContentfulPaint: 1000}}]);
     });
 
+    const render = (stepId: string, ...stopMetrics: Array<Record<string, number>>) => ({
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- id of the test case
+      '1f': {
+        [stepId]: {
+          name: 'Render', startMetrics: [], stopMetrics: stopMetrics.map(metric => ({metric})), samplingMetrics: [], startMeasurement: 0, endMeasurement: 0, endMeasurementOffset: 1,
+        },
+      },
+    });
+
+    it.each([
+      ['a never-measured metric', [render('render-1', {other: 1})], 'unchecked: metric "value" of tests matching "*": the matching tests and steps never measured it'],
+      [
+        'one of several executions without the metric',
+        [render('render-1', {value: 1}, {other: 2}), render('render-2', {other: 3})],
+        'partly unchecked: metric "value" of tests matching "*": 1 of 2 execution(s) without a value (tests: "title > path > Render")',
+      ],
+      [
+        'one of several executions that share a step id without the metric',
+        [render('render-1', {value: 1}), render('render-1', {other: 3})],
+        'partly unchecked: metric "value" of tests matching "*": 1 of 2 execution(s) without a value (tests: "title > path > Render")',
+      ],
+      [
+        'an execution with empty stopMetrics',
+        [render('render-1', {value: 1}), render('render-2')],
+        'partly unchecked: metric "value" of tests matching "*": 1 of 2 execution(s) without a value (tests: "title > path > Render")',
+      ],
+    ])('should annotate %s and keep the run passing', async (_, chunks, message) => {
+      vi.stubEnv('GITHUB_ACTIONS', 'true');
+      vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+      const rawSpy = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
+      const uncheckedReporter = new PlaywrightPerformanceReporter({
+        ...options, mode: 'fixture', presenters: [presenter], budgets: {rules: [{metric: 'value', max: 100}]},
+      });
+
+      await uncheckedReporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify(chunks)));
+      const {status} = await uncheckedReporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
+
+      expect({status, chunksWritten: presenter.write.mock.calls.length, annotations: rawSpy.mock.calls.flat()}).toStrictEqual({
+        status: 'passed',
+        chunksWritten: chunks.length,
+        annotations: [`::notice title=Budget not checked::Budget rule ${message}`],
+      });
+    });
+
+    it.each<[string, FullConfig['shard'], number[], {status: FullResult['status']; level: string}]>([
+      ['fail an unsharded run', null, [1], {status: 'failed', level: 'error'}],
+      ['pass the only shard of a run', {current: 1, total: 1}, [1], {status: 'passed', level: 'notice'}],
+      ['pass a shard of a run', {current: 2, total: 3}, [1], {status: 'passed', level: 'notice'}],
+      ['pass a run in which no test ended', null, [], {status: 'passed', level: 'notice'}],
+    ])('should %s on an unchecked rule with onUnchecked fail', async (_, shard, valuesOfTests, expected) => {
+      vi.stubEnv('GITHUB_ACTIONS', 'true');
+      vi.spyOn(Logger, 'error').mockImplementation(() => {});
+      vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+      const rawSpy = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
+      const failingReporter = new PlaywrightPerformanceReporter({
+        ...options, mode: 'fixture', presenters: [presenter], budgets: {rules: [{metric: 'value', max: 100, namePattern: 'renamed'}], onUnchecked: 'fail'},
+      });
+
+      failingReporter.onBegin(new FullConfigFixture(shard).config, mockSuite);
+      await Promise.all(valuesOfTests.map(async value => failingReporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify([chunk('a', value)])))));
+      const {status} = await failingReporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
+
+      expect({status, annotations: rawSpy.mock.calls.flat()}).toStrictEqual({
+        status: expected.status,
+        annotations: [`::${expected.level} title=Budget not checked::Budget rule unchecked: metric "value" of tests matching "renamed": no measured test or step matched the pattern`],
+      });
+    });
+
+    it.each(['timedout', 'interrupted', 'failed'] as const)('should keep the status %s on an unchecked rule with onUnchecked fail', async runStatus => {
+      vi.spyOn(Logger, 'error').mockImplementation(() => {});
+      const failingReporter = new PlaywrightPerformanceReporter({
+        ...options, mode: 'fixture', presenters: [presenter], budgets: {rules: [{metric: 'missing', max: 100}], onUnchecked: 'fail'},
+      });
+
+      await failingReporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify([chunk('a', 1)])));
+
+      await expect(failingReporter.onEnd({status: runStatus, startTime: new Date(0), duration: 0})).resolves.toStrictEqual({status: runStatus});
+    });
+
     it('should ignore tests without measurements and log invalid ones', async () => {
       const errorSpy = vi.spyOn(Logger, 'error').mockImplementation(() => {});
 
@@ -1372,7 +1464,7 @@ describe('Playwright Performance Reporter', () => {
       const reporter = new PlaywrightPerformanceReporter({
         ...options, presenters: [presenter, withoutHook], budgets: {rules: [{metric: 'value', max: 1}]},
       });
-      reporter['budgetLedger']['samples'].push({name: 'step', metric: {value: 2}});
+      recordValue(reporter, 'step', 2);
 
       await reporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
 

@@ -234,7 +234,7 @@ The options are the second element of the reporter tuple: `['playwright-performa
 | `browsers`        | `BrowserOptions`    | yes      | none                                                             | Observers per browser and hook. See below.                                                                                                                                                  |
 | `deleteOnFailure` | `boolean`           | yes      | none                                                             | If the Playwright run status is not `passed`, call `delete()` on every presenter. This removes the generated files.                                                                         |
 | `presenters`      | `PresenterWriter[]` | no       | one `jsonChunkPresenter` writing `./performance-report-<epochMs>.json` | Output writers. Every chunk is sent to every presenter.                                                                                                                                     |
-| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics. A violation fails the run by default, and on GitHub Actions it's also written as an annotation (`annotate`). See [Budgets](#budgets).                                                           |
+| `budgets`         | `BudgetOptions`     | no       | none (purely passive)                                            | Performance budgets checked against the final (`onStop`) metrics. A violation fails the run by default, a rule that checked nothing only with `onUnchecked: 'fail'`, and on GitHub Actions both are also written as annotations (`annotate`). See [Budgets](#budgets).                                                           |
 | `maxListeners`    | `number`            | no       | Node default (`10`)                                              | Sets `EventEmitter.setMaxListeners()` globally. Raise it if many presenters cause a `MaxListenersExceededWarning`. `0` removes the limit.                                                  |
 | `debuggingPort`   | `{perWorker: boolean; base?: number}` | no | one port from `launchOptions.args` | With `perWorker: true`, each test is measured on port `base + parallelIndex` of its worker. `base` defaults to the port in `launchOptions.args`, or `9222`. See [Multiple workers](#multiple-workers). |
 | `mode`            | `'port' \| 'fixture'` | no | `'port'` | `fixture`: tests are measured inside their worker by `withPerformance` of `playwright-performance-reporter/worker`, and the reporter only writes the attached measurements. See [Fixture mode](#fixture-mode). |
@@ -352,7 +352,7 @@ export default defineConfig({
 - Measurements are awaited: a step starts after its start metrics are taken, and ends after its stop metrics are taken. This removes the drift of the port mode, but adds the measurement time to the test duration.
 - Every page of the test's browser context is measured, also pages opened later. `onTest` stop metrics are taken before the context closes, so they contain data, unlike in port mode.
 - Only Chromium has CDP sessions. Tests of other browsers run unmeasured.
-- Sharding: run the shards with `--reporter=blob`, then `npx playwright merge-reports --config playwright.config.ts ./blob-report`. The blob reports keep the attachments, so the presenters and budgets run once during the merge and write one unsharded run. The shard records and `playwright-performance-reporter merge` are for the port mode, see [Sharding](#sharding).
+- Sharding: run the shards with `--reporter=blob`, then `npx playwright merge-reports --config playwright.config.ts ./blob-report`. The blob reports keep the attachments, so the presenters and budgets run once during the merge and write one unsharded run. The merge itself always exits with 0, also on a budget violation (seen with Playwright 1.58.2). The shard records and `playwright-performance-reporter merge` are for the port mode, see [Sharding](#sharding).
 - `deleteOnFailure`, budgets and all presenters work as in port mode. The measurements are also visible as an attachment named `playwright-performance-reporter` in Playwright's HTML report.
 - `playwright-performance-reporter/fixture` still resolves to `playwright-performance-reporter/worker`, but is deprecated.
 - A runnable setup is in [`example/playwright.fixture-mode.config.ts`](example/playwright.fixture-mode.config.ts) (`cd example && pnpm run test:fixture-mode`).
@@ -544,6 +544,7 @@ const PlaywrightPerformanceReporterOptions: Options = {
   ...
   budgets: {
     onViolation: 'fail', // default, use 'warn' to only log violations
+    onUnchecked: 'warn', // default, use 'fail' to also fail the run if a rule checked nothing
     annotate: 'auto', // default, use false to write no GitHub Actions annotations
     rules: [
       {metric: 'largestContentfulPaint', max: 2500},
@@ -564,8 +565,8 @@ const PlaywrightPerformanceReporterOptions: Options = {
 - `namePattern`: glob matched against the name of the test or step (default `*`). A test is named by its title path, e.g. `" > chromium > profile.spec.ts > Profile"`, a step only by its title, e.g. `"Open profile"`
 
 A violation is logged as `Budget violation: metric "largestContentfulPaint" = 3120.5 > 2500 (ms) (test: "...")`.
-Invalid rules throw when the reporter is created. A metric that was never measured only logs a warning, so make sure
-the observer emitting it is registered in `onTest` or `onTestStep`. Sampling metrics are not evaluated.
+Invalid rules throw when the reporter is created. A rule that checked nothing, e.g. as the observer
+emitting its metric is not registered in `onTest` or `onTestStep`, logs a warning or fails the run, see [Unchecked rules](#unchecked-rules). Sampling metrics are not evaluated.
 Every retry is evaluated as well, and with `deleteOnFailure: true` a violation deletes the report like any other failure.
 A runnable failing budget is in [`example/playwright.budget-failure.config.ts`](example/playwright.budget-failure.config.ts) with the options in [`example/performance-options.budget-failure.ts`](example/performance-options.budget-failure.ts) (`cd example && pnpm run test:budget-failure`): its test passes, but `JSHeapUsedSize` above 1 byte fails the run, and so does a [relative budget](#relative-budgets) against three past runs committed to the repository.
 
@@ -608,24 +609,65 @@ Values are compared in the native unit of the metric:
 | Other `*Duration` / `*Time` of `allPerformanceMetrics`, e.g. `ScriptDuration`, `TaskDuration` | seconds |
 | Everything else, e.g. `Nodes`, `totalNetworkRequests` | count |
 
+##### Unchecked rules
+
+A rule can pass because it checked nothing, e.g. after a step was renamed, a metric misspelled or an observer removed. The reporter compares every rule with the executions of the run and reports what it did not check, one line per rule in the log, as [annotations](#annotations-on-github-actions) and under *Unchecked budget rules* of [`markdownSummaryPresenter`](#markdownsummarypresenter). An execution is one finished measurement of a test or step; repeats and retries count separately.
+
+- **Unchecked**: no execution has a value for the rule. The message says why:
+
+  | Message ends with | Reason | Usual cause |
+  |---|---|---|
+  | `no measured test or step matched the pattern` | `no-match` | A renamed test or step, a wrong `namePattern`, a test that did not run |
+  | `the matching tests and steps never measured it` | `never-measured` | A misspelled metric, an observer missing in `onTest` or `onTestStep` |
+  | `every measured value was non-numeric` | `non-numeric` | A metric that is a string, `NaN` or infinite |
+
+- **Partly unchecked**: the same test or step has a value in some executions and none in others. The message counts the executions of the affected tests and steps and names at most three of them.
+
+```text
+Budget rule unchecked: metric "largestContentfulPaint" of tests matching "*": the matching tests and steps never measured it
+Budget rule partly unchecked: metric "largestContentfulPaint" p75 of tests matching "Open*": 1 of 2 execution(s) without a value (tests: "Profile > Open profile")
+```
+
+`onUnchecked` decides what an unchecked rule does to the run, independent of `onViolation`:
+
+- `'warn'` (default) only reports it, the result of the run stays the same.
+- `'fail'` also sets the status of the run to `failed`, and the log line and the annotation are errors. A partly unchecked rule never fails the run. A relative rule that only lacks a baseline is skipped, not unchecked, and doesn't fail it either.
+
+What to know before setting `'fail'`:
+
+- **Filtered runs can fail.** With `--grep`, `--project` or a single file, the rules of the tests left out are unchecked. Set `onUnchecked` to `'warn'` for such runs. A run in which no test ended, e.g. with `--list`, reports the rules but doesn't fail.
+- **Shards never fail on it.** A run with `--shard`, also `--shard=1/1`, only warns, as another shard may check the rule. In port mode, evaluate the whole run with [`mergeShards()`](#sharding): it logs, annotates and returns the unchecked rules and fails nothing itself, whatever `onUnchecked` says. With `allowPartial`, the rules of the missing shards can be unchecked. The `merge` command has no budgets.
+- **Playwright's `merge-reports` exits with 0.** In fixture mode the budgets are evaluated once during `npx playwright merge-reports`, which logs violations and unchecked rules as errors but ignores the status a reporter sets (seen with Playwright 1.58.2). Read the log or the Markdown summary there.
+
+What is not reported:
+
+- A test or step that never has the metric while others matching the rule do, as `*` also matches steps that legitimately never measure it. This includes a metric lost in the only execution of a test or step: with a broad pattern such as `*` and without repeats or retries, it is not reported. Write one rule with an exact `namePattern` for every test or step that has to be checked.
+- Executions that never stopped, e.g. of a step cut off by a crash, and tests without a connected browser: they are not counted.
+- In the merged run of `mergeShards()`, the retries of a test count as one execution of the test, and a sampled step whose final measurement returned nothing is not counted.
+
+[`example/playwright.budget-unchecked.config.ts`](example/playwright.budget-unchecked.config.ts) always fails on an unchecked rule, [`example/playwright.budget-partial.config.ts`](example/playwright.budget-partial.config.ts) reports a partly unchecked one and passes.
+
 ##### Annotations on GitHub Actions
 
-On GitHub Actions, budget violations and skipped rules also show up as annotations of the run, next to Playwright's own failures. With `annotate: 'auto'` (the default), the reporter writes them when the environment variable `GITHUB_ACTIONS` is exactly `'true'`, which GitHub Actions sets on every run. `annotate: false` turns them off. Outside GitHub Actions nothing changes.
+On GitHub Actions, budget violations, skipped and [unchecked](#unchecked-rules) rules also show up as annotations of the run, next to Playwright's own failures. With `annotate: 'auto'` (the default), the reporter writes them when the environment variable `GITHUB_ACTIONS` is exactly `'true'`, which GitHub Actions sets on every run. `annotate: false` turns them off. Outside GitHub Actions nothing changes.
 
-At the end of the run, after the `Budget violation` and `Budget rule skipped` log lines, the reporter prints one workflow command per violation and per skipped rule to stdout, without the log prefix. The message is the text of the log line:
+At the end of the run, after the log lines of the budgets, the reporter prints one workflow command per violation, skipped rule and unchecked rule to stdout, in this order, without the log prefix. The message is the text of the log line:
 
 | Event | Workflow command |
 |---|---|
 | Violation, `onViolation: 'fail'` (default) | `::error title=Budget violation::<message>` |
 | Violation, `onViolation: 'warn'` | `::warning title=Budget violation::<message>` |
 | Skipped rule | `::notice title=Budget skipped::<message>` |
+| Unchecked rule, `onUnchecked: 'warn'` (default) or a run it can't fail, e.g. a shard | `::notice title=Budget not checked::<message>` |
+| Unchecked rule, `onUnchecked: 'fail'` | `::error title=Budget not checked::<message>` |
+| Partly unchecked rule | `::notice title=Budget not checked::<message>` |
 
 ```text
 ::error title=Budget violation::Budget violation: metric "JSHeapUsedSize" = 9437184 > 1 (bytes) (test: "Render the page")
 ```
 
 - The message escapes `%` as `%25`, a carriage return as `%0D` and a line feed as `%0A`, in that order, so a test name with a line break can't start a second command. In the log, a relative violation therefore reads `50%25 allowed`, and GitHub shows `50% allowed`. The title additionally escapes `:` as `%3A` and `,` as `%2C`; a `:` in the message stays as it is.
-- Annotations don't change the result of the run, the log lines or the Markdown summary. Without budgets, without violations and skips, or when the evaluation fails, no annotation is written.
+- Annotations don't change the result of the run, the log lines or the Markdown summary. Without budgets, without violations, skipped and unchecked rules, or when the evaluation fails, no annotation is written.
 - GitHub shows at most 10 annotations of each level per step and 50 per job, and drops the rest without a notice (limits as documented in the [problem matchers of actions/toolkit](https://github.com/actions/toolkit/blob/main/docs/problem-matchers.md#limitations), not in GitHub's own docs). The log lines and [`markdownSummaryPresenter`](#markdownsummarypresenter) remain the full record.
 - Budgets are evaluated once after all tests, so the annotations belong to the run, not to a file or line of a spec.
 
@@ -929,7 +971,7 @@ Example output:
 | Open profile | 1.93 s | 1.62 s | 482 ms | 10.7 MB | – | 🔴 regressed (+23 % LCP) |
 ```
 
-Budget violations are listed below the table if `budgets` are configured, followed by *Skipped budget rules*, the [relative budgets](#relative-budgets) or their tests and steps without a baseline. Skips are counted separately and don't change the result of the run. Presenters receive them through the optional `onBudgetViolations(violations)` and `onBudgetSkipped(skipped)` of `PresenterWriter`, which are called before `close`.
+Budget violations are listed below the table if `budgets` are configured, followed by *Skipped budget rules*, the [relative budgets](#relative-budgets) or their tests and steps without a baseline, and *Unchecked budget rules*, the [rules that checked nothing or only part of the executions](#unchecked-rules). Each of the two is only there if it has rules, and the line above the table then counts them as `N budget rule(s) skipped`, `N budget rule(s) unchecked` and `N budget rule(s) partly unchecked`. Presenters receive them through the optional `onBudgetViolations(violations)`, `onBudgetSkipped(skipped)` and `onBudgetUnchecked(unchecked)` of `PresenterWriter`, which are called before `close`.
 
 #### `junitPresenter`
 
@@ -953,7 +995,7 @@ The file holds one `<testsuites>` with one `<testsuite>` (`tests`, `failures`, `
 
 - **Testcases**: every test is a testcase with `classname` and `name` set to its title path, e.g. `chromium > example.spec.ts > Navigate GitHub profile tabs`; every step is a testcase with the test as `classname` and the step title as `name`. The duration is the first `<property>` (raw milliseconds) and the first line of `<system-out>`, followed by the selected metrics, raw in `<properties>` and formatted in `<system-out>`.
 - **Names**: a name is unique per `classname`, as GitLab requires. A repeat of `repeatEach` is `<title> (repeat n)`, and its steps use that name as `classname`; a step title used twice in one test becomes `<step> (2)`, any other clash `<name> (2)`, `<name> (3)`, ... The first keeps the plain name. A step whose test wasn't measured has the `classname` `(unknown test)`. Dashboards track tests by these names, so they stay stable across runs.
-- **Budget violations**: with `violationsAs: 'failure'` every violation becomes a `<failure message="..." type="BudgetViolation">` of each testcase whose title is the name of the violation, with the line of the log as message and text. A violation that matches no testcase goes to a testcase named `Budget`. `failures` counts the testcases with at least one failure, so a run without budgets has `failures="0"`. *Skipped budget rules* (`onBudgetSkipped`) are not written.
+- **Budget violations**: with `violationsAs: 'failure'` every violation becomes a `<failure message="..." type="BudgetViolation">` of each testcase whose title is the name of the violation, with the line of the log as message and text. A violation that matches no testcase goes to a testcase named `Budget`. `failures` counts the testcases with at least one failure, so a run without budgets has `failures="0"`. Skipped and unchecked budget rules (`onBudgetSkipped`, `onBudgetUnchecked`) are not written.
 
 > **Note:** With `violationsAs: 'failure'` a test that Playwright passed shows up as failed in the test report of the CI if it breaks a budget. Use `violationsAs: 'system-out'` to keep the test green there and still read the violations in its output. The pass or fail of the Playwright test itself is not part of the file. The format follows what GitLab documents and what Playwright's `junit` reporter writes; Jenkins and Azure DevOps were not verified.
 
@@ -1089,7 +1131,7 @@ Exit codes: `0` merged, `1` the shards cannot be merged, `2` wrong usage or an u
 | `conditions-mismatch` | The shards ran under different [conditions](#conditions). Different hardware is not detected, so run every shard on the same runner type. |
 | `history-overlap` | `--history` lies inside a shard folder. |
 
-The merged comparison uses the defaults of `comparisonPresenter`, so its `requiredMetrics` need `allPerformanceMetrics`, `networkActivity` and `cpuProfiler` in the shards; otherwise it reports `invalid-current-run`. The `merge` command evaluates no budgets. The same merge is available as `mergeShards()`, which also evaluates `budgets` on the merged run, [relative ones](#relative-budgets) against `historyDir`, logs and, with `annotate`, annotates them on GitHub Actions like the reporter, and returns the violations instead of failing:
+The merged comparison uses the defaults of `comparisonPresenter`, so its `requiredMetrics` need `allPerformanceMetrics`, `networkActivity` and `cpuProfiler` in the shards; otherwise it reports `invalid-current-run`. The `merge` command evaluates no budgets. The same merge is available as `mergeShards()`, which also evaluates `budgets` on the merged run, [relative ones](#relative-budgets) against `historyDir`, logs and, with `annotate`, annotates them on GitHub Actions like the reporter, and returns the violations, the skipped and the [unchecked rules](#unchecked-rules) instead of failing, whatever `onViolation` and `onUnchecked` say:
 
 ```ts
 import {mergeShards, MergeShardsError} from 'playwright-performance-reporter';
@@ -1101,8 +1143,9 @@ try {
     outDir: 'merged',
     budgets: {rules: [{metric: 'largestContentfulPaint', relative: {max: 0.1}}]},
   });
-  // {total: 2, present: [1, 2], missing: [], partial: false, written: [...], budgets: {violations, skipped}}
-  if ((result.budgets?.violations.length ?? 0) > 0) {
+  // {total: 2, present: [1, 2], missing: [], partial: false, written: [...], budgets: {violations, skipped, unchecked}}
+  const checkedNothing = result.budgets?.unchecked?.some(({kind}) => kind === 'unchecked') ?? false;
+  if (checkedNothing || (result.budgets?.violations.length ?? 0) > 0) {
     process.exitCode = 1;
   }
 } catch (error) {
@@ -1113,7 +1156,7 @@ try {
 }
 ```
 
-`mergeShards` takes `dirs`, `allowPartial`, `outDir`, `historyDir`, `historyFolder`, `aggregateFile`, `summaryFile`, `githubStepSummary` (default `true`) and `budgets`. Static budgets keep working in every shard; relative budgets of a shard only see that shard's history, so evaluate them on the merged run with `mergeShards()`. A runnable setup is [`example/playwright.shard.config.ts`](example/playwright.shard.config.ts) (`cd example && pnpm run test:shard && pnpm run merge:shard`). The GitHub Actions workflow is under [Sharded run](#sharded-run).
+`mergeShards` takes `dirs`, `allowPartial`, `outDir`, `historyDir`, `historyFolder`, `aggregateFile`, `summaryFile`, `githubStepSummary` (default `true`) and `budgets`. Static budgets keep working in every shard; relative budgets of a shard only see that shard's history, so evaluate them on the merged run with `mergeShards()`. A shard never fails on a rule that checked nothing, even with `onUnchecked: 'fail'`, as another shard may check it. A runnable setup is [`example/playwright.shard.config.ts`](example/playwright.shard.config.ts) (`cd example && pnpm run test:shard && pnpm run merge:shard`). The GitHub Actions workflow is under [Sharded run](#sharded-run).
 
 #### GitHub Actions
 
@@ -1165,7 +1208,7 @@ jobs:
 
 Run the same runner type for every run, as the comparison is only meaningful on similar machines. The `metadata` of every run records the machine. Jobs that push at the same time rebase their records onto each other, see [History store](#history-store); with `concurrency` on the workflow they run one after another instead.
 
-Budget violations and skipped budget rules of this job also appear as annotations of the run, see [Annotations on GitHub Actions](#annotations-on-github-actions); `budgets: {annotate: false}` turns them off.
+Budget violations, skipped and unchecked budget rules of this job also appear as annotations of the run, see [Annotations on GitHub Actions](#annotations-on-github-actions); `budgets: {annotate: false}` turns them off.
 
 #### `otlpPresenter`
 
@@ -1270,7 +1313,7 @@ jobs:
 
 - `download-artifact` puts every artifact into its own folder, `shards/performance-shard-<n>/`, which is one shard folder of the merge.
 - The merge fails with exit code 1 when a shard is missing, e.g. as its job failed before the upload. Add `--allow-partial` only if a partial run should still be reported; it never becomes a baseline.
-- The `merge` command evaluates no budgets. For [relative budgets](#relative-budgets) on the merged run, replace its step with a script that calls `mergeShards()` of [Sharding](#sharding) with the same folders, `historyDir: 'performance-history'`, `outDir: 'merged'` and your `budgets`, and sets `process.exitCode = 1` on violations.
+- The `merge` command evaluates no budgets. For [relative budgets](#relative-budgets) on the merged run, replace its step with a script that calls `mergeShards()` of [Sharding](#sharding) with the same folders, `historyDir: 'performance-history'`, `outDir: 'merged'` and your `budgets`, and sets `process.exitCode = 1` on violations and, if you want, on unchecked rules.
 - Use the same runner type and the same total in every run, so the merged runs are comparable.
 - A rerun keeps `GITHUB_RUN_ID`. If two outputs of one shard reach the merge, it fails with `duplicate-shard`, and two records of one shard in a history exclude their group (`Duplicate shard 2/3 of ciRunId ...`). Merge only the latest output of every shard. A repeated merge of the same run overwrites its merged record.
 
@@ -1654,7 +1697,7 @@ Budgets, comparison, Markdown summary, statistics, timeline, chart and waterfall
 
 #### Custom presenter
 
-Implement `PresenterWriter`. `write` is called for every chunk, `close` once when the run ends, and `delete` after `close` if the run failed and `deleteOnFailure` is `true`. The optional `onBudgetViolations(violations)` and `onBudgetSkipped(skipped)` are called before `close` when `budgets` are configured. The optional `resolveBudgetRules({rules, samples, condition})` resolves the baselines of [relative budgets](#relative-budgets) before they are evaluated; the reporter uses the first presenter that implements it, which is `comparisonPresenter` among the built-in ones.
+Implement `PresenterWriter`. `write` is called for every chunk, `close` once when the run ends, and `delete` after `close` if the run failed and `deleteOnFailure` is `true`. The optional `onBudgetViolations(violations)`, `onBudgetSkipped(skipped)` and `onBudgetUnchecked(unchecked)` are called before `close` when `budgets` are configured, with an empty list if there is nothing to report. `BudgetUnchecked` has the `metric`, `namePattern` and `aggregate` of the rule and either `kind: 'unchecked'` with a `reason`, or `kind: 'partly-unchecked'` with `executions`, `uncheckedExecutions` and all affected `identities`, see [Unchecked rules](#unchecked-rules). The optional `resolveBudgetRules({rules, samples, condition})` resolves the baselines of [relative budgets](#relative-budgets) before they are evaluated; the reporter uses the first presenter that implements it, which is `comparisonPresenter` among the built-in ones.
 
 ```ts
 import fs from 'node:fs';
@@ -1854,7 +1897,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | `pnpm run typecheck`           | `tsc --noEmit` over all packages and their specs, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (`tsconfig.json`) |
 | `pnpm test`                    | `test:unit`, then `test:e2e`                                    |
 | `pnpm run test:unit`           | Vitest with coverage (`vitest.config.ts`), then the specs of `scripts/` and `packages/*/e2e/` (`node --test`), one of which checks the zones of this repository like `pnpm run lint`; `pnpm run test:watch` runs Vitest in watch mode |
-| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). It validates the JSON reports and history records of every config and of the merged shards against the schemas of the packed tarball. `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes. `playwright.shard.config.ts` runs as `--shard=1/2` and `--shard=2/2`, is merged by the packed `playwright-performance-reporter merge`, and passes only if the merge has every test of both shards, and `playwright.history-store.config.ts` only if its second run, without the local history, finds the first as its baseline. `playwright.app-state.config.ts` passes only if its report shows the seeded change of `features.newCheckout`. The main config has to write `event-logs/step*.json` files of `{kind, text}` entries that together hold all four kinds. Then runs the e2e suites of `playwright-heap-analysis` and `playwright-clean-run`, see the next rows |
+| `pnpm run test:e2e`            | Pack the reporter, install the tarball with the reporter's `@playwright/test` into `example/.e2e/` and run the example configs (needs network, never cached). It validates the JSON reports and history records of every config and of the merged shards against the schemas of the packed tarball. `playwright.budget-failure.config.ts` passes only if its static and relative budgets fail the run while its test passes, and `playwright.budget-unchecked.config.ts` only if its unchecked rule does. `playwright.budget-partial.config.ts` and `playwright.budget-clean.config.ts` have to pass, the first with the notice of its partly unchecked rule, the second without any message about an unchecked rule. `playwright.shard.config.ts` runs as `--shard=1/2` and `--shard=2/2`, is merged by the packed `playwright-performance-reporter merge`, and passes only if the merge has every test of both shards, and `playwright.history-store.config.ts` only if its second run, without the local history, finds the first as its baseline. `playwright.app-state.config.ts` passes only if its report shows the seeded change of `features.newCheckout`. The main config has to write `event-logs/step*.json` files of `{kind, text}` entries that together hold all four kinds. Then runs the e2e suites of `playwright-heap-analysis` and `playwright-clean-run`, see the next rows |
 | `pnpm --filter playwright-heap-analysis run test:e2e` | Pack `playwright-heap-analysis`, install the tarball into a temporary folder outside the workspace and run `e2e/heap.spec.ts` there: the seeded leaks and the reload have to fail for the stated reason, all other cases have to pass and leave no snapshot unless they keep it. Flags: `--repeat-each=<n>`, `--playwright-version=<version>` (or `latest`) and `--with-deps`. A failed run keeps its folder, with the snapshots of the checks that failed or keep them |
 | `pnpm --filter playwright-clean-run run test:e2e` | Pack `playwright-clean-run`, install the tarball into a temporary folder outside the workspace and run `e2e/clean-run.spec.ts` there, then `e2e/accept*.spec.ts` five times: with `--update-snapshots`, updating with `CI` set, updating, comparing, and updating once the page is fixed. Each seeded page has to fail with exactly the expected message, all others have to pass, the baselines have to be the expected ones, and no message, output or baseline may hold a secret of the page. It has the same flags, and a failed run keeps its folder |
 | `pnpm run test:matrix`         | The e2e suite of the reporter, without those of the other published packages, against Playwright 1.50.0, 1.58.2 and the latest 1.x, as the `e2e` workflow does |
@@ -1862,6 +1905,8 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 | `pnpm exec fallow --config .fallowrc.json` | [Fallow](#fallow) as in CI, after `pnpm run test:unit` for the coverage: unused files, exports, types, members and dependencies, unresolved imports, import cycles, imports against the package boundaries, Playwright or a published package in a private package, complex functions and duplication above 3.2% across the workspace fail. `pnpm exec fallow health --config .fallowrc.json --min-score 95` checks the health score as CI does, `pnpm exec fallow dead-code --fail-on-issues` the dead-code checks only, as the pre-commit hook does |
 | `cd example && pnpm run test`  | Build the reporter and run the example suite. Writes `example/example-*.json` / `.html` and `example/performance-history/` |
 | `cd example && pnpm run test:budget-failure` | Build the reporter and run a passing test whose budgets always fail the run, so it exits with 1. Compares against the baseline runs committed in `example/tests-budget-failure/performance-baseline/` |
+| `cd example && pnpm run test:budget-unchecked` | Build the reporter and run a passing test whose only budget rule checks nothing, which fails the run with `onUnchecked: 'fail'`, so it exits with 1 |
+| `cd example && pnpm run test:budget-partial`, `test:budget-clean` | Build the reporter and run a budget rule that checks one of two executions, or rules that check everything, both with `onUnchecked: 'fail'` and exit code 0 |
 | `cd example && pnpm run test:app-state` | Build the reporter and compare the app state of a test with the baseline committed in `example/tests-app-state/state-baseline.json`, which holds one seeded difference |
 | `cd example && pnpm run test:shard && pnpm run merge:shard` | Build the reporter, run the shard example as `--shard=1/2` and `--shard=2/2` into `example/shard-output/shard-<n>/` (`SHARD_OUTPUT_DIR`, the `ciRunId` from `SHARD_RUN_ID`), then merge them into `example/shard-output/merged/` against `example/performance-history-shard/` |
 | `cd example && pnpm run record:budget-failure` | Record a new baseline run of the budget failure example into `example/tests-budget-failure/performance-baseline/`, keeping the latest three. Run it three times |

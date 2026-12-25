@@ -31,6 +31,7 @@ This skill ships with the package, so it describes the installed version. Everyt
 | Mobile-like conditions | `browsers.chromium.conditions: {cpuSlowdown, network, disableCache}` | Throttled measurements, labelled with their conditions |
 | Fail CI on a threshold | `budgets.rules: [{metric, max \| min}]` | Run status `failed`, log line, list in the Markdown summary |
 | Fail CI on a regression | `budgets.rules: [{metric, relative: {max: 0.1}}]` with `comparisonPresenter` | Fails when a value is more than 10% above the median of previous runs |
+| Notice a budget that checks nothing | `budgets.onUnchecked: 'fail'` (default `'warn'`) | A renamed step, misspelled metric or removed observer fails the run instead of switching the rule off, see [references/budgets.md](references/budgets.md#unchecked-rules) |
 | Stable numbers | Playwright `repeatEach`, `aggregate: 'median'` or `'p75'` in budgets, `statisticsPresenter` | Budgets on the condensed value, count/min/max/mean/MAD/percentiles per metric |
 | Track every metric across runs | `comparisonPresenter({historyDir, outputDir})` | Verdict per test and step (`regressed`, `improved`, `noisy`, ...), HTML chart across runs, compact history |
 | Summary for a pull request | `markdownSummaryPresenter({comparison})` | Markdown table with verdicts and budget violations, appended to the GitHub Actions job summary |
@@ -70,7 +71,7 @@ npx playwright-performance-reporter merge shard-1 shard-2 --history performance-
 - Each `<dir>` is one shard's output with its `performance-history/` (`--history-folder`) and `performance-aggregate.json` (`--aggregate-file`). `--out` gets the merged aggregate, `performance-comparison.json`/`.html` and the summary (`--summary-file`); `--history` (outside every shard folder) gets the merged record `performance-run-<ciRunId>-<hash>-shards-<total>.json`. `--json` prints the result or the error as JSON.
 - Exit `0` merged, `1` not mergeable (`MergeShardsError` codes `no-input`, `unsharded-record`, `total-mismatch`, `run-mismatch`, `invalid-shard`, `duplicate-shard`, `missing-shard`, `conditions-mismatch`, `history-overlap`), `2` usage or unexpected error. Nothing is written on failure.
 - Only `missing-shard` can be overridden, with `--allow-partial`: the run is `partial: true` and never a baseline.
-- Relative budgets belong on the merged run: `mergeShards({dirs, historyDir, budgets})` returns `budgets.violations` instead of failing. The CLI has no budget flag.
+- Relative budgets belong on the merged run: `mergeShards({dirs, historyDir, budgets})` returns `budgets.violations` and `budgets.unchecked` instead of failing, and a shard never fails on `onUnchecked`. The CLI has no budget flag.
 - In a history, shard records of one run count as one run once all shards are there; incomplete or duplicate groups and shard records without `ciRunId` are listed in `excludedRuns` and never a baseline.
 
 ## Minimal config
@@ -120,7 +121,7 @@ export default defineConfig({
 - One observer instance per hook and per sampling entry. Observers keep state (`cpuProfiler` holds a lock, `networkActivity` running counters).
 - Range observers (`cpuProfiler`, `coverage`, `traceCapture`, `heapProfilerSampling`, `heapObjectsTracking`, `heapGrowth`, `heapDiff`) belong in `onTest` or `onTestStep`, never in `sampling`, and `cpuProfiler`, `coverage` and `traceCapture` in one hook only.
 - Units differ: `allPerformanceMetrics` reports `*Duration`/`*Time` in **seconds**, the other observers in milliseconds, sizes in bytes. Budgets compare in the native unit.
-- Budgets check the final (`onStop`) values only, never sampling values. A metric no observer emits only logs a warning.
+- Budgets check the final (`onStop`) values only, never sampling values. A rule that checked nothing only logs a warning unless `onUnchecked: 'fail'` is set. That fails filtered runs (`--grep`) too.
 - Heavy observers (`heapDump`, `heapObjectsTracking`, `heapDiff`, `traceCapture`, `cpuProfiler`, `coverage`) slow the page down. Use them to diagnose, not in every CI run, and never on frequent `pw:api` steps.
 - `timelineDataPresenter` and `chartPresenter` open their file at construction, `jsonChunkPresenter` with the first measurement: `outputDir` must exist. `jsonChunkPresenter` logs a file it cannot write once, and the run goes on without that report.
 - Snapshots are off by default and land in reports and the history: record no secrets, tokens or personal data.
@@ -131,8 +132,8 @@ export default defineConfig({
 
 | File | Read it for |
 |---|---|
-| Console / CI log | `Budget violation: ...` and `Budget rule skipped: ...` lines; on GitHub Actions also `::error`/`::warning`/`::notice` annotations of the run |
-| Markdown summary (`markdownSummaryPresenter`) | Overview: duration, key metrics and verdict per test and step, budget violations, skipped rules |
+| Console / CI log | `Budget violation: ...`, `Budget rule skipped: ...`, `Budget rule unchecked: ...` and `Budget rule partly unchecked: ...` lines; on GitHub Actions also `::error`/`::warning`/`::notice` annotations of the run |
+| Markdown summary (`markdownSummaryPresenter`) | Overview: duration, key metrics and verdict per test and step, budget violations, skipped and unchecked rules |
 | JUnit XML (`junitPresenter`) | Testcases per test and step with duration and metrics as `<property>`, budget violations as `<failure>` |
 | CSV (`csvPresenter`) | A row per test or step and metric with its raw value and unit, no budget violations |
 | Comparison JSON (`performance-comparison.json`) | Every changed metric of every step against the baseline, with the series of runs |

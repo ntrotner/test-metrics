@@ -6,11 +6,17 @@ import {
   vi,
 } from 'vitest';
 import {
+  uncheckedBudgetRules,
+} from '@test-metrics/core';
+import {
   nativeChromiumObservers,
   type ChromiumMetricObserver,
   type Options,
   type ResultAccumulator,
 } from '../..';
+import {
+  budgetExecutionsOf,
+} from '../../helpers/performance/budget-samples';
 import {
   parseWorkerMeasurements,
 } from '../../helpers/platform/worker-measurements';
@@ -85,6 +91,33 @@ describe('Performance collector', () => {
     expect(stop.stopMetrics).toStrictEqual([{
       metric: {usedJsHeapSize: 42}, id: 'page-1', type: 'page', url: 'https://example.com',
     }]);
+  });
+
+  it.each([1000, 200])('should give budgets 2 executions of steps of one name started %i ms apart', async gap => {
+    vi.useFakeTimers({toFake: ['Date'], now: new Date('2026-01-01T00:00:00.100Z')});
+    const onStop = vi.fn<ChromiumMetricObserver['onStop']>().mockImplementationOnce(async accumulator => {
+      accumulator['value'] = 1;
+    }).mockResolvedValue(undefined);
+    const seeded: ChromiumMetricObserver = {
+      name: 'seeded', plugins: [], onStart: async () => undefined, onSampling: async () => undefined, onStop,
+    };
+    const collector = new PerformanceCollector({
+      deleteOnFailure: false, browsers: {chromium: {onTestStep: {metrics: [seeded]}}},
+    }, new TestInfoFixture().testInfo);
+    collector.observeContext(new BrowserContextFixture([new PageFixture('https://example.com')]).context);
+
+    await collector.stepBegin('Render');
+    await collector.stepEnd();
+    vi.setSystemTime(Date.now() + gap);
+    await collector.stepBegin('Render');
+    await collector.stepEnd();
+    const executions = budgetExecutionsOf(await collector.testEnd(), ['value'], new Map([['test-1', 'test']]));
+
+    expect(uncheckedBudgetRules(executions, [{metric: 'value', max: 100}])).toMatchObject([
+      {
+        kind: 'partly-unchecked', executions: 2, uncheckedExecutions: 1, identities: [{testName: 'test', name: 'Render'}],
+      },
+    ]);
   });
 
   it('should measure pages opened later and skip pages without session', async () => {

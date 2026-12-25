@@ -1,4 +1,5 @@
 export * from './performance/budget';
+export * from './performance/budget-coverage';
 export * from './performance/event-log';
 export * from './performance/heap-snapshot';
 export * from './network/conditions';

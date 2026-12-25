@@ -4,8 +4,8 @@ The reporter leaves enough behind to go from a failing pipeline to the commit an
 
 ## 1. What failed
 
-- A run that fails while every test passed is a budget failure. The log has one `Budget violation: ...` line per violation, with the metric, the actual value, the limit, the unit and the test or step. A relative violation adds the baseline, the allowed difference, the change, the number of baseline runs and the conditions.
-- *Budget violations* and *Skipped budget rules* of the Markdown summary list the same, together with the verdict of every step.
+- A run that fails while every test passed is a budget failure: a violation or, with `onUnchecked: 'fail'`, a rule that checked nothing (`Budget rule unchecked: ...`, see [budgets.md](budgets.md#unchecked-rules)). The log has one `Budget violation: ...` line per violation, with the metric, the actual value, the limit, the unit and the test or step. A relative violation adds the baseline, the allowed difference, the change, the number of baseline runs and the conditions.
+- *Budget violations*, *Skipped budget rules* and *Unchecked budget rules* of the Markdown summary list the same, together with the verdict of every step.
 - `Budget rule skipped` is never a failure: the history has fewer than `minBaselineRuns` runs under these conditions.
 - Without budgets, start from `steps[]` of the comparison report with status `regressed` or `mixed`.
 

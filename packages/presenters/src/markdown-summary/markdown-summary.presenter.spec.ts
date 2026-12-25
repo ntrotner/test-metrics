@@ -244,6 +244,55 @@ describe('Markdown summary presenter', () => {
     ].join('\n'));
   });
 
+  it('should list the escaped unchecked and partly unchecked budget rules after the skipped ones', async () => {
+    const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'summary.md', metrics: []});
+    await presenter.onBudgetSkipped([{
+      metric: 'largestContentfulPaint', namePattern: '*', relative: {max: 0.1}, condition: 'unthrottled', baselineRuns: 0,
+    }]);
+    await presenter.onBudgetUnchecked([
+      {
+        kind: 'unchecked', reason: 'no-match', metric: 'JSHeapUsedSize', namePattern: 'Open <b>|*',
+      },
+      {
+        kind: 'partly-unchecked',
+        metric: 'totalBlockingTime',
+        namePattern: '*',
+        aggregate: 'p75',
+        executions: 2,
+        uncheckedExecutions: 1,
+        identities: [{name: 'Open | <i>tab</i>', testName: 'Profile'}],
+      },
+    ]);
+    await presenter.close();
+    const markdown = fs.readFileSync(path.join(outputDir, 'summary.md'), 'utf8');
+
+    expect(markdown).toContain('0 step(s) · 1 budget rule(s) skipped · 1 budget rule(s) unchecked · 1 budget rule(s) partly unchecked\n');
+    expect(markdown.slice(markdown.indexOf('### Skipped')).split('\n').slice(3)).toStrictEqual([
+      '',
+      '### Unchecked budget rules',
+      '',
+      String.raw`- unchecked: metric &quot;JSHeapUsedSize&quot; of tests matching &quot;Open &lt;b&gt;\|*&quot;: no measured test or step matched the pattern`,
+      '- partly unchecked: metric &quot;totalBlockingTime&quot; p75 of tests matching &quot;*&quot;: '
+      + String.raw`1 of 2 execution(s) without a value (tests: &quot;Profile &gt; Open \| &lt;i&gt;tab&lt;/i&gt;&quot;)`,
+      '',
+    ]);
+  });
+
+  it('should add nothing about unchecked budget rules when every rule was checked', async () => {
+    const {markdown: without} = await render({}, []);
+    const presenter = new nativePresenters.markdownSummaryPresenter({outputDir, outputFile: 'checked.md'});
+    for (const chunk of chunks) {
+      // eslint-disable-next-line no-await-in-loop -- presenters expect the chunks in order of measurement
+      await presenter.write(chunk);
+    }
+
+    await presenter.onBudgetViolations([]);
+    await presenter.onBudgetUnchecked([]);
+    await presenter.close();
+
+    expect(fs.readFileSync(path.join(outputDir, 'checked.md'), 'utf8')).toBe(without);
+  });
+
   it('should label the repeats of a test and give them the verdict of the merged first repeat', async () => {
     const comparison = new ComparisonPresenterFixture();
     comparison.getReport.mockResolvedValue(report);

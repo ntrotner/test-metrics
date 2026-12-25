@@ -9,6 +9,7 @@
  * The main config also has to write the event files of `eventLog`, each a JSON list of `{kind, text}` entries,
  * which together hold every kind.
  * A config of `expectedFailures` is the opposite: it passes only if its passing tests fail the run for the expected reason.
+ * A config of `expectedOutputs` has to pass, print every expected message and none of the forbidden ones.
  * A config of `historyStoreRuns` runs twice with its local history removed in between, and its second comparison has
  * to find the first run as its baseline, restored by the history store.
  * The shard config runs once per shard and is merged by the command line of the packed reporter, see `checkMergedShards`.
@@ -49,6 +50,9 @@ const configs = [
   'playwright.multi-worker.config.ts',
   'playwright.fixture-mode.config.ts',
   'playwright.budget-failure.config.ts',
+  'playwright.budget-unchecked.config.ts',
+  'playwright.budget-partial.config.ts',
+  'playwright.budget-clean.config.ts',
   'playwright.history-store.config.ts',
   'playwright.app-state.config.ts',
 ];
@@ -83,8 +87,8 @@ const loggedError = String.raw`^\[PerformanceLogger] \[[^\]]+] \[error] `;
  * Configs whose run has to fail although their tests pass, with the output of every reason, the results of
  * Playwright's JSON reporter that tell it from a failing test, the content each named report file has to match and
  * the environment variables of the run.
- * The budget failure config runs with `GITHUB_ACTIONS=true`, so its violations are annotated as well; on GitHub
- * Actions these annotations show on the run although the expected failure keeps the job green.
+ * The budget configs run with `GITHUB_ACTIONS=true`, so their violations and unchecked rules are annotated as well; on
+ * GitHub Actions these annotations show on the run although the expected failure keeps the job green.
  */
 export const expectedFailures = {
   'playwright.budget-failure.config.ts': {
@@ -103,6 +107,42 @@ export const expectedFailures = {
     reportContents: {
       'example-budget-failure-junit.xml': /<failure [^>]*type="BudgetViolation"/,
     },
+    env: {GITHUB_ACTIONS: 'true'},
+  },
+  'playwright.budget-unchecked.config.ts': {
+    reasons: [
+      new RegExp(String.raw`${loggedError}Budget rule unchecked: metric "largestContentfulPaint" .*never measured`, 'm'),
+      /^::error title=Budget not checked::Budget rule unchecked: metric "largestContentfulPaint" .*never measured/m,
+    ],
+    results: 'example-budget-unchecked-results.json',
+    reportContents: {
+      'example-budget-unchecked-summary.md': /largestContentfulPaint.*never measured/,
+    },
+    env: {GITHUB_ACTIONS: 'true'},
+  },
+};
+
+/**
+ * Configs whose run has to pass with a certain output: the patterns it has to match and the ones it must not match,
+ * besides the results, the report contents and the environment variables as in `expectedFailures`.
+ * Both set `onUnchecked: 'fail'`, so a rule wrongly called unchecked also fails the run.
+ */
+export const expectedOutputs = {
+  'playwright.budget-partial.config.ts': {
+    required: [/^::notice title=Budget not checked::.*exampleSeededMetric.* 1 of 2 execution/m],
+    forbidden: [/Budget rule unchecked:/, /^::error /m],
+    results: 'example-budget-partial-results.json',
+    reportContents: {
+      'example-budget-partial-summary.md': /^- partly unchecked: .*exampleSeededMetric.* 1 of 2 execution/m,
+    },
+    env: {GITHUB_ACTIONS: 'true'},
+  },
+  'playwright.budget-clean.config.ts': {
+    // Only the relative rule is skipped, as the config has no `comparisonPresenter`
+    required: [/^::notice title=Budget skipped::.*"JSHeapUsedSize" relative to the baseline has no baseline/m],
+    forbidden: [/budget( rule)?( partly)? (un|not )checked/i],
+    results: 'example-budget-clean-results.json',
+    reportContents: {},
     env: {GITHUB_ACTIONS: 'true'},
   },
 };
@@ -415,34 +455,61 @@ export function isPlaywrightResults(value) {
 }
 
 /**
+ * @typedef {{status: number, output: string, results: PlaywrightResults | undefined, reports: Record<string, string | undefined>}} CapturedRun exit code, output and parsed JSON results of Playwright, and the content of the written reports
+ */
+
+/**
+ * Failures of a captured run whose tests have to pass: a pattern its output misses, a failed test or a report that
+ * does not match its pattern
+ *
+ * @param {string} config file name of the config
+ * @param {{patterns: RegExp[], reportContents: Record<string, RegExp>}} expectation what the output and the reports have to match
+ * @param {CapturedRun} captured exit code, output, results and reports of the run
+ * @returns {string[]} failures
+ */
+function capturedRunFailures(config, {patterns, reportContents}, {output, results, reports}) {
+  return [
+    ...patterns.filter(pattern => !pattern.test(output)).map(pattern => `${config}: the output does not match ${pattern}`),
+    ...resultFailures(config, results),
+    ...Object.entries(reportContents)
+      .filter(([report, pattern]) => !pattern.test(reports[report] ?? ''))
+      .map(([report, pattern]) => `${config}: report ${report} does not match ${pattern}`),
+  ];
+}
+
+/**
  * Failures of a config that has to fail: it passes only if Playwright exits non-zero, the output names every expected
  * reason, every test passed and each report of `reportContents` matches its pattern, so a failing test, a crash or a
  * skipped rule doesn't count as the expected failure
  *
  * @param {string} config file name of the config
  * @param {{reasons: RegExp[], reportContents: Record<string, RegExp>}} expectation entry of `expectedFailures`
- * @param {{status: number, output: string, results: PlaywrightResults | undefined, reports: Record<string, string | undefined>}} run exit code, output and parsed JSON results of Playwright, and the content of the written reports
+ * @param {CapturedRun} captured exit code, output, results and reports of the run
  * @returns {string[]} failures
  */
-export function checkExpectedFailure(config, {reasons, reportContents}, {status, output, results, reports}) {
-  const failures = [];
-  if (status === 0) {
-    failures.push(`${config}: Playwright exited with 0, but the run has to fail`);
-  }
+export function checkExpectedFailure(config, {reasons, reportContents}, captured) {
+  return [
+    ...(captured.status === 0 ? [`${config}: Playwright exited with 0, but the run has to fail`] : []),
+    ...capturedRunFailures(config, {patterns: reasons, reportContents}, captured),
+  ];
+}
 
-  for (const reason of reasons.filter(candidate => !candidate.test(output))) {
-    failures.push(`${config}: the output does not match ${reason}`);
-  }
-
-  failures.push(...resultFailures(config, results));
-
-  for (const [report, pattern] of Object.entries(reportContents)) {
-    if (!pattern.test(reports[report] ?? '')) {
-      failures.push(`${config}: report ${report} does not match ${pattern}`);
-    }
-  }
-
-  return failures;
+/**
+ * Failures of a config that has to pass with a certain output: it passes only if Playwright exits with 0, the output
+ * matches every required and no forbidden pattern, every test passed and each report of `reportContents` matches its
+ * pattern
+ *
+ * @param {string} config file name of the config
+ * @param {{required: RegExp[], forbidden: RegExp[], reportContents: Record<string, RegExp>}} expectation entry of `expectedOutputs`
+ * @param {CapturedRun} captured exit code, output, results and reports of the run
+ * @returns {string[]} failures
+ */
+export function checkExpectedOutput(config, {required, forbidden, reportContents}, captured) {
+  return [
+    ...(captured.status === 0 ? [] : [`${config}: Playwright exited with ${captured.status}`]),
+    ...capturedRunFailures(config, {patterns: required, reportContents}, captured),
+    ...forbidden.filter(pattern => pattern.test(captured.output)).map(pattern => `${config}: the output must not match ${pattern}`),
+  ];
 }
 
 /**
@@ -818,10 +885,10 @@ export function checkPublicDeclarations(file, declarations, names) {
 }
 
 /**
- * Environment variables of the run of a config: those of the expected failure over the given ones, which are left
+ * Environment variables of the run of a config: those of its expectation over the given ones, which are left
  * as they are for any other config
  *
- * @param {{env?: Record<string, string>} | undefined} expectation entry of `expectedFailures`, if the config has one
+ * @param {{env?: Record<string, string>} | undefined} expectation entry of `expectedFailures` or `expectedOutputs`, if the config has one
  * @param {NodeJS.ProcessEnv} environment environment variables of the suite
  * @returns {NodeJS.ProcessEnv} environment variables of the run
  */
@@ -1024,26 +1091,25 @@ function runHistoryStoreConfig(config, {historyDir, remoteDir, report}, args, sc
 }
 
 /**
- * Run a config of `expectedFailures`, which has to fail for the expected reasons while its tests pass
+ * Run a config of `expectedFailures` or `expectedOutputs` and read what its check needs
  *
- * @param {string} config file name of the config
- * @param {{results: string, reportContents: Record<string, RegExp>, env?: Record<string, string>}} expectation entry of `expectedFailures`
+ * @param {{results: string, reportContents: Record<string, RegExp>, env?: Record<string, string>}} expectation entry of the config
  * @param {string[]} args arguments of npx
  * @param {string} scratchDir folder prepared by `prepareScratch`
- * @returns {string[]} failures
+ * @returns {CapturedRun} captured run
  */
-function runExpectedFailure(config, expectation, args, scratchDir) {
+function captureRun(expectation, args, scratchDir) {
   const {status, output} = runAndCapture('npx', args, scratchDir, runEnvironment(expectation, process.env));
   const parsed = readJson(path.join(scratchDir, expectation.results));
   const results = isPlaywrightResults(parsed) ? parsed : undefined;
-  const written = Object.fromEntries(Object.keys(expectation.reportContents).map(report => [report, readOptional(path.join(scratchDir, report))]));
-  return checkExpectedFailure(config, expectation, {
-    status, output, results, reports: written,
-  });
+  const reports = Object.fromEntries(Object.keys(expectation.reportContents).map(report => [report, readOptional(path.join(scratchDir, report))]));
+  return {
+    status, output, results, reports,
+  };
 }
 
 /**
- * Run a config whose tests have to pass, or the history store or expected failure run of the config
+ * Run a config whose tests have to pass, or the history store, expected failure or expected output run of the config
  *
  * @param {string} config file name of the config
  * @param {string} scratchDir folder prepared by `prepareScratch`
@@ -1056,9 +1122,14 @@ function runConfig(config, scratchDir) {
     return runHistoryStoreConfig(config, historyStoreRun, args, scratchDir);
   }
 
-  const expectation = expectedFailures[config];
-  if (expectation) {
-    return runExpectedFailure(config, expectation, args, scratchDir);
+  const expectedFailure = expectedFailures[config];
+  if (expectedFailure) {
+    return checkExpectedFailure(config, expectedFailure, captureRun(expectedFailure, args, scratchDir));
+  }
+
+  const expectedOutput = expectedOutputs[config];
+  if (expectedOutput) {
+    return checkExpectedOutput(config, expectedOutput, captureRun(expectedOutput, args, scratchDir));
   }
 
   const status = run('npx', args, scratchDir);

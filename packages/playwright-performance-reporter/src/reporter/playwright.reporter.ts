@@ -120,6 +120,16 @@ export class PerformanceReporter implements Reporter {
    */
   private readonly metadata: RunMetadata;
 
+  /**
+   * Whether this run is one shard of a sharded run, also with a single shard
+   */
+  private isSharded = false;
+
+  /**
+   * Whether any test ended, which none does e.g. with `--list`
+   */
+  private hasEndedTest = false;
+
   constructor(private readonly options: Options) {
     if (options.maxListeners !== undefined) {
       EventEmitter.setMaxListeners(options.maxListeners);
@@ -152,6 +162,7 @@ export class PerformanceReporter implements Reporter {
    */
   public onBegin(config: FullConfig, _suite: Suite): void {
     if (config.shard !== null) {
+      this.isSharded = true;
       Object.assign(this.metadata, {[shardCurrentMetadataKey]: String(config.shard.current), [shardTotalMetadataKey]: String(config.shard.total)});
     }
   }
@@ -173,7 +184,9 @@ export class PerformanceReporter implements Reporter {
 
     // Enforce budgets before closing presenters, so a failing presenter can't skip it.
     // The status is also returned, as Playwright may pass a copy of the result.
-    const verdict = await this.budgetLedger.evaluate(this.presenters, resolveBudgetAnnotation(this.options.budgets?.annotate, process.env));
+    const annotate = resolveBudgetAnnotation(this.options.budgets?.annotate, process.env);
+    // Another shard may check a rule this one didn't, and a run without tests checks none
+    const verdict = await this.budgetLedger.evaluate(this.presenters, annotate, this.hasEndedTest && !this.isSharded);
     if (verdict) {
       if (verdict.failsRun && result.status === 'passed') {
         result.status = 'failed';
@@ -191,6 +204,7 @@ export class PerformanceReporter implements Reporter {
   }
 
   public async onTestEnd(test: ReportedTestCase, result: ReportedTestResult): Promise<void> {
+    this.hasEndedTest = true;
     return enqueueHook(this.getWorker(result), 'testEnd', async () => this.handleTestEnd(test, result));
   }
 
@@ -284,7 +298,7 @@ export class PerformanceReporter implements Reporter {
     await this.executeMetrics({
       results, caseId: id, stepId: testCaseParent, hook: 'onTest', browser: browserName,
     }, 'onStop');
-    this.budgetLedger.record(results);
+    this.budgetLedger.record([results]);
     worker.metricsEngine.destroy();
     this.caseToWorker.delete(id);
     await this.writeToPresenters(results);
@@ -318,7 +332,7 @@ export class PerformanceReporter implements Reporter {
 
     this.samplingTimers.stop({hook: 'onTestStep', caseId: measured.caseIdentifier.id, stepId: measured.stepIdentifier.id});
     const results = await this.measureStep(measured, 'onStop');
-    this.budgetLedger.record(results);
+    this.budgetLedger.record([results]);
     await this.writeToPresenters(results);
   }
 
@@ -472,9 +486,10 @@ export class PerformanceReporter implements Reporter {
       return;
     }
 
+    this.budgetLedger.record(measurements.chunks);
+
     // Sequentially, as presenters expect the chunks in order of measurement
     for (const chunk of measurements.chunks) {
-      this.budgetLedger.record(chunk);
       // eslint-disable-next-line no-await-in-loop -- keeps the order of the chunks for the presenters
       await this.writeToPresenters(chunk);
     }
