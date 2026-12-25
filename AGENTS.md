@@ -20,7 +20,7 @@ This is **test-metrics** ([github.com/ntrotner/test-metrics](https://github.com/
   - It fails closed: nothing observed, a malformed baseline, a catch-all `ignore` and a browser other than Chromium fail the test. Only a test that passed and was expected to is judged.
   - Baselines are written with `UPDATE_CLEAN_RUN_BASELINE=1` alone, never when `CI` is set. The path comes from `titlePath[0]`, not from `testInfo.file`, which is where `test()` is called.
   - A change to the masking changes the text of accepted entries, so users have to accept them again.
-  - No unit test runs the extension, so its functions stay small, or Fallow's CRAP limit fails.
+  - The unit test of the extension calls its fixture with a stand-in for Playwright's `test` and a fake context; how Playwright itself runs it is only covered by the e2e suite.
 
 `metrics-engine` and `presenters` depend on `core`, the reporter on all three, `playwright-heap-analysis` and `playwright-clean-run` on `core` alone. Only the three published packages import Playwright; `metrics-engine` imports `presenters` in specs and fixtures only. A published package never depends on another published one, and a private one never on a published one. Fallow enforces this with the `boundaries` and `bannedDependencies` of `.fallowrc.json`; fix the import instead of widening `allow`. A new package follows [Adding a package](README.md#adding-a-package): its zone needs a rule, as Fallow leaves a zone without one unrestricted; `scripts/check-boundaries.mjs` fails on a zone without a rule, on a package without a zone for `packages/<name>/**` and on a published package missing from `publicPackages` or `bannedDependencies`, but does not check the `zones` lists of `bannedDependencies`.
 

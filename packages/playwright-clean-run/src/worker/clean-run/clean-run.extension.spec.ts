@@ -1,0 +1,188 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import {
+  Logger,
+} from '@test-metrics/core';
+import {
+  consoleMessage,
+  ContextFixture,
+  PageFixture,
+  requestOf,
+} from '../../collectors/clean-run/clean-run.collector.fixture';
+import {
+  type CleanRunTestOptions,
+} from './clean-run.interfaces';
+import {
+  playwrightTest,
+  TestInfoFixture,
+} from './clean-run.extension.fixture';
+import {
+  test,
+} from './clean-run.extension';
+
+vi.mock('@playwright/test', () => ({test: playwrightTest}));
+
+const updateHint = 'To accept them, run this test locally with UPDATE_CLEAN_RUN_BASELINE=1 and review the baseline diff.';
+const newEntry = ['The test passed, but its page produced new entries (1):', '  console-error  The cart is broken', updateHint].join('\n');
+const acceptedBaseline = `{
+  "version": 1,
+  "entries": [
+    {
+      "kind": "console-error",
+      "text": "The cart is broken"
+    }
+  ]
+}
+`;
+
+describe('clean-run extension', () => {
+  let rootDir: string;
+  let context: ContextFixture;
+  let info: TestInfoFixture;
+
+  beforeEach(() => {
+    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clean-run-extension-'));
+    context = new ContextFixture();
+    info = new TestInfoFixture(rootDir);
+    vi.stubEnv('CI', '');
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    fs.rmSync(rootDir, {recursive: true, force: true});
+  });
+
+  /**
+   * Body of a test whose page sends a request and logs the errors
+   */
+  const logErrors = (...errors: string[]) => async () => {
+    context.emit('page', new PageFixture());
+    context.emit('request', requestOf('https://app.test/cart'));
+    for (const error of errors) {
+      context.emit('console', consoleMessage(error));
+    }
+  };
+
+  const runCheck = async (body: () => Promise<void>, {cleanRun = {}, browserName = 'chromium'}: Partial<CleanRunTestOptions> & {browserName?: string} = {}) => {
+    const [check] = playwrightTest.check;
+    await check({cleanRun, browserName, context: context.context}, body, info.testInfo);
+  };
+
+  /**
+   * Text of every file below the root folder
+   */
+  const writtenFiles = () => fs.readdirSync(rootDir, {recursive: true, withFileTypes: true})
+    .filter(entry => entry.isFile())
+    .map(entry => fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8'));
+
+  const acceptErrors = async (...errors: string[]) => {
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    await runCheck(logErrors(...errors));
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '');
+    context = new ContextFixture();
+  };
+
+  it('should extend the test of Playwright with a check of every test that is on by default', () => {
+    expect(test).toBe(playwrightTest);
+    expect({option: playwrightTest.option, settings: playwrightTest.check[1]}).toStrictEqual({option: [{}, {option: true}], settings: {auto: true}});
+  });
+
+  it('should fail a passed test with a new entry and name it', async () => {
+    await expect(runCheck(logErrors('The cart is broken'))).rejects.toThrow(new Error(newEntry));
+    expect(writtenFiles()).toStrictEqual([]);
+  });
+
+  it('should pass a test without entries', async () => {
+    await expect(runCheck(logErrors())).resolves.toBeUndefined();
+  });
+
+  it('should write the baseline with an update, and pass its entries from then on', async () => {
+    await acceptErrors('The cart is broken');
+
+    expect(writtenFiles()).toStrictEqual([acceptedBaseline]);
+    await expect(runCheck(logErrors('The cart is broken'))).resolves.toBeUndefined();
+  });
+
+  it('should only name the entries that are not in the baseline', async () => {
+    await acceptErrors('The menu is broken');
+
+    await expect(runCheck(logErrors('The menu is broken', 'The cart is broken'))).rejects.toThrow(new Error(newEntry));
+  });
+
+  it('should refuse an update in CI and write nothing', async () => {
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    vi.stubEnv('CI', 'true');
+
+    await expect(runCheck(logErrors('The cart is broken'))).rejects.toThrow('UPDATE_CLEAN_RUN_BASELINE=1 is refused, as CI is set.');
+    expect(writtenFiles()).toStrictEqual([]);
+  });
+
+  it('should run the test, but neither observe nor judge it with cleanRun: false', async () => {
+    const observe = vi.spyOn(context, 'on');
+    const body = vi.fn(logErrors('The cart is broken'));
+
+    await expect(runCheck(body, {cleanRun: false, browserName: 'firefox'})).resolves.toBeUndefined();
+    expect({runs: body.mock.calls.length, listeners: observe.mock.calls}).toStrictEqual({runs: 1, listeners: []});
+  });
+
+  it.each([
+    {status: 'failed', expectedStatus: 'passed'},
+    {status: 'timedOut', expectedStatus: 'passed'},
+    {status: 'failed', expectedStatus: 'failed'},
+  ])('should add no error and accept nothing when a test is $status and expected to be $expectedStatus', async ({status, expectedStatus}) => {
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    Object.assign(info, {status, expectedStatus});
+
+    await expect(runCheck(logErrors('The cart is broken'))).resolves.toBeUndefined();
+    expect(writtenFiles()).toStrictEqual([]);
+  });
+
+  it('should fail a passed test that loaded no page, also with an update', async () => {
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+
+    await expect(runCheck(async () => {})).rejects.toThrow('playwright-clean-run observed 0 page(s) and 0 request(s) in the context of this test.');
+  });
+
+  it('should fail a passed test in another browser', async () => {
+    await expect(runCheck(logErrors(), {browserName: 'firefox'})).rejects.toThrow('playwright-clean-run supports Chromium only, not firefox.');
+  });
+
+  it('should log and annotate how many entries are ignored, without naming them', async () => {
+    const log = vi.spyOn(Logger, 'info').mockImplementation(() => {});
+
+    await runCheck(logErrors('ResizeObserver loop', 'Ads are blocked', 'Ads are blocked'), {cleanRun: {ignore: {message: ['ResizeObserver', 'Ads']}}});
+
+    expect({logs: log.mock.calls, annotations: info.annotations}).toStrictEqual({
+      logs: [['2 entries ignored']],
+      annotations: [{type: 'clean-run-ignored', description: '2 entries ignored'}],
+    });
+  });
+
+  it('should not report ignored entries of a failed test or when there are none', async () => {
+    const log = vi.spyOn(Logger, 'info').mockImplementation(() => {});
+
+    await runCheck(logErrors());
+    info.status = 'failed';
+    await runCheck(logErrors('Ads are blocked'), {cleanRun: {ignore: {message: ['Ads']}}});
+
+    expect({logs: log.mock.calls, annotations: info.annotations}).toStrictEqual({logs: [], annotations: []});
+  });
+
+  it('should reject a pattern that ignores everything before the test runs', async () => {
+    const body = vi.fn(logErrors());
+
+    await expect(runCheck(body, {cleanRun: {ignore: {message: ['']}}})).rejects.toThrow('matches every message');
+    expect(body).not.toHaveBeenCalled();
+  });
+});
