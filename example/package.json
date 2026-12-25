@@ -8,6 +8,8 @@
     "test:fixture-mode": "pnpm --dir .. run build && playwright test --config playwright.fixture-mode.config.ts",
     "test:budget-failure": "pnpm --dir .. run build && playwright test --config playwright.budget-failure.config.ts",
     "test:budget-unchecked": "pnpm --dir .. run build && playwright test --config playwright.budget-unchecked.config.ts",
+    "test:budget-partial": "pnpm --dir .. run build && playwright test --config playwright.budget-partial.config.ts",
+    "test:budget-clean": "pnpm --dir .. run build && playwright test --config playwright.budget-clean.config.ts",
     "test:app-state": "pnpm --dir .. run build && playwright test --config playwright.app-state.config.ts",
     "test:history-store": "pnpm --dir .. run build && playwright test --config playwright.history-store.config.ts",
     "record:budget-failure": "pnpm --dir .. run build && RECORD_BASELINE=1 playwright test --config playwright.budget-failure.config.ts",

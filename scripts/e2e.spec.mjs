@@ -15,6 +15,7 @@ import {
   checkExpectedChanges,
   checkExpectedFailure,
   checkExpectedMetrics,
+  checkExpectedOutput,
   checkHistoryStoreRun,
   checkMarkReported,
   checkMergedShards,
@@ -28,6 +29,7 @@ import {
   expectedMarks,
   expectedMetricNames,
   expectedMetrics,
+  expectedOutputs,
   expectedReports,
   expectedSnapshots,
   isAggregateReport,
@@ -173,6 +175,17 @@ describe('e2e', () => {
       assert.deepEqual(expectedReports(path.join(exampleDir, 'playwright.budget-unchecked.config.ts')), [
         'example-budget-unchecked-results.json',
         'example-budget-unchecked-summary.md',
+      ]);
+    });
+
+    it('follows the local import of the options of the passing budget configs and reads their JSON results', () => {
+      assert.deepEqual(expectedReports(path.join(exampleDir, 'playwright.budget-partial.config.ts')), [
+        'example-budget-partial-results.json',
+        'example-budget-partial-summary.md',
+      ]);
+      assert.deepEqual(expectedReports(path.join(exampleDir, 'playwright.budget-clean.config.ts')), [
+        'example-budget-clean-results.json',
+        'example-budget-clean.json',
       ]);
     });
 
@@ -369,6 +382,90 @@ describe('e2e', () => {
 
     it('runs as on GitHub Actions', () => {
       assert.deepEqual(runEnvironment(expectedFailures[config], {PATH: '/bin'}), {PATH: '/bin', GITHUB_ACTIONS: 'true'});
+    });
+  });
+
+  describe('checkExpectedOutput of a budget that checked only part of the executions', () => {
+    const config = 'playwright.budget-partial.config.ts';
+    const summary = 'example-budget-partial-summary.md';
+    const message = 'metric "exampleSeededMetric" of tests matching "*": 1 of 2 execution(s) without a value (tests: "Render a card twice > Render the card")';
+    const logLine = `[PerformanceLogger] [2026-12-25T09:00:00.000Z] [warning] Budget rule partly unchecked: ${message}`;
+    const annotation = `::notice title=Budget not checked::Budget rule partly unchecked: ${message}`;
+    const passed = {
+      status: 0,
+      output: `${logLine}\n${annotation}`,
+      results: {stats: {expected: 1, unexpected: 0}},
+      reports: {[summary]: `- partly unchecked: ${message.replaceAll('"', '&quot;')}`},
+    };
+    const check = overrides => checkExpectedOutput(config, expectedOutputs[config], {...passed, ...overrides});
+
+    it('passes a run that reports the partly unchecked rule and exits with 0', () => {
+      assert.deepEqual(check({}), []);
+    });
+
+    it('fails a run that exits non-zero', () => {
+      assert.deepEqual(check({status: 1}), [`${config}: Playwright exited with 1`]);
+    });
+
+    it('fails a run without the notice, or with another count', () => {
+      for (const output of [logLine, passed.output.replaceAll('1 of 2', '1 of 3')]) {
+        const failures = check({output});
+        assert.equal(failures.length, 1);
+        assert.match(failures[0], /the output does not match .*::notice title=Budget not checked::/);
+      }
+    });
+
+    it('fails a run that calls the rule unchecked or annotates an error', () => {
+      for (const line of ['Budget rule unchecked: metric "exampleSeededMetric"', '::error title=Budget not checked::x']) {
+        const failures = check({output: `${passed.output}\n${line}`});
+        assert.equal(failures.length, 1);
+        assert.match(failures[0], /the output must not match /);
+      }
+    });
+
+    it('fails a run with a failing test, without results or with a summary that lacks the rule', () => {
+      assert.deepEqual(check({results: {stats: {expected: 0, unexpected: 1}}}), [`${config}: 1 of 1 test(s) failed, but every test has to pass`]);
+      assert.deepEqual(check({results: undefined}), [`${config}: the JSON results of Playwright are missing`]);
+      const failures = check({reports: {}});
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], /report example-budget-partial-summary\.md does not match /);
+    });
+
+    it('runs as on GitHub Actions', () => {
+      assert.deepEqual(runEnvironment(expectedOutputs[config], {PATH: '/bin'}), {PATH: '/bin', GITHUB_ACTIONS: 'true'});
+    });
+  });
+
+  describe('checkExpectedOutput of budgets that checked everything', () => {
+    const config = 'playwright.budget-clean.config.ts';
+    const skipped = 'Budget rule skipped: metric "JSHeapUsedSize" relative to the baseline has no baseline under "unthrottled": '
+      + 'No presenter resolves baselines, configure the comparisonPresenter (test: "Render the page")';
+    const annotation = `::notice title=Budget skipped::${skipped}`;
+    const check = output => checkExpectedOutput(config, expectedOutputs[config], {
+      status: 0, output, results: {stats: {expected: 1, unexpected: 0}}, reports: {},
+    });
+
+    it('passes a run that only skips the relative rule', () => {
+      assert.deepEqual(check(annotation), []);
+    });
+
+    it('fails a run that does not say that the relative rule is skipped', () => {
+      const failures = check('1 passed');
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], /the output does not match .*Budget skipped/);
+    });
+
+    it('fails a run with any message about an unchecked rule', () => {
+      const lines = [
+        'Budget rule unchecked: metric "JSHeapUsedSize"',
+        'Budget rule partly unchecked: metric "JSHeapUsedSize"',
+        '::notice title=Budget not checked::x',
+      ];
+      for (const line of lines) {
+        const failures = check(`${annotation}\n${line}`);
+        assert.equal(failures.length, 1);
+        assert.match(failures[0], /the output must not match /);
+      }
     });
   });
 
