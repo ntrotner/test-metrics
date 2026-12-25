@@ -81,6 +81,10 @@ const messages: Case[] = [
   ['repeated scheme', 'Bearer Bearer xyz', '[masked]', ['xyz']],
   ['key=value', 'accessToken=xyz&b=1', 'accessToken=[masked]&b=1', ['xyz']],
   ['key: value', 'x-api-key: xyz failed', 'x-api-key=[masked] failed', ['xyz']],
+  ['key in brackets and single quotes', 'headers[\'x-api-key\'] = \'dear xyz\' failed', 'headers[\'x-api-key=[masked] failed', ['dear', 'xyz']],
+  ['key in brackets and double quotes', 'config["password"]: "dear xyz" failed', 'config["password=[masked] failed', ['dear', 'xyz']],
+  ['key in brackets and escaped quotes', String.raw`"config[\"password\" ] = \"dear xyz\""`, String.raw`"config[\"password=[masked]"`, ['dear', 'xyz']],
+  ['header in brackets', 'headers["Authorization"] = Digest dear, xyz', 'headers["Authorization=[masked]', ['dear', 'xyz']],
   ['value with a comma', 'password=ab,xyz failed', 'password=[masked] failed', ['ab', 'xyz']],
   ['value with an authentication scheme', 'token: Digest xyz failed', 'token=[masked] failed', ['xyz']],
   ['quoted JSON', String.raw`{"pinToken":123,"password":"my \"dear xyz","b":1}`, '{"pinToken=[masked],"password=[masked],"b":1}', ['123', 'dear', 'xyz']],
@@ -132,7 +136,7 @@ describe('mask', () => {
   });
 
   it.each([
-    'a', 'eyJ', 'token', 'token ', 'token=', 'token:"', 'token=,', String.raw`token:\"`, 'cookie', 'basic ', 'a@', 'a.', '/', ')', 'https://', 'https://a?b ', 'https://a:', '"/?="', '?a= ', '/?a&', 'https://a/)', ' ', '\n', '?a', '1', '+', '\\', 'ab/',
+    'a', 'eyJ', 'token', 'token ', 'token=', 'token:"', 'token=,', 'token"] ', String.raw`token:\"`, 'cookie', 'basic ', 'a@', 'a.', '/', ')', 'https://', 'https://a?b ', 'https://a:', '"/?="', '?a= ', '/?a&', 'https://a/)', ' ', '\n', '?a', '1', '+', '\\', 'ab/',
   ])('should mask a huge message of %j in linear time', part => {
     const start = performance.now();
     maskMessage(part.repeat(Math.ceil(50_000 / part.length)), appOrigins);

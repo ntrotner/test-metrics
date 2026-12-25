@@ -120,7 +120,8 @@ export const emailPattern = new RegExp(`(${urlSource})|${emailSource}`, 'giu');
 
 // A key is matched from its secret word on, what comes before it stays in the text either way
 const keyRestSource = String.raw`[\w.$\])-]{0,64}`;
-const separatorSource = String.raw`\\{0,8}["'\x60]?\s*(?:=>|[:=]+|%3A|%3D)\s*`;
+// The bracket closes a key like `headers['x-api-key']`
+const separatorSource = String.raw`\\{0,8}["'\x60]?(?:\s*\])?\s*(?:=>|[:=]+|%3A|%3D)\s*`;
 
 /**
  * Headers with several values, which only end with their line
