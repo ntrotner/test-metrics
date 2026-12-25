@@ -3,11 +3,13 @@ import {
   type BudgetOptions,
   Logger,
   formatBudgetSkip,
+  formatBudgetUnchecked,
   formatBudgetViolation,
   formatGithubAnnotation,
 } from '@test-metrics/core';
 import {
   budgetSkipAnnotationTitle,
+  budgetUncheckedAnnotationTitle,
   budgetViolationAnnotationTitle,
   githubActionsValue,
   githubActionsVariable,
@@ -28,9 +30,9 @@ export function resolveBudgetAnnotation(annotate: BudgetOptions['annotate'], env
 }
 
 /**
- * Write each violation and skipped rule as a GitHub Actions annotation, at the level its log line has
+ * Write each violation, skipped and unchecked rule as a GitHub Actions annotation, at the level its log line has
  *
- * @param evaluation violations and skipped rules
+ * @param evaluation violations, skipped and unchecked rules
  * @param shouldFail whether the violations fail the run, which annotates them as errors instead of warnings
  */
 function annotateBudgetEvaluation(evaluation: BudgetEvaluation, shouldFail: boolean): void {
@@ -45,14 +47,18 @@ function annotateBudgetEvaluation(evaluation: BudgetEvaluation, shouldFail: bool
   for (const skip of evaluation.skipped) {
     Logger.raw(formatGithubAnnotation({level: 'notice', title: budgetSkipAnnotationTitle, message: formatBudgetSkip(skip)}));
   }
+
+  for (const unchecked of evaluation.unchecked ?? []) {
+    Logger.raw(formatGithubAnnotation({level: 'notice', title: budgetUncheckedAnnotationTitle, message: formatBudgetUnchecked(unchecked)}));
+  }
 }
 
 /**
- * Log the violations and the skipped rules of the budgets, then annotate them for GitHub Actions if asked to
+ * Log the violations, the skipped and the unchecked rules of the budgets, then annotate them for GitHub Actions if asked to
  *
- * @param evaluation violations and skipped rules
+ * @param evaluation violations, skipped and unchecked rules
  * @param shouldFail whether the violations fail the run, which logs them as errors
- * @param annotate whether to also write each violation and skipped rule as a GitHub Actions annotation, after the log lines
+ * @param annotate whether to also write each violation, skipped and unchecked rule as a GitHub Actions annotation, after the log lines
  */
 export function logBudgetEvaluation(evaluation: BudgetEvaluation, shouldFail: boolean, annotate: boolean): void {
   for (const violation of evaluation.violations) {
@@ -65,6 +71,10 @@ export function logBudgetEvaluation(evaluation: BudgetEvaluation, shouldFail: bo
 
   for (const skip of evaluation.skipped) {
     Logger.warning(formatBudgetSkip(skip));
+  }
+
+  for (const unchecked of evaluation.unchecked ?? []) {
+    Logger.warning(formatBudgetUnchecked(unchecked));
   }
 
   if (annotate) {

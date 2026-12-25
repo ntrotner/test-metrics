@@ -9,6 +9,11 @@ export const budgetViolationAnnotationTitle = 'Budget violation';
 export const budgetSkipAnnotationTitle = 'Budget skipped';
 
 /**
+ * Title of the GitHub Actions annotation of a budget rule that checked nothing
+ */
+export const budgetUncheckedAnnotationTitle = 'Budget not checked';
+
+/**
  * Environment variable GitHub Actions sets on every run
  */
 export const githubActionsVariable = 'GITHUB_ACTIONS';

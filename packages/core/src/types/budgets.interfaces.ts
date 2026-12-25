@@ -105,8 +105,8 @@ export type BudgetOptions = {
   onViolation?: 'fail' | 'warn' | undefined;
 
   /**
-   * 'auto' (default) also writes each violation and skipped rule as a GitHub Actions annotation when `GITHUB_ACTIONS`
-   * is `'true'`, `false` never does
+   * 'auto' (default) also writes each violation, skipped and unchecked rule as a GitHub Actions annotation when
+   * `GITHUB_ACTIONS` is `'true'`, `false` never does
    */
   annotate?: 'auto' | false | undefined;
 };
@@ -128,6 +128,16 @@ export type BudgetSample = {
  * Test or step that budgets are checked for, shared by all its executions
  */
 export type BudgetIdentity = Pick<BudgetSample, 'name' | 'testName'>;
+
+/**
+ * One stopped run of a test or step with the budget metrics of all its observers. Repeats and retries are executions of their own.
+ */
+export type BudgetExecution = BudgetIdentity & {
+  /**
+   * Final metrics, empty if nothing the budgets refer to was measured
+   */
+  metrics: Metric[];
+};
 
 /**
  * Baseline of a relative budget rule, for the whole rule or for a single test or step with `aggregate: 'each'`
@@ -216,6 +226,25 @@ export type BudgetSkip = {
 };
 
 /**
+ * Why a budget rule checked nothing:
+ * - `no-match`: no measured test or step has a name that matches the pattern
+ * - `never-measured`: the matching tests and steps never measured the metric
+ * - `non-numeric`: every measured value was no finite number
+ */
+export type BudgetUncheckedReason = 'no-match' | 'never-measured' | 'non-numeric';
+
+/**
+ * Budget rule that checked nothing, as no matching test or step had a value for it
+ */
+export type BudgetUnchecked = {
+  metric: string;
+  namePattern: string;
+  aggregate?: BudgetAggregate | undefined;
+  kind: 'unchecked';
+  reason: BudgetUncheckedReason;
+};
+
+/**
  * Baseline a relative budget violation was checked against
  */
 export type RelativeBudgetDetails = {
@@ -278,4 +307,9 @@ export type BudgetEvaluation = {
    * Relative rules, or their tests and steps, that were not checked for lack of a baseline
    */
   skipped: BudgetSkip[];
+
+  /**
+   * Rules that checked nothing, empty when every rule had a value and absent if the coverage was not determined
+   */
+  unchecked?: BudgetUnchecked[];
 };

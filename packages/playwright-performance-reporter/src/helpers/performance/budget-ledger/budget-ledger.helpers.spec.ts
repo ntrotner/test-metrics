@@ -77,6 +77,49 @@ describe('BudgetLedger', () => {
     expect(verdict?.failsRun).toBe(false);
   });
 
+  it('should keep the attempts of a retried test as executions of their own', () => {
+    const ledger = new BudgetLedger({rules: [{metric: 'value', max: 5}]});
+    ledger.nameTest('test-1', 'title > path');
+
+    ledger.record([stoppedTest(1)]);
+    ledger.record([stoppedTest(2)]);
+
+    expect(ledger['executions']).toStrictEqual([
+      {name: 'title > path', testName: 'title > path', metrics: [{value: 1}]},
+      {name: 'title > path', testName: 'title > path', metrics: [{value: 2}]},
+    ]);
+  });
+
+  it('should report the rules that checked nothing without failing the run', async () => {
+    const ledger = new BudgetLedger({rules: [{metric: 'value', max: 50}, {metric: 'missing', max: 5}, {metric: 'value', max: 5, namePattern: 'renamed'}]});
+    ledger.record([stoppedTest(10)]);
+
+    await expect(ledger.evaluate([], false)).resolves.toStrictEqual({
+      failsRun: false,
+      evaluation: {
+        violations: [],
+        skipped: [],
+        unchecked: [
+          {
+            metric: 'missing', namePattern: '*', aggregate: undefined, kind: 'unchecked', reason: 'never-measured',
+          },
+          {
+            metric: 'value', namePattern: 'renamed', aggregate: undefined, kind: 'unchecked', reason: 'no-match',
+          },
+        ],
+      },
+    });
+  });
+
+  it('should only skip a relative rule that has values but no baseline', async () => {
+    const ledger = new BudgetLedger({rules: [{metric: 'value', relative: {max: 0.1}}]});
+    ledger.record([stoppedTest(10)]);
+
+    const verdict = await ledger.evaluate([], false);
+
+    expect({skipped: verdict?.evaluation.skipped.length, unchecked: verdict?.evaluation.unchecked}).toStrictEqual({skipped: 1, unchecked: []});
+  });
+
   it('should resolve relative rules for the conditions of the first chunk that has them', async () => {
     const resolveBudgetRules = vi.fn<NonNullable<PresenterWriter['resolveBudgetRules']>>(async () => []);
     const ledger = new BudgetLedger({rules: [{metric: 'value', relative: {max: 0.1}}]});

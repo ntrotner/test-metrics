@@ -28,6 +28,8 @@ export {
   type BudgetRuleResolution,
   type BudgetSample,
   type BudgetSkip,
+  type BudgetUnchecked,
+  type BudgetUncheckedReason,
   type BudgetViolation,
   type DebuggingPortOptions,
   type GarbageCollectorObserverOptions,

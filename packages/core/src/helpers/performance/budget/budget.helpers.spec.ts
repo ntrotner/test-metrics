@@ -170,11 +170,11 @@ describe('Budget helpers', () => {
       expect(evaluateBudgets(samples, [{metric: 'value', max: 5}])).toStrictEqual([expect.objectContaining({name: 'Y', actual: 10})]);
     });
 
-    it('should warn without violation if the metric was never measured', () => {
+    it('should find no violation and log nothing if the metric was never measured', () => {
       const violations = evaluateBudgets([{name: 'X', metric: {other: 1}}], [{metric: 'value', max: 5}]);
 
       expect(violations).toHaveLength(0);
-      expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('never measured'));
+      expect(warningSpy).not.toHaveBeenCalled();
     });
 
     it('should skip non-numeric values', () => {
@@ -403,11 +403,11 @@ describe('Budget helpers', () => {
       expect(evaluateBudgets(samples, [{metric: 'lcp', relative: {max: 0.1}}])).toStrictEqual([]);
     });
 
-    it('should warn without skip if the metric was never measured', () => {
+    it('should skip nothing and log nothing if the metric was never measured', () => {
       const {skipped} = evaluateBudgetRules(samples, [{metric: 'cls', relative: {max: 0.1}}], [resolved([])]);
 
       expect(skipped).toStrictEqual([]);
-      expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('never measured'));
+      expect(warningSpy).not.toHaveBeenCalled();
     });
 
     it('should enforce the direction of a baseline of 0 without a percentage change', () => {

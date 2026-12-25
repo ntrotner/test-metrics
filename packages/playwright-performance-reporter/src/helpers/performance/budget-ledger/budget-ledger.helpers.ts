@@ -1,4 +1,5 @@
 import {
+  type BudgetExecution,
   type BudgetOptions,
   type BudgetRule,
   type BudgetRuleResolution,
@@ -9,6 +10,7 @@ import {
   evaluateBudgetRules,
   isRelativeBudgetRule,
   testCaseParent,
+  uncheckedBudgetRules,
   unthrottledDescription,
   validateBudgetRules,
 } from '@test-metrics/core';
@@ -19,6 +21,7 @@ import {
   resolutionsFor,
 } from '../budget-resolution';
 import {
+  budgetExecutionsOf,
   budgetSamplesOf,
 } from '../budget-samples';
 import {
@@ -34,6 +37,11 @@ export class BudgetLedger {
    * Final metrics of tests and steps, without large payloads like heap dumps
    */
   private readonly samples: BudgetSample[] = [];
+
+  /**
+   * Every stopped run of a test or step with its budget metrics, also without any, which tells what the rules checked
+   */
+  private readonly executions: BudgetExecution[] = [];
 
   /**
    * Maps unique playwright test ids to the name of the test
@@ -87,13 +95,14 @@ export class BudgetLedger {
 
     const budgetMetrics = this.budgets.rules.map(rule => rule.metric);
     this.samples.push(...chunks.flatMap(chunk => budgetSamplesOf(chunk, budgetMetrics, this.testNames)));
+    this.executions.push(...budgetExecutionsOf(chunks, budgetMetrics, this.testNames));
   }
 
   /**
    * Evaluate and log the budgets of the run
    *
    * @param presenters presenters of the reporter, the first that resolves baselines serves the relative rules
-   * @param annotate whether to also write the violations and skipped rules as GitHub Actions annotations
+   * @param annotate whether to also write the violations, skipped and unchecked rules as GitHub Actions annotations
    * @returns undefined without budgets or when the evaluation failed, which is logged
    */
   public async evaluate(presenters: PresenterWriter[], annotate: boolean): Promise<BudgetVerdict | undefined> {
@@ -104,7 +113,10 @@ export class BudgetLedger {
     try {
       const shouldFail = (this.budgets.onViolation ?? 'fail') === 'fail';
       const {rules} = this.budgets;
-      const evaluation = evaluateBudgetRules(this.samples, rules, await this.resolveBudgetRules(rules, presenters));
+      const evaluation = {
+        ...evaluateBudgetRules(this.samples, rules, await this.resolveBudgetRules(rules, presenters)),
+        unchecked: uncheckedBudgetRules(this.executions, rules),
+      };
       logBudgetEvaluation(evaluation, shouldFail, annotate);
       return {evaluation, failsRun: shouldFail && evaluation.violations.length > 0};
     } catch (error) {
