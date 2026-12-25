@@ -151,6 +151,21 @@ describe('CleanRunCollector', () => {
     ]);
   });
 
+  it('should keep the name of every Chrome error, however long, but mask a text that only starts with one', () => {
+    const url = 'https://api.test/a';
+    const {entries} = collect([
+      'net::ERR_HTTP2_PROTOCOL_ERROR',
+      'net::ERR_HTTP2_SERVER_REFUSED_STREAM',
+      'net::ERR_FAILED Bearer seededToken',
+    ].map(failure => ['requestfailed', requestOf(url, {failure})]));
+
+    expect(entries.map(entry => entry.text)).toStrictEqual([
+      'GET https://api.test/a net::ERR_HTTP2_PROTOCOL_ERROR',
+      'GET https://api.test/a net::ERR_HTTP2_SERVER_REFUSED_STREAM',
+      'GET https://api.test/a net::ERR_FAILED [masked]',
+    ]);
+  });
+
   it('should record a GET that starts while the same one of its page waits for a response', () => {
     const page = new PageFixture();
     const url = 'https://app.test/items/42?code=seededToken';

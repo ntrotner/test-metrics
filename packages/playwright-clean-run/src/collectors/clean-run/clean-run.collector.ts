@@ -15,6 +15,7 @@ import {
 } from '../../helpers/performance/mask';
 import {
   abortedError,
+  chromeErrorPattern,
   chromeNetworkMessage,
   fetchTypes,
   firstErrorStatus,
@@ -77,7 +78,7 @@ export class CleanRunCollector {
       if (errorText === abortedError) {
         this.takeBackDuplicates(request);
       } else {
-        this.recordRequest('request-failed', request, maskMessage(errorText, []));
+        this.recordRequest('request-failed', request, chromeErrorPattern.test(errorText) ? errorText : maskMessage(errorText, []));
       }
 
       this.pendingGets.delete(request);

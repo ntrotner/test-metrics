@@ -204,7 +204,7 @@ It has no counts: an accepted error that occurs a hundred times instead of once 
 Everything is masked before it is stored, printed or written, and a message is cut to its first line after that:
 
 - URLs lose their query, hash and credentials, and the origin of the app is dropped.
-- Segments of a path that look like an identifier or a token become `:id`, and so do such parts of a message.
+- Segments of a path that look like an identifier or a token become `:id`, and so do such parts of a message. The name of a Chrome error, like `net::ERR_HTTP2_PROTOCOL_ERROR`, is kept.
 - `Bearer` and `Basic` credentials, JSON web tokens, email addresses, cookies and the values of keys like `password` or `token` are replaced.
 
 It rather masks too much than too little, so two errors that differ only in an id count as the same one.
