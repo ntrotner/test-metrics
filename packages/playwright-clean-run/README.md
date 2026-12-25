@@ -53,6 +53,27 @@ The entries are written to `<spec file>-clean-run/<title>-<hash>-<project>.json`
 - An accepted entry that no longer occurs does not fail the test.
 - A file that cannot be read or is not a valid baseline fails the test instead of counting as empty.
 
+## Ignore
+
+Entries that differ from run to run, or that are none of your business, can be ignored in `test.use` or in `use` of the config or a project. Nothing is ignored by default.
+
+```ts
+test.use({
+  cleanRun: {
+    ignore: {
+      url: ['https://ads.test/', /\.map$/],
+      message: ['ResizeObserver loop'],
+    },
+  },
+});
+```
+
+- `url` is matched against the URL of `http-error`, `request-failed` and `duplicate-get`, `message` against the text of `console-error` and `page-error`. Both are matched as the failure message shows them, i.e. masked: `/items/:id`, not `/items/42`.
+- A string is searched literally, a `RegExp` anywhere in the text.
+- A pattern that matches everything, like `''`, `/.*/` or the URL `'/'`, fails the test before it starts.
+- `test.use` replaces the value of the config as a whole, the lists are not merged.
+- Ignored entries are never written to a baseline. A test that ignores any prints `N entries ignored` and gets the annotation `clean-run-ignored` with the same text, without naming them.
+
 ## What it prints and writes
 
 Messages are cut to their first line, and masked before that: URLs lose their query, hash and credentials, the origin of the app is dropped, and tokens, values of keys like `password`, cookies, email addresses and everything that looks like an identifier are replaced. So two errors that differ only in an id count as the same one. Traces, screenshots, videos and the `error-context.md` of Playwright are not masked.

@@ -30,6 +30,16 @@ describe('playwright-clean-run', () => {
     expect(defineConfig<CleanRunTestOptions>({use: {cleanRun: 1}}).use).toStrictEqual({cleanRun: 1});
   });
 
+  it('should take patterns to ignore and no unknown option', () => {
+    const ignore = {url: ['/ads/'], message: [/^Deprecated/]};
+
+    expect(defineConfig<CleanRunTestOptions>({use: {cleanRun: {ignore}}}).use).toStrictEqual({cleanRun: {ignore}});
+    // @ts-expect-error -- the option is called `ignore`
+    expect(defineConfig<CleanRunTestOptions>({use: {cleanRun: {ignored: ignore}}}).use).toStrictEqual({cleanRun: {ignored: ignore}});
+    // @ts-expect-error -- there is no list `urls`
+    expect(defineConfig<CleanRunTestOptions>({use: {cleanRun: {ignore: {urls: []}}}}).use).toStrictEqual({cleanRun: {ignore: {urls: []}}});
+  });
+
   it('should take the option from a config and merge with another test', () => {
     const merged = mergeTests(base.extend<{user: string}>({
       user: ['ann', {option: true}],

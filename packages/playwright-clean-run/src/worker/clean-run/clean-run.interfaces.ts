@@ -5,11 +5,19 @@ import type {
   PlaywrightWorkerOptions,
   TestType,
 } from '@playwright/test';
+import {
+  type IgnoreRules,
+} from '../../helpers/performance/ignore';
 
 /**
- * Options of the check, none so far
+ * Options of the check
  */
-export type CleanRunOptions = Record<string, never>;
+export type CleanRunOptions = {
+  /**
+   * Entries that neither fail a test nor get into its baseline, none by default. A value replaces the one of the config as a whole.
+   */
+  ignore?: IgnoreRules;
+};
 
 /**
  * Option of the test, for `use` in the config and `test.use()`
