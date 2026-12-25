@@ -128,8 +128,9 @@ const separatorSource = String.raw`\\{0,8}["'\x60]?(?:\s*\])?\s*(?:=>|[:=]+|%3A|
  */
 export const secretHeaderPattern = new RegExp(String.raw`(${urlSource})|((?:cookie|authorization)${keyRestSource})${separatorSource}[^\r\n]+`, 'giu');
 
-// A comma, semicolon or ampersand ends a value only if another key follows, as a password may hold one
-const nextKeySource = String.raw`\s*\\{0,8}["'\x60]?[\w.$-]{1,128}\\{0,8}["'\x60]?\s*[:=]`;
+// A password may hold a comma, a semicolon or an ampersand, so only what is surely the next field ends a value:
+// a quoted key of a JSON text, or a parameter of a query
+const nextFieldSource = String.raw`[,;]\s*\\{0,8}["'\x60][\w.$-]{1,128}\\{0,8}["'\x60]\s*:|&[\w.$-]{1,128}=`;
 const valueSource = [
   // A value that is masked already
   String.raw`\[masked\]`,
@@ -141,7 +142,7 @@ const valueSource = [
   String.raw`\x60(?:[^\x60\\]|\\[\s\S])*\x60?`,
   // An object or a list, but no placeholder
   String.raw`(?:\{|\[(?!(?:jwt|email|url)\]))[^\r\n]*`,
-  String.raw`(?:(?:Bearer|Basic|Digest|Negotiate|Token|ApiKey)\s+)?(?:[^\s,;&]|[,;&](?!${nextKeySource}))+`,
+  String.raw`(?:(?:Bearer|Basic|Digest|Negotiate|Token|ApiKey)\s+)?(?:(?!${nextFieldSource})\S)+`,
 ].join('|');
 
 /**
