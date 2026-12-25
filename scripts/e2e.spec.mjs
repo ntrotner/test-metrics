@@ -169,6 +169,13 @@ describe('e2e', () => {
       ]);
     });
 
+    it('follows the local import of the options of the unchecked budget config and reads its JSON results', () => {
+      assert.deepEqual(expectedReports(path.join(exampleDir, 'playwright.budget-unchecked.config.ts')), [
+        'example-budget-unchecked-results.json',
+        'example-budget-unchecked-summary.md',
+      ]);
+    });
+
     it('follows the local import of the options of the app state config, without its committed baseline', () => {
       assert.deepEqual(expectedReports(path.join(exampleDir, 'playwright.app-state.config.ts')), ['example-state-comparison.json']);
     });
@@ -316,6 +323,52 @@ describe('e2e', () => {
       }), [
         `${config}: report ${junitReport} does not match ${junitPattern}`,
       ]);
+    });
+  });
+
+  describe('checkExpectedFailure of a budget that checked nothing', () => {
+    const config = 'playwright.budget-unchecked.config.ts';
+    const summary = 'example-budget-unchecked-summary.md';
+    const message = 'Budget rule unchecked: metric "largestContentfulPaint" of tests matching "*": the matching tests and steps never measured it';
+    const logLine = `[PerformanceLogger] [2026-12-25T09:00:00.000Z] [error] ${message}`;
+    const annotation = `::error title=Budget not checked::${message}`;
+    const reports = {[summary]: '- unchecked: metric &quot;largestContentfulPaint&quot; of tests matching &quot;*&quot;: the matching tests and steps never measured it'};
+    const failed = {
+      status: 1, output: `${logLine}\n${annotation}`, results: {stats: {expected: 1, unexpected: 0}}, reports,
+    };
+    const check = overrides => checkExpectedFailure(config, expectedFailures[config], {...failed, ...overrides});
+
+    it('passes a run that the unchecked rule fails while every test passes', () => {
+      assert.deepEqual(check({}), []);
+    });
+
+    it('fails a run whose log lacks the message', () => {
+      const failures = check({output: annotation});
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], /the output does not match .*\[error].*never measured/);
+    });
+
+    it('fails a run that only warns about the unchecked rule', () => {
+      const warned = `${logLine.replace('[error]', '[warning]')}\n${annotation.replace('::error', '::notice')}`;
+      assert.equal(check({output: warned}).length, 2);
+    });
+
+    it('fails a run without the annotation', () => {
+      const failures = check({output: logLine});
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], /the output does not match .*::error title=Budget not checked::/);
+    });
+
+    it('fails a run that passes, has a failing test or a summary without the rule', () => {
+      assert.deepEqual(check({status: 0}), [`${config}: Playwright exited with 0, but the run has to fail`]);
+      assert.deepEqual(check({results: {stats: {expected: 0, unexpected: 1}}}), [`${config}: 1 of 1 test(s) failed, but every test has to pass`]);
+      assert.deepEqual(check({reports: {[summary]: '# Performance summary'}}), [
+        `${config}: report ${summary} does not match /largestContentfulPaint.*never measured/`,
+      ]);
+    });
+
+    it('runs as on GitHub Actions', () => {
+      assert.deepEqual(runEnvironment(expectedFailures[config], {PATH: '/bin'}), {PATH: '/bin', GITHUB_ACTIONS: 'true'});
     });
   });
 

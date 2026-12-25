@@ -49,6 +49,7 @@ const configs = [
   'playwright.multi-worker.config.ts',
   'playwright.fixture-mode.config.ts',
   'playwright.budget-failure.config.ts',
+  'playwright.budget-unchecked.config.ts',
   'playwright.history-store.config.ts',
   'playwright.app-state.config.ts',
 ];
@@ -83,8 +84,8 @@ const loggedError = String.raw`^\[PerformanceLogger] \[[^\]]+] \[error] `;
  * Configs whose run has to fail although their tests pass, with the output of every reason, the results of
  * Playwright's JSON reporter that tell it from a failing test, the content each named report file has to match and
  * the environment variables of the run.
- * The budget failure config runs with `GITHUB_ACTIONS=true`, so its violations are annotated as well; on GitHub
- * Actions these annotations show on the run although the expected failure keeps the job green.
+ * The budget configs run with `GITHUB_ACTIONS=true`, so their violations and unchecked rules are annotated as well; on
+ * GitHub Actions these annotations show on the run although the expected failure keeps the job green.
  */
 export const expectedFailures = {
   'playwright.budget-failure.config.ts': {
@@ -102,6 +103,17 @@ export const expectedFailures = {
     results: 'example-budget-failure-results.json',
     reportContents: {
       'example-budget-failure-junit.xml': /<failure [^>]*type="BudgetViolation"/,
+    },
+    env: {GITHUB_ACTIONS: 'true'},
+  },
+  'playwright.budget-unchecked.config.ts': {
+    reasons: [
+      new RegExp(String.raw`${loggedError}Budget rule unchecked: metric "largestContentfulPaint" .*never measured`, 'm'),
+      /^::error title=Budget not checked::Budget rule unchecked: metric "largestContentfulPaint" .*never measured/m,
+    ],
+    results: 'example-budget-unchecked-results.json',
+    reportContents: {
+      'example-budget-unchecked-summary.md': /largestContentfulPaint.*never measured/,
     },
     env: {GITHUB_ACTIONS: 'true'},
   },
