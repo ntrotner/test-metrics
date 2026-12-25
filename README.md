@@ -641,7 +641,7 @@ What to know before setting `'fail'`:
 
 What is not reported:
 
-- A test or step that never has the metric while others matching the rule do, as `*` also matches steps that legitimately never measure it. Write one rule with an exact `namePattern` for every test or step that has to be checked.
+- A test or step that never has the metric while others matching the rule do, as `*` also matches steps that legitimately never measure it. This includes a metric lost in the only execution of a test or step: with a broad pattern such as `*` and without repeats or retries, it is not reported. Write one rule with an exact `namePattern` for every test or step that has to be checked.
 - Executions that never stopped, e.g. of a step cut off by a crash, and tests without a connected browser: they are not counted.
 - In the merged run of `mergeShards()`, the retries of a test count as one execution of the test, and a sampled step whose final measurement returned nothing is not counted.
 

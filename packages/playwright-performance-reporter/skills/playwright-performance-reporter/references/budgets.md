@@ -58,7 +58,7 @@ Reported in the log, as annotations and under *Unchecked budget rules* of the Ma
 
 Not reported:
 
-- A test or step that never has the metric while others matching the rule do. Write an exact `namePattern` per test or step that has to be checked.
+- A test or step that never has the metric while others matching the rule do. This includes a metric lost in the only execution of a test or step: with a broad pattern such as `*` and without repeats or retries, it is not reported. Write an exact `namePattern` per test or step that has to be checked.
 - Executions that never stopped, and tests without a connected browser.
 - `mergeShards()`: the retries of a test are one execution of the test, and a sampled step whose final measurement returned nothing is not counted.
 
