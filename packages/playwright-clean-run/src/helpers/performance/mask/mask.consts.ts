@@ -72,9 +72,13 @@ export const longRunPattern = /[\w~+=-]{20,}/g;
 const urlCharacters = String.raw`(?:[^\s"'\x60<>\\]|\\(?!["'\x60]))`;
 const urlSource = String.raw`(?<!\w)(?:data|blob):(?!id)[^\s"'\x60]+|[a-z][a-z\d+.-]{0,30}:\/\/${urlCharacters}*|(?<![\w=+\]:/])\/\/${urlCharacters}+|(?<![\w=+\]])(?:\.{1,2})?\/${urlCharacters}*`;
 
+// From the quote that closes a value of a JSON text to the colon after the next key
+const fieldBoundarySource = String.raw`\\{0,8}["'\x60]\s{0,8},\s{0,8}\\{0,8}["'\x60][\w.$-]{1,128}\\{0,8}["'\x60]\s{0,8}:`;
+// What follows the colon after a host: a port or nothing, then the end of the URL
+const portEndSource = String.raw`\d{0,5}(?:[\\"'\x60\)\]\}>,;.:]{0,8}(?:\s|$)|\\{0,8}["'\x60]\s{0,8}[,\]\}])`;
 // A raw URL may hold what ends a masked one: a password anything but a slash, a query quotes and brackets.
-// Without a colon before its first space, an @ belongs to the text after the URL
-const userinfoSource = String.raw`(?:[^\s/?#]*@|[^\s/?#:]*:[^\r\n/?#]*@)?`;
+// Without a colon before its first space, or with a port after it, an @ belongs to the text after the URL
+const userinfoSource = String.raw`(?:(?:(?!${fieldBoundarySource})[^\s/?#])*@|(?:(?!${fieldBoundarySource})[^\s/?#:])*:(?!${portEndSource})(?:(?!${fieldBoundarySource})[^\r\n/?#])*@)?`;
 const pathCharacters = String.raw`(?:[^\s"'\x60<>\\?#]|\\(?!["'\x60]))*`;
 const relativeStartSource = String.raw`(?<![\w=+\]])(?:\.{1,2})?\/`;
 const rawUrlSource = `(?:(?:[a-z][a-z\\d+.-]{0,30}:|(?<![\\w=+\\]:/]))\\/\\/${userinfoSource}|${relativeStartSource})${pathCharacters}`;

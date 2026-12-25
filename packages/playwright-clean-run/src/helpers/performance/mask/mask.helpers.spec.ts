@@ -74,6 +74,14 @@ const messages: Case[] = [
   ['quote in a password', 'GET https://user:pa\'xyz@api.test/ failed', 'GET https://api.test/ failed', ['user', 'pa\'', 'xyz']],
   ['space in a password', 'GET https://user:pa xyz@api.test/ failed', 'GET https://api.test/ failed', ['user', 'xyz']],
   ['quote in a user name', 'GET //dear"xyz@api.test/ failed', 'GET //api.test/ failed', ['dear', 'xyz']],
+  ['digits and a space in a password', 'GET https://user:12ab xyz@api.test/ failed', 'GET https://api.test/ failed', ['user', '12ab', 'xyz']],
+  ['port before an @', 'Request to http://localhost:3000 failed: Cannot find module @angular/core', 'Request to http://localhost:3000/ failed: Cannot find module @angular/core', []],
+  ['port and a colon before an @', 'http://localhost:3000: Cannot find module @angular/core', 'http://localhost:3000/: Cannot find module @angular/core', []],
+  ['port of a quoted URL before an @', 'fetch("http://localhost:3000") failed: no module @angular/core', 'fetch("http://localhost:3000/") failed: no module @angular/core', []],
+  ['default port before an @', 'https://api.test:443 decorator @Injectable missing', 'https://api.test/ decorator @Injectable missing', []],
+  ['colon after a host before an email', 'https://api.test: retry, contact ann@corp.test', 'https://api.test/: retry, contact [email]', ['ann']],
+  ['field with an @ after a quoted URL', '{"url":"https://api.test","error":"no module @angular/core"}', '{"url":"https://api.test/","error":"no module @angular/core"}', []],
+  ['field with an @ after a port', '{"url":"http://localhost:3000","error":"no module @angular/core"}', '{"url":"http://localhost:3000/","error":"no module @angular/core"}', []],
   ['JWT on the first line', `bad ${jwt}!`, 'bad [jwt]!', ['eyJ', 'c2ln']],
   ['JWT on line 2', `bad session\n${jwt}`, 'bad session', ['eyJ']],
   ['Bearer', 'sent Bearer abc.def-g now', 'sent [masked] now', ['abc', 'def']],
@@ -140,7 +148,7 @@ describe('mask', () => {
   });
 
   it.each([
-    'a', 'eyJ', 'token', 'token ', 'token=', 'token:"', 'token=,', 'token"] ', String.raw`token:\"`, 'cookie', 'basic ', 'a@', 'a.', '/', ')', 'https://', 'https://a?b ', 'https://a:', '"/?="', '?a= ', '/?a&', 'https://a/)', ' ', '\n', '?a', '1', '+', '\\', 'ab/',
+    'a', 'eyJ', 'token', 'token ', 'token=', 'token:"', 'token=,', 'token"] ', String.raw`token:\"`, 'cookie', 'basic ', 'a@', 'a.', '/', ')', 'https://', 'https://a?b ', 'https://a:', 'https://a:1 ', '"https://a","b":', '"/?="', '?a= ', '/?a&', 'https://a/)', ' ', '\n', '?a', '1', '+', '\\', 'ab/',
   ])('should mask a huge message of %j in linear time', part => {
     const start = performance.now();
     maskMessage(part.repeat(Math.ceil(50_000 / part.length)), appOrigins);
