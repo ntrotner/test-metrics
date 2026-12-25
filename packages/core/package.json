@@ -10,7 +10,8 @@
     },
     "./fixtures": {
       "@test-metrics/source": "./src/fixtures.ts"
-    }
+    },
+    "./tsdown-options": "./tsdown.options.ts"
   },
   "license": "MIT",
   "devDependencies": {

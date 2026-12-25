@@ -1789,6 +1789,7 @@ Contributors and AI agents start with [`AGENTS.md`](AGENTS.md). It covers the co
 
 ```text
 packages/
+  core/tsdown.options.ts          # the tsdown options shared by the published packages with one entry point, `@test-metrics/core/tsdown-options`
   core/src/
     types/                        # <topic>.interfaces.ts and <topic>.consts.ts: Options building blocks, MetricObserver, PerformanceMetrics, ResultAccumulator
     helpers/{performance,network,platform}/<helper>/ # shared helpers, free of Playwright and the DevTools protocol, e.g. performance/heap-snapshot (parse, walk and diff heap snapshots)
@@ -1901,9 +1902,9 @@ A published package inlines the private packages it uses and never depends on an
    - **Private**: set `"private": true` and export the source under the `@test-metrics/source` condition, like `packages/core/`. Only private packages have this condition; a published one exports its built `lib/`.
    - **Published**: copy the shape of `packages/playwright-heap-analysis/`, which has one entry point; the reporter also has a bin, schemas and an agent skill:
      - `"version": "0.0.0"`, `exports` into `lib/`, `files`, `engines` (`"node": ">=22"`) and the script `"build": "tsdown"`, without which `pnpm run build` skips the package;
-     - the private packages as `devDependencies` (`workspace:*`), and the runtime dependencies of their inlined code as `dependencies`: `onlyBundle: []` in `tsdown.config.ts` fails the build on one that is not declared;
+     - the private packages as `devDependencies` (`workspace:*`), and the runtime dependencies of their inlined code as `dependencies`: `onlyBundle: []` in the shared tsdown options fails the build on one that is not declared;
      - `@playwright/test`, if it uses it, as a peer dependency (`>=1.50.0 <2.0.0`), so it shares the instance of the tests, and as a `devDependency`, next to `tsdown` and `vitest`;
-     - `tsdown.config.ts`, and `tsconfig.build.json`, whose `include` lists the sources of the inlined packages and whose `exclude` lists the specs and fixtures of all of them;
+     - `tsdown.config.ts`, which passes `publishedPackageOptions` of `@test-metrics/core/tsdown-options` (`packages/core/tsdown.options.ts`) to `defineConfig`, with its own `entry` if it has more than `src/index.ts`, and `tsconfig.build.json`, whose `include` lists the sources of the inlined packages and whose `exclude` lists the specs and fixtures of all of them;
      - its own `README.md` and `LICENSE`.
 2. Put the specs next to the sources. The root `tsconfig.json` and `vitest.config.ts` already include `packages/*/src`, so they need no change. `pnpm run typecheck` covers the specs, but not `e2e/`.
 3. In `.fallowrc.json`, add a zone for `packages/<name>/**` to `boundaries.zones` and a rule with the zones it may import to `boundaries.rules`, including `metrics-engine-tests` if its specs use the fixtures of `metrics-engine`. Without a zone Fallow fails; without a rule the zone may import everything, which only `scripts/check-boundaries.mjs` reports. It runs in `pnpm run lint`, and its spec checks the repository in `pnpm run test:unit` and so in CI. It also fails on a package without a zone for exactly `packages/<name>/**`. The first matching zone wins, so a narrower zone like `metrics-engine-tests` comes before the one of its package.
