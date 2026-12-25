@@ -52,6 +52,28 @@ const messages: Case[] = [
   ['data URL', 'image data:image/png;base64,xyz+/= broke', 'image data: broke', ['xyz']],
   ['relative URLs', 'GET /items/42?code=xyz ./a#xyz ../b?code=xyz', 'GET /items/:id ./a ../b', ['42', 'xyz']],
   ['query of a path without a leading slash', 'GET api/login?code=xyz path=/login?code=xyz', 'GET api/login path=/login', ['xyz']],
+  ['quote in a query', 'GET https://api.test/s?name=O\'Brien&code=xyz failed', 'GET https://api.test/s failed', ['Brien', 'xyz']],
+  ['quote in the last value of a query', 'GET https://api.test/s?name=O\'xyz failed', 'GET https://api.test/s failed', ['xyz']],
+  ['space in a query', 'GET https://api.test/s?q=hello world&code=xyz failed', 'GET https://api.test/s failed', ['world', 'xyz']],
+  ['space in a query without a key', 'GET https://api.test/s?hello world&xyz failed', 'GET https://api.test/s failed', ['world', 'xyz']],
+  ['space before an escaped ampersand', String.raw`{"next":"https://api.test/a?b=c d\u0026code=xyz"}`, '{"next":"https://api.test/a"}', ['xyz']],
+  ['JSON in a query', 'GET https://api.test/s?filter={"a":1}&code=xyz failed', 'GET https://api.test/s failed', ['xyz']],
+  ['JSON at the end of a query', 'GET https://api.test/s?filter={"a":["dear","xyz"]} failed', 'GET https://api.test/s failed', ['dear', 'xyz']],
+  ['JSON in the query of a quoted URL', 'fetch("https://api.test/s?filter={"a":["dear","xyz"]}") failed', 'fetch("https://api.test/s") failed', ['dear', 'xyz']],
+  ['double quotes in a query', 'GET https://api.test/s?a="x"&sig=xyz failed', 'GET https://api.test/s failed', ['xyz']],
+  ['quoted last value of a query', 'GET https://api.test/s?a=1&sig="xyz" failed', 'GET https://api.test/s" failed', ['xyz']],
+  ['angle brackets in a query', 'GET https://api.test/s?a=<x>&sig=xyz failed', 'GET https://api.test/s failed', ['xyz']],
+  ['backtick in a query', 'GET https://api.test/s?a=`x`&sig=xyz failed', 'GET https://api.test/s failed', ['xyz']],
+  ['quote in the query of a quoted URL', 'fetch(\'https://api.test/s?name=O\'xyz\') failed', 'fetch(\'https://api.test/s\') failed', ['xyz']],
+  ['quote in the query of a relative URL', 'GET /s?name=O\'Brien&code=xyz failed', 'GET /s failed', ['Brien', 'xyz']],
+  ['quote in the query of a path', 'GET api/s?name=O\'Brien&code=xyz, failed', 'GET api/s, failed', ['Brien', 'xyz']],
+  ['quotes in a path and its query', 'GET https://api.test/O\'Brien?name=O\'Neil&code=xyz failed', 'GET https://api.test/O\'Brien failed', ['Neil', 'xyz']],
+  ['field after a quoted URL', '{"url":"https://api.test/a?code=xyz","error":"boom"}', '{"url":"https://api.test/a","error":"boom"}', ['xyz']],
+  ['secrets after a query', 'at https://api.test/a?b=1, password="R&D dear xyz"', 'at https://api.test/a, password=[masked]', ['dear', 'xyz']],
+  ['credentials after a query', '{"message":"at https://api.test/a?b=1","sent":"Bearer xyz"}', '{"message":"at https://api.test/a', ['xyz']],
+  ['quote in a password', 'GET https://user:pa\'xyz@api.test/ failed', 'GET https://api.test/ failed', ['user', 'pa\'', 'xyz']],
+  ['space in a password', 'GET https://user:pa xyz@api.test/ failed', 'GET https://api.test/ failed', ['user', 'xyz']],
+  ['quote in a user name', 'GET //dear"xyz@api.test/ failed', 'GET //api.test/ failed', ['dear', 'xyz']],
   ['JWT on the first line', `bad ${jwt}!`, 'bad [jwt]!', ['eyJ', 'c2ln']],
   ['JWT on line 2', `bad session\n${jwt}`, 'bad session', ['eyJ']],
   ['Bearer', 'sent Bearer abc.def-g now', 'sent [masked] now', ['abc', 'def']],
@@ -110,7 +132,7 @@ describe('mask', () => {
   });
 
   it.each([
-    'a', 'eyJ', 'token', 'token ', 'token=', 'token:"', 'token=,', String.raw`token:\"`, 'cookie', 'basic ', 'a@', 'a.', '/', ')', 'https://', 'https://a/)', ' ', '\n', '?a', '1', '+', '\\', 'ab/',
+    'a', 'eyJ', 'token', 'token ', 'token=', 'token:"', 'token=,', String.raw`token:\"`, 'cookie', 'basic ', 'a@', 'a.', '/', ')', 'https://', 'https://a?b ', 'https://a:', '"/?="', '?a= ', '/?a&', 'https://a/)', ' ', '\n', '?a', '1', '+', '\\', 'ab/',
   ])('should mask a huge message of %j in linear time', part => {
     const start = performance.now();
     maskMessage(part.repeat(Math.ceil(50_000 / part.length)), appOrigins);

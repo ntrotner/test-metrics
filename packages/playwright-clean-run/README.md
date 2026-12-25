@@ -224,7 +224,7 @@ A passed check is no proof that nothing went wrong. It does not see:
 
 And it needs some care:
 
-- **Secrets without a known shape** are not recognized: `login with hunter2 failed` is printed and written as it is, and so is a short code in a path like `/invite/abc123`. Read a baseline before you commit it.
+- **Secrets without a known shape** are not recognized: `login with hunter2 failed` is printed and written as it is, and so is a short code in a path like `/invite/abc123`. The same goes for what follows an unescaped space in the last parameter of a query, as in `/search?q=dear hunter2`. Read a baseline before you commit it.
 - **Text that changes from run to run**, like a duration or a random name, is a new entry every time. [Ignore](#ignore) it, as accepting it doesn't help.
 - **A new version may mask differently.** Accepted entries then no longer match and have to be accepted again.
 

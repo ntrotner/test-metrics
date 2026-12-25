@@ -63,7 +63,7 @@ export const idSegmentPattern = new RegExp(String.raw`^\d+$|[\da-f]{8}|${jwtSour
 export const longRunPattern = /[\w~+=-]{20,}/g;
 
 /**
- * URLs in a message: `data:` and `blob:`, absolute, protocol-relative, and relative ones that start with `/`, `./` or `../`
+ * URLs in a masked message: `data:` and `blob:`, absolute, protocol-relative, and relative ones that start with `/`, `./` or `../`
  *
  * A quote ends a URL, so it never reaches into the next value of a JSON text; an escape like `\u0026` does not.
  * A relative one never starts after `=`, `+` or a word character, where a slash belongs to base64 or to `and/or`.
@@ -72,17 +72,36 @@ export const longRunPattern = /[\w~+=-]{20,}/g;
 const urlCharacters = String.raw`(?:[^\s"'\x60<>\\]|\\(?!["'\x60]))`;
 const urlSource = String.raw`(?<!\w)(?:data|blob):(?!id)[^\s"'\x60]+|[a-z][a-z\d+.-]{0,30}:\/\/${urlCharacters}*|(?<![\w=+\]:/])\/\/${urlCharacters}+|(?<![\w=+\]])(?:\.{1,2})?\/${urlCharacters}*`;
 
+// A raw URL may hold what ends a masked one: a password anything but a slash, a query quotes and brackets.
+// Without a colon before its first space, an @ belongs to the text after the URL
+const userinfoSource = String.raw`(?:[^\s/?#]*@|[^\s/?#:]*:[^\r\n/?#]*@)?`;
+const pathCharacters = String.raw`(?:[^\s"'\x60<>\\?#]|\\(?!["'\x60]))*`;
+const relativeStartSource = String.raw`(?<![\w=+\]])(?:\.{1,2})?\/`;
+const rawUrlSource = `(?:(?:[a-z][a-z\\d+.-]{0,30}:|(?<![\\w=+\\]:/]))\\/\\/${userinfoSource}|${relativeStartSource})${pathCharacters}`;
+// The quote before a URL ends its query, unless the text goes on after it. One that opens a value inside the query hides where that is
+const quotedQuerySource = String.raw`[?#](?:[=\{\[\(:,]\\{0,8}\1\S*|(?!\\{0,8}\1(?:[\s,;\)\]\}>.\\"'\x60]|$))\S)*`;
+
 /**
- * Every URL of a message
+ * Every URL of a raw message, whose query lasts until the next whitespace unless the URL is quoted
  */
-export const urlPattern = new RegExp(urlSource, 'giu');
+export const urlPattern = new RegExp(String.raw`(?<!\w)(?:data|blob):(?!id)[^\s"'\x60]+|(?<=(["'\x60]))${rawUrlSource}(?:${quotedQuerySource})?|${rawUrlSource}(?:[?#]\S*)?`, 'giu');
+
+/**
+ * URLs up to the start of their query, which is the first group, and the first key of any other query
+ */
+export const queryStartPattern = new RegExp(String.raw`(?:[a-z][a-z\d+.-]{0,30}:\/\/|${relativeStartSource})[^\s?#]*([?#])?|([?#])[\w.~%[\]-]{1,128}=`, 'giu');
+
+/**
+ * Ampersands that may separate two parameters of a query, also escaped in JSON
+ */
+export const parameterSeparatorPattern = /(?:&|\\u0026)(?=[^\s&])/gi;
 
 // The other patterns match a URL as their first group, which keeps it as `urlPattern` left it, and may match a key as their second
 
 /**
  * Query of a path that `urlPattern` does not take for a URL, e.g. `api/login?code=1`
  */
-export const leftoverQueryPattern = new RegExp(String.raw`(${urlSource})|[?#][\w.~%[\]-]{1,128}=[^\s"'\x60<>]*`, 'giu');
+export const leftoverQueryPattern = new RegExp(String.raw`(${urlSource})|[?#][\w.~%[\]-]{1,128}=\S*`, 'giu');
 
 /**
  * JSON web tokens
