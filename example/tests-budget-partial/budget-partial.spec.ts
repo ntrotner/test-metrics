@@ -8,7 +8,7 @@ async function renderCard(page: Page, seeded: boolean): Promise<void> {
   await test.step('Render the card', async () => {
     await page.setContent('<main><h1>Budget partial</h1></main>');
     await page.evaluate(value => {
-      window.__seedBudgetMetric = value;
+      Reflect.set(window, '__seedBudgetMetric', value);
     }, seeded);
     await expect(page.getByRole('heading', {name: 'Budget partial'})).toBeVisible();
   });

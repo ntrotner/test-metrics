@@ -1,11 +1,5 @@
 import type {CDP, ChromiumMetricObserver, Metric, SnapshotRecorder} from 'playwright-performance-reporter';
 
-declare global {
-  interface Window {
-    __seedBudgetMetric?: boolean;
-  }
-}
-
 /**
  * Example observer that measures `exampleSeededMetric` only while the page sets `window.__seedBudgetMetric`, so a test
  * decides which of its steps lose the metric
