@@ -84,7 +84,8 @@ export type MergeShardsResult = {
   written: string[];
 
   /**
-   * Violated and skipped budget rules of the merged run, if budgets were given
+   * Violated, skipped and unchecked budget rules of the merged run, if budgets were given. The merge itself never fails on them,
+   * whatever `onViolation` and `onUnchecked` say, so the caller decides.
    */
   budgets?: BudgetEvaluation | undefined;
 };

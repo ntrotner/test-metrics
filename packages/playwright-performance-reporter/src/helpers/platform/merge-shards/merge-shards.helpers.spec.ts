@@ -79,6 +79,24 @@ function shardAggregate(current: number): ResultAccumulator {
 }
 
 /**
+ * Aggregate of a shard with one repeat of a test all shards run, and its step `Open`
+ *
+ * @param current shard, which gives the repeat its own id
+ * @param stepMetrics metrics the step measured in this shard
+ */
+function repeatAggregate(current: number, stepMetrics: Record<string, number>): ResultAccumulator {
+  const measured = {
+    startMeasurement: 0, endMeasurement: 10, endMeasurementOffset: 0, startMetrics: [], samplingMetrics: [],
+  };
+  return {
+    [`checkout-repeat-${current}`]: {
+      [testCaseParent]: {...measured, name: 'checkout', stopMetrics: []},
+      open: {...measured, name: 'Open', stopMetrics: [{id: 'page', metric: stepMetrics}]},
+    },
+  };
+}
+
+/**
  * Write the output of one shard into its own directory, as a CI job uploads it
  */
 function writeShard(name: string, records: Array<Record<string, unknown>>, aggregate: ResultAccumulator | undefined): string {
@@ -367,5 +385,70 @@ describe('mergeShards', () => {
     });
 
     expect(raw.mock.calls.map(([line]) => line.split('::', 2).join('::'))).toStrictEqual(expected);
+  });
+
+  it('should report a rule no shard measured without failing the merge, although onUnchecked is fail', async () => {
+    vi.stubEnv('GITHUB_ACTIONS', 'true');
+    const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
+    const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+    const outDir = path.join(root, 'out');
+
+    const result = await mergeShards({
+      dirs: [validShard({current: 1, total: 2}), validShard({current: 2, total: 2})],
+      outDir,
+      githubStepSummary: false,
+      budgets: {rules: [{metric: 'JSHeapUsedSiez', max: 150}], onUnchecked: 'fail'},
+    });
+
+    const message = 'Budget rule unchecked: metric "JSHeapUsedSiez" of tests matching "*": the matching tests and steps never measured it';
+    expect({
+      budgets: result.budgets,
+      errors: error.mock.calls,
+      annotations: raw.mock.calls,
+      summary: fs.readFileSync(path.join(outDir, 'performance-summary.md'), 'utf8').split('### Unchecked budget rules')[1],
+    }).toStrictEqual({
+      budgets: {
+        violations: [],
+        skipped: [],
+        unchecked: [{
+          kind: 'unchecked', reason: 'never-measured', metric: 'JSHeapUsedSiez', namePattern: '*', aggregate: undefined,
+        }],
+      },
+      errors: [[message]],
+      annotations: [[`::error title=Budget not checked::${message}`]],
+      summary: '\n\n- unchecked: metric &quot;JSHeapUsedSiez&quot; of tests matching &quot;*&quot;: the matching tests and steps never measured it\n',
+    });
+  });
+
+  it('should report a rule as partly unchecked when only the step of the second shard misses the metric', async () => {
+    const dirs = [
+      writeShard('shard-1', [{version: 2, ...shardRecord({current: 1, total: 2})}], repeatAggregate(1, {JSHeapUsedSize: 100})),
+      writeShard('shard-2', [{version: 2, ...shardRecord({current: 2, total: 2})}], repeatAggregate(2, {})),
+    ];
+
+    const result = await mergeShards({
+      dirs, outDir: path.join(root, 'out'), githubStepSummary: false, budgets: {rules: [{metric: 'JSHeapUsedSize', max: 150}], onUnchecked: 'fail'},
+    });
+
+    expect(result.budgets?.unchecked).toStrictEqual([{
+      kind: 'partly-unchecked',
+      metric: 'JSHeapUsedSize',
+      namePattern: '*',
+      aggregate: undefined,
+      executions: 2,
+      uncheckedExecutions: 1,
+      identities: [{name: 'Open', testName: 'checkout'}],
+    }]);
+  });
+
+  it('should count a rule that only a test of the second shard matches as checked', async () => {
+    const result = await mergeShards({
+      dirs: [validShard({current: 1, total: 2}), validShard({current: 2, total: 2})],
+      outDir: path.join(root, 'out'),
+      githubStepSummary: false,
+      budgets: {rules: [{metric: 'JSHeapUsedSize', namePattern: 'test-2', max: 250}], onUnchecked: 'fail'},
+    });
+
+    expect(result.budgets).toStrictEqual({violations: [], skipped: [], unchecked: []});
   });
 });
