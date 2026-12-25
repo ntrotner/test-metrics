@@ -220,6 +220,7 @@ A passed check is no proof that nothing went wrong. It does not see:
 - **A duplicate GET whose earlier one is aborted.** If the page aborts the earlier GET while both still wait for a response, the later one counts as its replacement and is not reported. That is meant for a page that aborts a request to send it again, but it also hides a real duplicate, e.g. when a component is removed and aborts its own `fetch`. An abort by a navigation doesn't hide the duplicate.
 - **What the masking makes equal.** With `GET /items/:id 404` accepted, a new 404 of another item passes. A file name with a hash collapses as well: `/assets/main.3f2a9c1b.js` is `/assets/:id`, like every other hashed file in that folder. The text between a query and a later `&name=` in the same line is taken for a part of the query and dropped, and so is the text up to any later `&` if a query has no `=`, as in `/search?dear`.
 - **Contexts you create yourself** with `browser.newContext()`, and requests of the `request` fixture, `page.request` or `context.request`. Only the pages of the `context` fixture are observed.
+- **An entry that a retry does not repeat.** With `retries`, a test that fails on a new entry and passes on the next attempt is flaky, and Playwright exits with 0. Run it with `--fail-on-flaky-tests` to fail on that too.
 - **Events after the test has ended.** An error that a timer throws later is missed. Wait in the test for what the page still does.
 
 And it needs some care:
