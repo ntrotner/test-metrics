@@ -221,7 +221,7 @@ async function evaluateBudgets(
     }
 
     ledger.noteRunCondition(aggregate);
-    ledger.record(aggregate);
+    ledger.record([aggregate]);
   }
 
   const verdict = await ledger.evaluate([presenters.comparison], resolveBudgetAnnotation(budgets?.annotate, process.env));

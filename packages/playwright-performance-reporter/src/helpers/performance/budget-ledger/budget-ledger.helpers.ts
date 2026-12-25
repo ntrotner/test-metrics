@@ -76,16 +76,17 @@ export class BudgetLedger {
   }
 
   /**
-   * Keep the metrics of a stopped test or step that the budget rules refer to
+   * Keep the metrics that the budget rules refer to, called once per attempt of a test or step
    *
-   * @param results results after the 'onStop' measurement
+   * @param chunks everything measured in the attempt, so its chunks can be told apart from those of a retry
    */
-  public record(results: ResultAccumulator): void {
+  public record(chunks: ResultAccumulator[]): void {
     if (!this.budgets) {
       return;
     }
 
-    this.samples.push(...budgetSamplesOf(results, this.budgets.rules.map(rule => rule.metric), this.testNames));
+    const budgetMetrics = this.budgets.rules.map(rule => rule.metric);
+    this.samples.push(...chunks.flatMap(chunk => budgetSamplesOf(chunk, budgetMetrics, this.testNames)));
   }
 
   /**

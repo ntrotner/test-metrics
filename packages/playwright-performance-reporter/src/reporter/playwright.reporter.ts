@@ -284,7 +284,7 @@ export class PerformanceReporter implements Reporter {
     await this.executeMetrics({
       results, caseId: id, stepId: testCaseParent, hook: 'onTest', browser: browserName,
     }, 'onStop');
-    this.budgetLedger.record(results);
+    this.budgetLedger.record([results]);
     worker.metricsEngine.destroy();
     this.caseToWorker.delete(id);
     await this.writeToPresenters(results);
@@ -318,7 +318,7 @@ export class PerformanceReporter implements Reporter {
 
     this.samplingTimers.stop({hook: 'onTestStep', caseId: measured.caseIdentifier.id, stepId: measured.stepIdentifier.id});
     const results = await this.measureStep(measured, 'onStop');
-    this.budgetLedger.record(results);
+    this.budgetLedger.record([results]);
     await this.writeToPresenters(results);
   }
 
@@ -472,9 +472,10 @@ export class PerformanceReporter implements Reporter {
       return;
     }
 
+    this.budgetLedger.record(measurements.chunks);
+
     // Sequentially, as presenters expect the chunks in order of measurement
     for (const chunk of measurements.chunks) {
-      this.budgetLedger.record(chunk);
       // eslint-disable-next-line no-await-in-loop -- keeps the order of the chunks for the presenters
       await this.writeToPresenters(chunk);
     }

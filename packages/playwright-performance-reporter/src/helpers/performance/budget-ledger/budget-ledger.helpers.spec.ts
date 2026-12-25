@@ -41,7 +41,7 @@ describe('BudgetLedger', () => {
 
   it('should evaluate nothing without budgets', async () => {
     const ledger = new BudgetLedger(undefined);
-    ledger.record(stoppedTest(10));
+    ledger.record([stoppedTest(10)]);
 
     await expect(ledger.evaluate([], false)).resolves.toBeUndefined();
   });
@@ -49,7 +49,7 @@ describe('BudgetLedger', () => {
   it('should keep the budget metrics under the name of the test and fail the run on a violation', async () => {
     const ledger = new BudgetLedger({rules: [{metric: 'value', max: 5}]});
     ledger.nameTest('test-1', 'title > path');
-    ledger.record(stoppedTest(10));
+    ledger.record([stoppedTest(10)]);
 
     const verdict = await ledger.evaluate([], false);
 
@@ -60,9 +60,17 @@ describe('BudgetLedger', () => {
     });
   });
 
+  it('should keep the metrics of all chunks of one attempt in their order', () => {
+    const ledger = new BudgetLedger({rules: [{metric: 'value', max: 5}]});
+
+    ledger.record([stoppedTest(1), stoppedTest(2)]);
+
+    expect(ledger['samples'].map(sample => sample.metric)).toStrictEqual([{value: 1}, {value: 2}]);
+  });
+
   it('should not fail the run when violations only warn', async () => {
     const ledger = new BudgetLedger({rules: [{metric: 'value', max: 5}], onViolation: 'warn'});
-    ledger.record(stoppedTest(10));
+    ledger.record([stoppedTest(10)]);
 
     const verdict = await ledger.evaluate([], false);
 
