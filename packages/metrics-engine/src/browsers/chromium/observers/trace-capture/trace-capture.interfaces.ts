@@ -47,6 +47,12 @@ export type RunningTrace = {
    */
   ended: Promise<void>;
   markEnded: () => void;
+
+  /**
+   * Resolves if the target disconnects before the trace ended, as Chrome then never completes it
+   */
+  disconnected: Promise<void>;
+  markDisconnected: () => void;
 };
 
 /**
