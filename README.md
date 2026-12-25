@@ -643,7 +643,6 @@ What is not reported:
 
 - A test or step that never has the metric while others matching the rule do, as `*` also matches steps that legitimately never measure it. Write one rule with an exact `namePattern` for every test or step that has to be checked.
 - Executions that never stopped, e.g. of a step cut off by a crash, and tests without a connected browser: they are not counted.
-- In fixture mode, steps of one name that start within the same second of a test count as one execution, so a value missing in one of them goes unnoticed.
 - In the merged run of `mergeShards()`, the retries of a test count as one execution of the test, and a sampled step whose final measurement returned nothing is not counted.
 
 [`example/playwright.budget-unchecked.config.ts`](example/playwright.budget-unchecked.config.ts) always fails on an unchecked rule, [`example/playwright.budget-partial.config.ts`](example/playwright.budget-partial.config.ts) reports a partly unchecked one and passes.

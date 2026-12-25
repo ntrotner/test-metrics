@@ -60,7 +60,6 @@ Not reported:
 
 - A test or step that never has the metric while others matching the rule do. Write an exact `namePattern` per test or step that has to be checked.
 - Executions that never stopped, and tests without a connected browser.
-- Fixture mode: steps of one name that start within the same second of a test are one execution.
 - `mergeShards()`: the retries of a test are one execution of the test, and a sampled step whose final measurement returned nothing is not counted.
 
 ### What a violation looks like

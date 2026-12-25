@@ -4,6 +4,7 @@ import {
   it,
 } from 'vitest';
 import {
+  type Metric,
   type ResultAccumulator,
   type TargetMetric,
   type TestPerformance,
@@ -62,14 +63,36 @@ describe('budgetExecutionsOf', () => {
   });
   const executionsOf = (chunks: ResultAccumulator[]) => budgetExecutionsOf(chunks, ['lcp', 'cls'], new Map([['case', 'test']]));
 
-  it('should make one execution of all observers and chunks of a step, with the budget metrics only', () => {
+  const started: Partial<TestPerformance> = {startMeasurementOffset: 1};
+  const emptySample: Partial<TestPerformance> = {endMeasurementOffset: 1};
+
+  it('should make one execution of all observers of a step, with the budget metrics only', () => {
     expect(executionsOf([
       chunk('a', {stopMetrics: [{metric: {lcp: 1, heapDump: 'large'}}, {metric: {cls: 2}}]}),
-      chunk('a', {stopMetrics: [{metric: {lcp: 3}}]}),
       chunk('b', {stopMetrics: [{metric: {other: 4}}]}),
     ])).toStrictEqual([
-      {name: 'step', testName: 'test', metrics: [{lcp: 1}, {cls: 2}, {lcp: 3}]},
+      {name: 'step', testName: 'test', metrics: [{lcp: 1}, {cls: 2}]},
       {name: 'step', testName: 'test', metrics: [{}]},
+    ]);
+  });
+
+  it.each<[string, Partial<TestPerformance>, Metric[]]>([
+    ['without the metric', {stopMetrics: [{metric: {other: 2}}]}, [{}]],
+    ['without any metrics', {endMeasurementOffset: 0}, []],
+  ])('should count a repeat that shares the step id and stopped %s', (_, stopped, metrics) => {
+    expect(executionsOf([
+      chunk('a', started), chunk('a', {stopMetrics: [{metric: {lcp: 1}}]}), chunk('a', started), chunk('a', stopped),
+    ])).toStrictEqual([
+      {name: 'step', testName: 'test', metrics: [{lcp: 1}]},
+      {name: 'step', testName: 'test', metrics},
+    ]);
+  });
+
+  it('should not count samples that measured nothing as repeats', () => {
+    expect(executionsOf([
+      chunk('a', started), chunk('a', emptySample), chunk('a', emptySample), chunk('a', {stopMetrics: [{metric: {lcp: 1}}]}),
+    ])).toStrictEqual([
+      {name: 'step', testName: 'test', metrics: [{lcp: 1}]},
     ]);
   });
 

@@ -1224,6 +1224,11 @@ describe('Playwright Performance Reporter', () => {
         'partly unchecked: metric "value" of tests matching "*": 1 of 2 execution(s) without a value (tests: "title > path > Render")',
       ],
       [
+        'one of several executions that share a step id without the metric',
+        [render('render-1', {value: 1}), render('render-1', {other: 3})],
+        'partly unchecked: metric "value" of tests matching "*": 1 of 2 execution(s) without a value (tests: "title > path > Render")',
+      ],
+      [
         'an execution with empty stopMetrics',
         [render('render-1', {value: 1}), render('render-2')],
         'partly unchecked: metric "value" of tests matching "*": 1 of 2 execution(s) without a value (tests: "title > path > Render")',

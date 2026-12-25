@@ -16,7 +16,6 @@ async function renderCard(page: Page, seeded: boolean): Promise<void> {
 
 test('Render a card twice', async ({page}) => {
   await renderCard(page, true);
-  // Steps of one name that start within the same second share an id and count as one execution
-  await page.waitForTimeout(1000);
+  // Without a pause, as steps of one name that start within the same second share an id and still count as two executions
   await renderCard(page, false);
 });

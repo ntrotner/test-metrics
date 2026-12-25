@@ -3,6 +3,7 @@ import {
   type BudgetSample,
   type Metric,
   type ResultAccumulator,
+  type TargetMetric,
   type TestPerformance,
   stepEntriesOf,
 } from '@test-metrics/core';
@@ -29,6 +30,22 @@ function isStopped(performance: TestPerformance): boolean {
 }
 
 /**
+ * The stop metrics of every stopped run among the chunks of one step id, which steps of one name share if they start
+ * within the same second. A sample that measured nothing looks like a stop without metrics, so those stops only count
+ * up to the starts, and once without any start.
+ *
+ * @param performances chunks of one test or step id, in any order
+ * @returns the runs with metrics first
+ */
+function stopMetricsOfRuns(performances: TestPerformance[]): TargetMetric[][] {
+  const stopped = performances.filter(performance => isStopped(performance)).map(({stopMetrics}) => stopMetrics);
+  const measured = stopped.filter(stopMetrics => stopMetrics.length > 0);
+  const starts = performances.filter(({startMeasurementOffset}) => startMeasurementOffset !== undefined).length;
+  const unmeasuredRuns = Math.max(0, Math.min(stopped.length, Math.max(starts, 1)) - measured.length);
+  return [...measured, ...Array.from({length: unmeasuredRuns}, () => [])];
+}
+
+/**
  * The final metrics that budgets refer to, without large payloads like heap dumps
  *
  * @param results result accumulator after the 'onStop' measurement
@@ -49,20 +66,20 @@ export function budgetSamplesOf(results: ResultAccumulator, budgetMetrics: strin
  * @param chunks everything measured in the attempt. A retry repeats the ids, so its chunks belong to another call
  * @param budgetMetrics metrics of the budget rules
  * @param testNames name of each test by its id
- * @returns one execution per test and step, with the metrics of all its observers
+ * @returns one execution per run of a test or step, with the metrics of all its observers
  */
 export function budgetExecutionsOf(chunks: ResultAccumulator[], budgetMetrics: string[], testNames: Map<string, string>): BudgetExecution[] {
-  const executions = new Map<string, BudgetExecution>();
+  const runsById = new Map<string, {name: string; testName: string | undefined; performances: TestPerformance[]}>();
   for (const {caseId, stepId, performance} of chunks.flatMap(chunk => stepEntriesOf(chunk))) {
-    if (!isStopped(performance)) {
-      continue;
-    }
-
     const key = JSON.stringify([caseId, stepId]);
-    const execution = executions.get(key) ?? {name: performance.name, testName: testNames.get(caseId), metrics: []};
-    execution.metrics.push(...performance.stopMetrics.map(({metric}) => budgetMetricsOf(metric, budgetMetrics)));
-    executions.set(key, execution);
+    const runs = runsById.get(key) ?? {name: performance.name, testName: testNames.get(caseId), performances: []};
+    runs.performances.push(performance);
+    runsById.set(key, runs);
   }
 
-  return [...executions.values()];
+  return [...runsById.values()].flatMap(({name, testName, performances}) => stopMetricsOfRuns(performances).map(stopMetrics => ({
+    name,
+    testName,
+    metrics: stopMetrics.map(({metric}) => budgetMetricsOf(metric, budgetMetrics)),
+  })));
 }
