@@ -77,10 +77,11 @@ The largest growth comes first. One leaked object often drags others along, so l
 | `name` | required | Label of the check. It is printed and stored as you give it, and the output files are named after it, so use a different one for each check in a test. |
 | `flow` | required | The actions to repeat. It leaves the page as it found it, e.g. opens **and** closes a dialog, and waits until that is done. It must not reload or navigate the page. |
 | `repetitions` | `10` | How often the flow runs between the snapshots, a positive integer. |
+| `keepSnapshots` | `false` | Keeps the two snapshots of a check that passes. By default they are deleted, as they hold the [memory of the page](#secrets). A check that fails always keeps them. |
 
 The flow runs `repetitions + 1` times, 11 by default, and each snapshot takes longer the larger the heap is. Raise the timeout with `test.setTimeout()` if the test needs it.
 
-When nothing piles up, the function returns `{repetitions, manifestPath, snapshotPaths: {before, after}}`. The types `RetentionCheckOptions` and `RetentionCheckResult` are exported.
+When nothing piles up, the function deletes both snapshots and returns `{repetitions, manifestPath}`. With `keepSnapshots: true`, it keeps them and also returns `snapshotPaths: {before, after}`; without it, `snapshotPaths` is not set. The types `RetentionCheckOptions` and `RetentionCheckResult` are exported.
 
 ## How it decides
 
@@ -140,6 +141,7 @@ The check never passes because it could not measure. Besides a found leak (`<nam
 | A snapshot cannot be written | `could not write heap snapshot <path>: <reason>` |
 | A snapshot file is gone or cannot be read | `could not read heap snapshot <path>: <reason>` |
 | A snapshot is too large, see [Limits](#limits) | `could not read heap snapshot <path>: too large to read as one string` |
+| A snapshot cannot be deleted after the check passed | `could not delete heap snapshot <path>: <reason>` |
 | A snapshot is empty, truncated or not parsable | `<path>: heap snapshot is missing, truncated or not parsable` |
 
 An error of the flow itself, such as a timeout of a locator, is thrown unchanged, unless the page is closed by then.
@@ -149,13 +151,20 @@ An error of the flow itself, such as a timeout of a locator, is thrown unchanged
 The files are in the output folder of the test (`test-results/<test>/`), named after `name` in lower case with `-` for everything but letters and digits, or `check` if nothing is left:
 
 - `cart-dialog-before.heapsnapshot` and `cart-dialog-after.heapsnapshot`: the snapshots, which open in the Memory panel of the Chrome DevTools. Load both and pick **Comparison** to see what holds the new objects.
-- `cart-dialog-manifest.json`: `{name, repetitions, browserVersion}`.
+- `cart-dialog-manifest.json`: `{name, repetitions, browserVersion}`. It holds no data of the page.
 
-They are written with mode `0600`, so only you can read them (Windows ignores this), and never attached to the test report. A check that throws early leaves only what it had written by then. Names that differ only in case or punctuation, like `a/b` and `a b`, overwrite each other's files within a test.
+| The check | leaves |
+|-----------|--------|
+| passes | the manifest |
+| passes with `keepSnapshots: true` | the manifest and both snapshots |
+| finds a leak | the manifest and both snapshots, whose paths are in the message |
+| throws for another reason, or the test times out | whatever was written by then, which may be both snapshots |
+
+They are written with mode `0600`, so only you can read them (Windows ignores this), and never attached to the test report. A check deletes only its own snapshots, and only once it has passed: if the test fails after that, they are gone. Names that differ only in case or punctuation, like `a/b` and `a b`, overwrite each other's files within a test.
 
 ### Secrets
 
-- **A snapshot holds the memory of the page**: tokens, form values, user data. Don't commit the files, and don't upload `test-results/` as a CI artifact without a look at what is in it. Many workflows do so by default; exclude `**/*.heapsnapshot`.
+- **A snapshot holds the memory of the page**: tokens, form values, user data. A check that passes deletes its snapshots, but any failure or timeout leaves the memory of the page in `test-results/`, and so does `keepSnapshots: true`. Uploading that folder, e.g. as a CI artifact, as many workflows do, sends the memory off the machine: exclude `**/*.heapsnapshot`. Don't commit the files either.
 - **Messages print names, not contents.** A DOM node is cut to its tag (`<div data-token="...">` becomes `<div>`), the URL of a class is removed, and a name of an unknown shape becomes `[unreadable name]`. The names of constructors and custom elements are printed as they are, and so is `name`: don't put anything sensitive in them.
 
 ## Limits
@@ -187,12 +196,12 @@ It can also fail, or not run, without a leak in the page:
 
 ## Look deeper with Heap Analysis
 
-The snapshots name a class, not the line of code that keeps it. [Heap Analysis](https://heap-analysis.ttnr.me/) is a hosted service, used by a coding agent over MCP, that compares two snapshots and names what holds the new memory. This package never uploads anything and has no client for it; handing over the two files is your decision, as they hold the [memory of the page](#secrets):
+The snapshots name a class, not the line of code that keeps it. [Heap Analysis](https://heap-analysis.ttnr.me/) is a hosted service, used by a coding agent over MCP, that compares two snapshots and names what holds the new memory. This package never uploads anything and has no client for it; handing over the two files is your decision, as they hold the [memory of the page](#secrets). A check that found a leak has left both files; for one that passes, set `keepSnapshots: true`:
 
 1. Connect your agent to the MCP server `https://heap-analysis.ttnr.me/mcp` as its [agent guide](https://heap-analysis.ttnr.me/agent-guide.md) describes, sign in and create a project.
 2. Ask the agent to upload and compare the two files, `...-before.heapsnapshot` as the baseline and `...-after.heapsnapshot` as the modified one. The guide lists the steps: `start_upload` for each file, which returns the command to run, then `compare_heaps`, `get_analysis` until it has ended, and `list_leak_suspects`.
 
-The service has its own limits on file size and usage. The tools and limits are documented in its [llms.txt](https://heap-analysis.ttnr.me/llms.txt), which outranks this section.
+The service has its own limits on file size and usage: 250 MB per file on its Free plan, less than this package can read. The tools and limits are documented in its [llms.txt](https://heap-analysis.ttnr.me/llms.txt), which outranks this section.
 
 ## License
 
