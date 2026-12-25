@@ -1,42 +1,17 @@
 #!/usr/bin/env node
 /**
- * Runs `heap.spec.ts` against the packed package, as a user installs it: packs it, installs the tarball and
- * `@playwright/test@<version>` into a scratch folder outside of the repository, where nothing of the workspace
- * resolves, and judges the run with `check-results.mjs`.
- * The scratch folder is removed after a run that passed and kept after one that failed, with the
- * snapshots of the checks that failed or keep them.
+ * Runs `heap.spec.ts` against the packed package with `scripts/packed-e2e.mjs` and judges the run with
+ * `check-results.mjs`. The folder kept after a failed run holds the snapshots of the checks that failed or keep them.
  *
  * Usage: node e2e/e2e.mjs [--playwright-version=<version>|latest] [--with-deps] [--repeat-each=<n>]
- * Without the version flag, the version of `@playwright/test` installed for the package is used.
- * `--with-deps` installs the system dependencies of Chromium as well (needs root, for fresh CI runners).
  */
-import {
-  execFileSync,
-  spawnSync,
-} from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import process from 'node:process';
 import {
-  parseArgs,
-} from 'node:util';
+  runPackedE2e,
+} from '../../../scripts/packed-e2e.mjs';
 import {
   checkResults,
 } from './check-results.mjs';
-
-const packageDir = path.join(import.meta.dirname, '..');
-const rootDir = path.join(packageDir, '..', '..');
-
-/**
- * What the tests need in the scratch folder; the rest of this folder stays out, as Playwright would apply its `tsconfig.json`
- */
-const testFiles = ['playwright.config.ts', 'heap.spec.ts', 'pages'];
-
-/**
- * Upper limit of the captured output of Playwright, in bytes
- */
-const maxOutput = 256 * 1024 * 1024;
 
 /**
  * Files a check leaves behind that took both snapshots and failed or keeps them, sorted
@@ -99,140 +74,8 @@ const heapCases = [
   },
 ];
 
-/**
- * @param {string[]} args command line arguments
- * @returns {{playwrightVersion: string, withDeps: boolean, repeatEach: number}} parsed arguments
- */
-function parseArguments(args) {
-  // Throws on an unknown argument
-  const {values} = parseArgs({
-    args,
-    options: {
-      'playwright-version': {type: 'string', default: readJson(path.join(packageDir, 'node_modules', '@playwright', 'test', 'package.json')).version},
-      'with-deps': {type: 'boolean', default: false},
-      'repeat-each': {type: 'string', default: '1'},
-    },
-  });
-  if (values['playwright-version'] === '') {
-    throw new Error('--playwright-version needs a value');
-  }
-
-  if (!/^[1-9]\d*$/.test(values['repeat-each'])) {
-    throw new Error(`--repeat-each needs a positive integer, got ${values['repeat-each']}`);
-  }
-
-  return {playwrightVersion: values['playwright-version'], withDeps: values['with-deps'], repeatEach: Number(values['repeat-each'])};
-}
-
-/**
- * @param {string} file path of a JSON file
- */
-function readJson(file) {
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
-}
-
-/**
- * Run a command that has to succeed
- *
- * @param {string} cwd folder to run it in
- * @param {string} command program to run
- * @param {string[]} args arguments of the program
- */
-function runIn(cwd, command, ...args) {
-  execFileSync(command, args, {cwd, stdio: 'inherit'});
-}
-
-/**
- * Pack the package and install it into the scratch folder, together with Playwright and Chromium
- *
- * @param {string} scratchDir empty folder
- * @param {{playwrightVersion: string, withDeps: boolean}} options version to install and whether to install system dependencies
- */
-function prepare(scratchDir, {playwrightVersion, withDeps}) {
-  runIn(rootDir, 'pnpm', 'run', 'build');
-  runIn(packageDir, 'pnpm', 'pack', '--pack-destination', scratchDir);
-  const tarball = fs.readdirSync(scratchDir).find(file => file.endsWith('.tgz'));
-
-  for (const file of testFiles) {
-    fs.cpSync(path.join(import.meta.dirname, file), path.join(scratchDir, file), {recursive: true});
-  }
-
-  fs.writeFileSync(path.join(scratchDir, 'package.json'), JSON.stringify({name: 'heap-analysis-e2e', private: true, type: 'module'}));
-  runIn(scratchDir, 'npm', 'install', '--no-audit', '--no-fund', `./${tarball}`, `@playwright/test@${playwrightVersion}`);
-  runIn(scratchDir, 'npx', '--no-install', 'playwright', 'install', ...(withDeps ? ['--with-deps'] : []), 'chromium');
-}
-
-/**
- * Files of the installed package that import a private package, which no user can install
- *
- * @param {string} scratchDir folder prepared by `prepare`
- * @returns {string[]} failures
- */
-function bundleFailures(scratchDir) {
-  const libDir = path.join(scratchDir, 'node_modules', 'playwright-heap-analysis', 'lib');
-  return fs.readdirSync(libDir, {recursive: true})
-    .filter(file => /\.[jt]s$/.test(file) && /["']@test-metrics\//.test(fs.readFileSync(path.join(libDir, file), 'utf8')))
-    .map(file => `lib/${file} of the installed package imports a private package`);
-}
-
-/**
- * Run the tests and judge them
- *
- * @param {string} scratchDir folder prepared by `prepare`
- * @param {number} repeatEach how often each test runs
- * @returns {string[]} failures
- */
-function runTests(scratchDir, repeatEach) {
-  const {stdout, stderr, error} = spawnSync('npx', ['--no-install', 'playwright', 'test', `--repeat-each=${repeatEach}`], {
-    cwd: scratchDir, encoding: 'utf8', maxBuffer: maxOutput,
-  });
-  if (error !== undefined) {
-    throw error;
-  }
-
-  const output = `${stdout}${stderr}`;
-  const reportFile = path.join(scratchDir, 'results.json');
-  if (!fs.existsSync(reportFile)) {
-    return [`Playwright wrote no report:\n${output}`];
-  }
-
-  // The exit code says nothing: the cases that have to fail always fail the run
-  const {failures, counts} = checkResults(readJson(reportFile), {cases: heapCases, repeatEach, output});
-  if (failures.length > 0) {
-    console.log(output);
-  }
-
-  console.log(counts.join('\n'));
-  return failures;
-}
-
-/**
- * @param {string[]} args command line arguments
- */
-function main(args) {
-  const {repeatEach, ...options} = parseArguments(args);
-  const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'playwright-heap-analysis-e2e-'));
-  try {
-    prepare(scratchDir, options);
-    const {version} = readJson(path.join(scratchDir, 'node_modules', '@playwright', 'test', 'package.json'));
-    console.log(`Heap analysis e2e against @playwright/test@${version}, ${repeatEach} run(s) per case`);
-    const failures = [...bundleFailures(scratchDir), ...runTests(scratchDir, repeatEach)];
-    if (failures.length > 0) {
-      throw new Error(`Heap analysis e2e failed against @playwright/test@${version}:\n${failures.map(failure => `- ${failure}`).join('\n')}`);
-    }
-
-    console.log(`Heap analysis e2e passed against @playwright/test@${version}`);
-  } catch (error) {
-    console.error(`Kept for a look: ${scratchDir}`);
-    throw error;
-  }
-
-  fs.rmSync(scratchDir, {recursive: true, force: true});
-}
-
-try {
-  main(process.argv.slice(2));
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-}
+runPackedE2e({
+  packageName: 'playwright-heap-analysis',
+  testFiles: ['playwright.config.ts', 'heap.spec.ts', 'pages'],
+  judge: ({report, output, repeatEach}) => checkResults(report, {cases: heapCases, repeatEach, output}),
+}, process.argv.slice(2));
