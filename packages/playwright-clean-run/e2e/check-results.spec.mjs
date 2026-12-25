@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {
+  describe,
+  it,
+} from 'node:test';
+import {
+  checkResults,
+} from './check-results.mjs';
+
+const cases = [{title: 'clean'}, {title: 'broken', status: 'failed', message: ['Error: new entries (1):', '  page-error  a']}];
+const resultOf = (title, status, messages = [], projectName = 'chromium') => ({
+  title, tests: [{projectName, annotations: [], results: [{status, errors: messages.map(message => ({message}))}]}],
+});
+const clean = resultOf('clean', 'passed');
+const broken = resultOf('broken', 'failed', ['Error: new entries (1):\n  page-error  a\nTo accept them']);
+const judge = (specs, options = {}) => checkResults({errors: [], suites: [{title: 'clean-run.spec.ts', specs}], ...options.report}, {
+  cases, secrets: ['seededToken'], repeatEach: 1, output: '', ...options,
+});
+
+describe('checkResults', () => {
+  it('should accept tests that end as expected', () => {
+    assert.deepEqual(judge([clean, broken]), {failures: [], counts: ['clean [chromium]: 1/1 passed as expected', 'broken [chromium]: 1/1 failed as expected']});
+  });
+
+  it('should fail on another status', () => {
+    assert.deepEqual(judge([resultOf('clean', 'skipped'), broken]).failures, ['clean [chromium]: skipped, but has to end as passed']);
+  });
+
+  it('should fail on another reason, one entry too many and an error of a passed test', () => {
+    assert.equal(judge([clean, resultOf('broken', 'failed', ['Error: timeout'])]).failures.length, 1);
+    assert.equal(judge([clean, resultOf('broken', 'failed', ['Error: new entries (1):\n  page-error  ab'])]).failures.length, 1);
+    assert.equal(judge([resultOf('clean', 'passed', ['Error']), broken]).failures.length, 1);
+  });
+
+  it('should fail on a missing, a repeated and an unknown test', () => {
+    assert.deepEqual(judge([broken]).failures, ['clean [chromium]: 0 result(s) instead of 1']);
+    assert.deepEqual(judge([clean, clean, broken]).failures, ['clean [chromium]: 2 result(s) instead of 1']);
+    assert.deepEqual(judge([clean, broken, resultOf('clean', 'passed', [], 'off')]).failures, ['clean [off]: not expected by any case']);
+  });
+
+  it('should fail on an error outside of the tests', () => {
+    assert.deepEqual(judge([clean, broken], {report: {errors: [{message: 'no config'}]}}).failures, ['Playwright reported an error outside of the tests: no config']);
+  });
+
+  it('should fail without a secret to look for', () => {
+    assert.deepEqual(judge([clean, broken], {secrets: []}).failures, ['no secret to look for, so nothing shows that they are masked']);
+  });
+
+  it('should fail on a secret without printing it', () => {
+    const {failures} = judge([clean, broken], {output: 'got seededToken', report: {errors: [], stats: 'seededToken'}});
+    assert.deepEqual(failures, ['the output of Playwright holds secret 1', 'the JSON report holds secret 1']);
+  });
+});

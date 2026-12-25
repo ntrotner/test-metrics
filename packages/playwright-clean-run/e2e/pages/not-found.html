@@ -1,0 +1,8 @@
+<!doctype html>
+<title>not-found</title>
+<h1>Shop</h1>
+<script>
+  fetch('/missing').then(response => {
+    document.title = String(response.status);
+  });
+</script>
