@@ -14,7 +14,8 @@ import {
 } from './clean-run.interfaces';
 
 /**
- * Playwright's `test` whose tests also fail when they pass but their page logged an error or did not catch one.
+ * Playwright's `test` whose tests also fail when they pass but their page logged an error, did not catch one,
+ * got an HTTP error, failed to send a request or sent the same GET twice at once.
  * Combine it with your own with `mergeTests`; the option `cleanRun` turns it off.
  *
  * @example

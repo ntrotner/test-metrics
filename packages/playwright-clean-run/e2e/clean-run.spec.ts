@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import {
   expect,
@@ -18,7 +19,17 @@ import {
  */
 async function open(page: Page, name: string): Promise<void> {
   await page.context().route('**/*', async route => {
-    const file = path.join(import.meta.dirname, 'pages', `${path.basename(new URL(route.request().url()).pathname)}.html`);
+    const {pathname} = new URL(route.request().url());
+    if (pathname === '/hanging') {
+      return;
+    }
+
+    if (pathname.startsWith('/refused')) {
+      await route.abort('connectionrefused');
+      return;
+    }
+
+    const file = path.join(import.meta.dirname, 'pages', `${path.basename(pathname)}.html`);
     await (fs.existsSync(file) ? route.fulfill({contentType: 'text/html', body: fs.readFileSync(file, 'utf8')}) : route.fulfill({status: 404, body: 'missing'}));
   });
   await page.goto(`/${name}`);
@@ -42,6 +53,52 @@ test('not found', async ({page}) => {
   await expect(page).toHaveTitle('404');
 });
 
+test('seeded', async ({page}) => {
+  await open(page, 'seeded');
+  await expect(page).toHaveTitle('done');
+});
+
+test('first page not found', async ({page}) => {
+  await open(page, 'missing');
+});
+
+test('failed request', async ({page}) => {
+  await open(page, 'failed-request');
+  await expect(page).toHaveTitle('done');
+});
+
+test('polling', async ({page}) => {
+  await open(page, 'polling');
+  await expect(page).toHaveTitle('done');
+});
+
+test('left while loading', async ({page}) => {
+  await open(page, 'hanging-request');
+  await page.reload();
+  // Another origin gets another process, which Chrome does not report the end of the request for
+  await page.goto('http://other.test/hanging-request');
+});
+
+test('redirect', async ({page}) => {
+  // Fulfilled responses are not redirected like those of a server
+  const server = http.createServer(({url, headers}, response) => {
+    const isRedirected = url === '/session' && headers.cookie === undefined;
+    response.writeHead(isRedirected ? 302 : 200, isRedirected ? {location: '/session', 'set-cookie': 'known=1'} : {'content-type': 'text/html'});
+    response.end('<title>redirect</title><script>fetch("/session").then(() => { document.title = "done"; })</script>');
+  });
+  await new Promise<void>(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const address = server.address();
+    await page.goto(`http://127.0.0.1:${typeof address === 'object' ? address?.port : ''}/`);
+    await expect(page).toHaveTitle('done');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
 test('popup', async ({page}) => {
   await open(page, 'opens-popup');
   const popupPromise = page.waitForEvent('popup');
@@ -52,6 +109,7 @@ test('popup', async ({page}) => {
 
 test('secrets', async ({page}) => {
   await open(page, 'secrets');
+  await expect(page).toHaveTitle('done');
 });
 
 test('no page', () => {
