@@ -38,6 +38,21 @@ It also fails if its context loaded no page or sent no request, as nothing was c
 
 `cleanRun: false` turns the check off, with `test.use({cleanRun: false})` or in `use` of the config or a project (`defineConfig<CleanRunTestOptions>`).
 
-## What it prints
+## Baseline
+
+Entries you cannot fix yet are accepted per test and project. Run the test locally with `UPDATE_CLEAN_RUN_BASELINE=1`, review the diff and commit it:
+
+```bash
+UPDATE_CLEAN_RUN_BASELINE=1 npx playwright test cart.spec.ts
+```
+
+The entries are written to `<spec file>-clean-run/<title>-<hash>-<project>.json` next to the spec file, or the file is deleted if there are none left. The hash covers the titles of the groups and the test and the name of the project, so renaming one of them starts with an empty baseline; the old file stays until you delete it.
+
+- `--update-snapshots` never writes a baseline, and the variable is refused with an error when `CI` is set to anything.
+- A test that fails, is skipped or observed nothing writes nothing.
+- An accepted entry that no longer occurs does not fail the test.
+- A file that cannot be read or is not a valid baseline fails the test instead of counting as empty.
+
+## What it prints and writes
 
 Messages are cut to their first line, and masked before that: URLs lose their query, hash and credentials, the origin of the app is dropped, and tokens, values of keys like `password`, cookies, email addresses and everything that looks like an identifier are replaced. So two errors that differ only in an id count as the same one. Traces, screenshots, videos and the `error-context.md` of Playwright are not masked.

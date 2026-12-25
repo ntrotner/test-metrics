@@ -19,6 +19,7 @@ export default defineConfig<CleanRunTestOptions>({
   use: {baseURL: 'http://clean-run.test'},
   projects: [
     {name: 'chromium'},
+    {name: 'mobile chrome', grep: /@projects/},
     {name: 'off', grep: /@off/, use: {cleanRun: false}},
   ],
 });

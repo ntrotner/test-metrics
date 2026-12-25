@@ -32,8 +32,22 @@ const maxOutput = 256 * 1024 * 1024;
  * @typedef {object} Suite e2e suite of a published package
  * @property {string} packageName name of the package and of its folder in `packages/`
  * @property {string[]} testFiles what the tests need of the `e2e/` folder of the package, with a config whose JSON reporter writes `results.json`; the rest stays out, as Playwright would apply its `tsconfig.json`
+ * @property {Judge} [judge] says how the only run ended, without `runs`
+ * @property {SuiteRun[]} [runs] runs of Playwright in the same folder, one after the other, so a run finds the files of the ones before
+ */
+
+/**
+ * @typedef {object} SuiteRun one run of Playwright
+ * @property {string} [name] name for its failures and counts, needed only if there are several
+ * @property {string[]} [args] arguments for `playwright test`
+ * @property {Record<string, string>} [env] environment variables on top of the inherited ones
  * @property {Judge} judge says how the run ended
  */
+
+/**
+ * Variables of the caller that change how a baseline is treated, so only the runs of a suite may set them: `CI` is set in the release
+ */
+const ownVariables = new Set(['CI', 'UPDATE_CLEAN_RUN_BASELINE']);
 
 /**
  * @param {string[]} args command line arguments
@@ -172,16 +186,19 @@ function prepare(scratchDir, {packageName, testFiles}, {playwrightVersion, withD
 }
 
 /**
- * Run the tests and judge them
+ * Run Playwright once and judge its report
  *
  * @param {string} scratchDir folder prepared by `prepare`
  * @param {number} repeatEach how often each test runs
- * @param {Judge} judge says how the run ended
+ * @param {SuiteRun} run arguments, environment and judge of the run
  * @returns {string[]} failures
  */
-function runTests(scratchDir, repeatEach, judge) {
-  const {stdout, stderr, error} = spawnSync('npx', ['--no-install', 'playwright', 'test', `--repeat-each=${repeatEach}`], {
-    cwd: scratchDir, encoding: 'utf8', maxBuffer: maxOutput,
+function runPlaywright(scratchDir, repeatEach, {name, args = [], env = {}, judge}) {
+  // Without a report of its own, a run would be judged by the one before
+  fs.rmSync(path.join(scratchDir, 'results.json'), {force: true});
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([variable]) => !ownVariables.has(variable)));
+  const {stdout, stderr, error} = spawnSync('npx', ['--no-install', 'playwright', 'test', `--repeat-each=${repeatEach}`, ...args], {
+    cwd: scratchDir, encoding: 'utf8', maxBuffer: maxOutput, env: {...inherited, ...env},
   });
   if (error !== undefined) {
     throw error;
@@ -196,8 +213,21 @@ function runTests(scratchDir, repeatEach, judge) {
     console.log(output);
   }
 
-  console.log(counts.join('\n'));
-  return failures;
+  const prefix = name === undefined ? '' : `${name}: `;
+  console.log(counts.map(count => `${prefix}${count}`).join('\n'));
+  return failures.map(failure => `${prefix}${failure}`);
+}
+
+/**
+ * Run the tests as often as the suite asks for and judge each run. A failed run does not end the suite, so its verdict covers all of them.
+ *
+ * @param {string} scratchDir folder prepared by `prepare`
+ * @param {number} repeatEach how often each test runs
+ * @param {SuiteRun[]} runs runs of the suite
+ * @returns {string[]} failures
+ */
+export function runTests(scratchDir, repeatEach, runs) {
+  return runs.flatMap(run => runPlaywright(scratchDir, repeatEach, run));
 }
 
 /**
@@ -205,14 +235,14 @@ function runTests(scratchDir, repeatEach, judge) {
  * @param {string[]} args command line arguments
  */
 function runSuite(suite, args) {
-  const {packageName, judge} = suite;
+  const {packageName, judge, runs = [{judge}]} = suite;
   const {repeatEach, ...options} = parseArguments(args, playwrightVersionIn(path.join(rootDir, 'packages', packageName)));
   const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), `${packageName}-e2e-`));
   try {
     prepare(scratchDir, suite, options);
     const label = `against @playwright/test@${playwrightVersionIn(scratchDir)}`;
     console.log(`${packageName} e2e ${label}, ${repeatEach} run(s) per case`);
-    const failures = [...bundleFailures(scratchDir, packageName), ...runTests(scratchDir, repeatEach, judge)];
+    const failures = [...bundleFailures(scratchDir, packageName), ...runTests(scratchDir, repeatEach, runs)];
     if (failures.length > 0) {
       throw new Error(`${packageName} e2e failed ${label}:\n${failures.map(failure => `- ${failure}`).join('\n')}`);
     }

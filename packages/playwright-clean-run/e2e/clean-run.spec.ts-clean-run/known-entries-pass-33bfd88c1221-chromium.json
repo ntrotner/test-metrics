@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "kind": "console-error",
+      "text": "The cart is broken"
+    },
+    {
+      "kind": "duplicate-get",
+      "text": "GET /clean"
+    },
+    {
+      "kind": "http-error",
+      "text": "GET /missing 404"
+    },
+    {
+      "kind": "page-error",
+      "text": "TypeError: an entry the page no longer has"
+    }
+  ]
+}
