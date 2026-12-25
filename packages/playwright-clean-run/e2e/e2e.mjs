@@ -43,8 +43,14 @@ const cleanRunCases = [
   {title: 'console error @off', status: 'failed', message: consoleError},
   {title: 'console error @off', project: 'off'},
   {title: 'uncaught error', status: 'failed', message: newEntries('page-error  TypeError: the total is undefined')},
-  // Chrome prints a console error of its own, which is none of the page
-  {title: 'not found'},
+  // Chrome prints a console error of its own as well, which is none of the page
+  {title: 'not found', status: 'failed', message: newEntries('http-error  GET /missing 404')},
+  {title: 'seeded', status: 'failed', message: newEntries('console-error  The cart is broken', 'duplicate-get  GET /clean', 'http-error  GET /missing 404')},
+  {title: 'first page not found', status: 'failed', message: newEntries('http-error  GET /missing 404')},
+  {title: 'failed request', status: 'failed', message: newEntries('request-failed  POST /refused net::ERR_CONNECTION_REFUSED')},
+  {title: 'polling'},
+  {title: 'left while loading'},
+  {title: 'redirect'},
   {title: 'popup', status: 'failed', message: consoleError},
   {
     title: 'secrets',
@@ -55,7 +61,10 @@ const cleanRunCases = [
       'console-error  login failed with password=[masked]',
       'console-error  sent [masked]',
       'console-error  session [jwt] has expired',
+      'duplicate-get  GET /reset/:id',
+      'http-error  GET /reset/:id 404',
       'page-error  Error: no session',
+      'request-failed  GET https://api.clean-run.test/refused/:id net::ERR_CONNECTION_REFUSED',
     ),
   },
   {title: 'no page', status: 'failed', message: nothingObserved(0, 0)},

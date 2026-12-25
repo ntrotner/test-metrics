@@ -1,6 +1,6 @@
 # playwright-clean-run
 
-> Fail a Playwright test that passes its assertions while its page logs an error or does not catch one.
+> Fail a Playwright test that passes its assertions while its page logs an error, does not catch one, or sends requests that fail or are needless.
 
 **Not released yet.** The package is not on npm; the name is a proposal.
 
@@ -27,7 +27,14 @@ test('opens the shop', async ({page}) => {
 
 Combine it with your own `test` with `mergeTests(yourTest, test)` of `@playwright/test`.
 
-A test that passes then fails on every console error and uncaught error of its pages, popups included. It also fails if its context loaded no page or sent no request, as nothing was checked then. A test that fails on its own, is skipped or is expected to fail is left alone.
+A test that passes then fails on everything its pages, popups included, do wrong:
+
+- `console-error` and `page-error`: console errors and uncaught errors.
+- `http-error`: responses with a status from 400 on.
+- `request-failed`: requests without a response, except those the page or a navigation gave up (`net::ERR_ABORTED`).
+- `duplicate-get`: a GET of `fetch` or `XMLHttpRequest` that starts while the same page still waits for the response of the same URL, query included. Polling one request after the other is fine.
+
+It also fails if its context loaded no page or sent no request, as nothing was checked then. A test that fails on its own, is skipped or is expected to fail is left alone.
 
 `cleanRun: false` turns the check off, with `test.use({cleanRun: false})` or in `use` of the config or a project (`defineConfig<CleanRunTestOptions>`).
 
