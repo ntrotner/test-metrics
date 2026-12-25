@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 const coverageOrigin = 'https://coverage.example';
+const eventsUrl = 'https://events.example/';
 
 const coverageFiles: Record<string, {contentType: string; body: string}> = {
   '/': {
@@ -50,6 +51,33 @@ test('Coverage of a page with unused code', async ({ page }) => {
   await new Promise(resolve => setTimeout(resolve, 5000));
 });
 
+// Runs on a routed page after the pause of the coverage test. Measured 2026-12-25 with this step at the end of the GitHub
+// test: its measurement began up to 4.8 s into the step, as the reporter first finished the stop of the step before on the
+// live page, and at times after the console message and the error, which were then missing from the event file
+test('Events of a page', async ({ page }) => {
+  await page.route(eventsUrl, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Events</title>' }));
+
+  await test.step('Log console, error, navigation and request events', async () => {
+    // The reporter does not await the observers, so events right at the start of a step can precede its measurement
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    await page.goto(eventsUrl);
+    await page.evaluate(() => {
+      console.error('Example console error');
+      setTimeout(() => {
+        throw new Error('Example uncaught error');
+      }, 0);
+    });
+    await page.evaluate(async () => {
+      await fetch(location.href, { method: 'HEAD' });
+    });
+    // Likewise, give the last events time to arrive before the step ends
+    await page.waitForTimeout(1000);
+  });
+
+  // As in the coverage test, the page has to outlive the step
+  await new Promise(resolve => setTimeout(resolve, 5000));
+});
+
 test('Navigate GitHub profile tabs', async ({ page }) => {
   // Measured 2026-12-21 without this timeout: 17.3 s without the coverage observer, 17.6 s with `coverage({css: false})`,
   // but 33.5 s and a timeout with `coverage()`, whose CSS rule usage tracking of this live page slows every step
@@ -96,20 +124,6 @@ test('Navigate GitHub profile tabs', async ({ page }) => {
     await expectSlowPage(page).toHaveURL(/github\.com\/ntrotner(\/)?(\?.*)?$/);
   });
 
-  await test.step('Log console, error, navigation and request events', async () => {
-    // The reporter does not await the observers, so events right at the start of a step can precede its measurement
-    await page.waitForTimeout(1000);
-    await page.goto('https://github.com/ntrotner');
-    await page.evaluate(() => {
-      console.error('Example console error');
-      setTimeout(() => {
-        throw new Error('Example uncaught error');
-      }, 0);
-    });
-    await page.evaluate(async () => {
-      await fetch(location.href, { method: 'HEAD' });
-    });
-    // Likewise, give the last events time to arrive before the step ends
-    await page.waitForTimeout(1000);
-  });
+  // The port mode stops the step from the reporter process, so the page has to outlive the step
+  await new Promise(resolve => setTimeout(resolve, 5000));
 });
