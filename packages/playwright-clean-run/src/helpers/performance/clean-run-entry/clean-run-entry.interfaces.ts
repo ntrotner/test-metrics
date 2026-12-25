@@ -1,7 +1,11 @@
+import {
+  type entryKinds,
+} from './clean-run-entry.consts';
+
 /**
  * What a page can do wrong while its test passes
  */
-export type CleanRunEntryKind = 'console-error' | 'page-error' | 'http-error' | 'request-failed' | 'duplicate-get';
+export type CleanRunEntryKind = (typeof entryKinds)[number];
 
 /**
  * One thing a page did wrong, masked

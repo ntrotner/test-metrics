@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -9,6 +10,7 @@ import {
   tmpdir,
 } from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import {
   afterEach,
   beforeEach,
@@ -19,6 +21,7 @@ import {
   bundleFailures,
   judgeReport,
   parseArguments,
+  runTests,
 } from './packed-e2e.mjs';
 
 let scratchDir;
@@ -115,6 +118,79 @@ describe('judgeReport', () => {
     assert.deepEqual(received, [{
       report, output: 'printed', repeatEach: 2, scratchDir,
     }]);
+  });
+});
+
+describe('runTests', () => {
+  const variables = ['CI', 'UPDATE_CLEAN_RUN_BASELINE', 'INHERITED'];
+  const inherited = Object.fromEntries(variables.map(name => [name, process.env[name]]));
+  const calls = [];
+  const judge = ({scratchDir: folder}) => {
+    calls.push(JSON.parse(readFileSync(path.join(folder, 'call.json'), 'utf8')));
+    return {failures: [], counts: []};
+  };
+
+  /**
+   * Install a `playwright` that writes down how it was called, and its report unless it is told not to
+   */
+  const installPlaywright = () => {
+    const binDir = path.join(scratchDir, 'node_modules', '.bin');
+    mkdirSync(binDir, {recursive: true});
+    writeFileSync(path.join(scratchDir, 'package.json'), '{}');
+    writeFileSync(path.join(binDir, 'playwright'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const env = Object.fromEntries(${JSON.stringify(variables)}.map(name => [name, process.env[name] ?? 'unset']));
+fs.writeFileSync('call.json', JSON.stringify({args: process.argv.slice(2), env}));
+if (process.env.NO_REPORT === undefined) {
+  const tests = [{projectName: 'chromium', annotations: [], results: [{status: 'passed', errors: []}]}];
+  fs.writeFileSync('results.json', JSON.stringify({errors: [], suites: [{title: 'a.spec.ts', specs: [{title: 'clean', tests}]}]}));
+}
+`, {mode: 0o755});
+  };
+
+  beforeEach(() => {
+    calls.length = 0;
+    installPlaywright();
+    Object.assign(process.env, {CI: 'true', UPDATE_CLEAN_RUN_BASELINE: '1', INHERITED: 'yes'});
+  });
+
+  afterEach(() => {
+    for (const [name, value] of Object.entries(inherited)) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  });
+
+  it('hands the environment on without what changes how a baseline is treated', () => {
+    assert.deepEqual(runTests(scratchDir, 2, [{judge}]), []);
+    assert.deepEqual(calls, [{args: ['test', '--repeat-each=2'], env: {CI: 'unset', UPDATE_CLEAN_RUN_BASELINE: 'unset', INHERITED: 'yes'}}]);
+  });
+
+  it('runs one after the other, each with its own environment and arguments', () => {
+    const runs = [
+      {
+        name: 'update', args: ['a.spec.ts'], env: {UPDATE_CLEAN_RUN_BASELINE: '1'}, judge,
+      },
+      {name: 'refused', env: {CI: '1'}, judge},
+    ];
+
+    assert.deepEqual(runTests(scratchDir, 1, runs), []);
+    assert.deepEqual(calls, [
+      {args: ['test', '--repeat-each=1', 'a.spec.ts'], env: {CI: 'unset', UPDATE_CLEAN_RUN_BASELINE: '1', INHERITED: 'yes'}},
+      {args: ['test', '--repeat-each=1'], env: {CI: '1', UPDATE_CLEAN_RUN_BASELINE: 'unset', INHERITED: 'yes'}},
+    ]);
+  });
+
+  it('names the run that failed and does not judge the report of the run before', () => {
+    const runs = [
+      {name: 'first', judge: () => ({failures: ['wrong'], counts: []})},
+      {name: 'second', env: {NO_REPORT: '1'}, judge},
+    ];
+
+    assert.deepEqual(runTests(scratchDir, 1, runs), ['first: wrong', 'second: Playwright wrote no report']);
   });
 });
 

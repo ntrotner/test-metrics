@@ -38,6 +38,12 @@ describe('checkResults', () => {
     assert.deepEqual(judge([clean, broken, resultOf('clean', 'passed', [], 'off')]).failures, ['clean [off]: not expected by any case']);
   });
 
+  it('should expect a test of several spec files once per file', () => {
+    const inTwoFiles = {cases: [{title: 'clean', specFiles: 2}]};
+    assert.deepEqual(judge([clean, clean], inTwoFiles), {failures: [], counts: ['clean [chromium]: 2/2 passed as expected']});
+    assert.deepEqual(judge([clean], inTwoFiles).failures, ['clean [chromium]: 1 result(s) instead of 2']);
+  });
+
   it('should fail on an error outside of the tests', () => {
     assert.deepEqual(judge([clean, broken], {report: {errors: [{message: 'no config'}]}}).failures, ['Playwright reported an error outside of the tests: no config']);
   });

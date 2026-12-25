@@ -10,6 +10,7 @@ import {
  * @typedef {object} CleanRunCase a test of `clean-run.spec.ts` and how it has to end
  * @property {string} title title of the test
  * @property {string} [project] project it runs in, `chromium` without it
+ * @property {number} [specFiles] how many spec files have the test, 1 without it
  * @property {string} [status] status of its result, `passed` without it
  * @property {string[]} [message] lines the message of the test has to start with; without it, the test may have no error
  */
@@ -36,7 +37,7 @@ function runFailures(run, {status = 'passed', message = []}) {
  * Judge the runs of all cases
  *
  * @param {import('../../../scripts/packed-e2e.mjs').Report} report JSON report of Playwright
- * @param {{cases: CleanRunCase[], secrets: string[], repeatEach: number, output: string}} expectation cases, what only the pages may hold, how often each case runs, and what Playwright printed
+ * @param {{cases: CleanRunCase[], secrets: string[], repeatEach: number, output: string}} expectation cases, what only the pages may hold, how often each test runs, and what Playwright printed
  * @returns {import('../../../scripts/packed-e2e.mjs').Verdict} what is wrong, and how many runs of each case ended as expected
  */
 export function checkResults(report, {cases, secrets, repeatEach, output}) {
@@ -50,15 +51,16 @@ export function checkResults(report, {cases, secrets, repeatEach, output}) {
   const counts = [];
 
   for (const cleanRunCase of cases) {
-    const {title, project = 'chromium', status = 'passed'} = cleanRunCase;
+    const {title, project = 'chromium', specFiles = 1, status = 'passed'} = cleanRunCase;
+    const expected = repeatEach * specFiles;
     const label = `${title} [${project}]`;
     const results = runs.filter(run => run.title === title && run.projectName === project).map(run => runFailures(run, cleanRunCase));
-    if (results.length !== repeatEach) {
-      failures.push(`${label}: ${results.length} result(s) instead of ${repeatEach}`);
+    if (results.length !== expected) {
+      failures.push(`${label}: ${results.length} result(s) instead of ${expected}`);
     }
 
     failures.push(...results.flat().map(failure => `${label}: ${failure}`));
-    counts.push(`${label}: ${results.filter(result => result.length === 0).length}/${repeatEach} ${status} as expected`);
+    counts.push(`${label}: ${results.filter(result => result.length === 0).length}/${expected} ${status} as expected`);
   }
 
   const sources = Object.entries({'output of Playwright': output, 'JSON report': JSON.stringify(report)});
