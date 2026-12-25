@@ -4,76 +4,229 @@
 
 **Not released yet.** The package is not on npm; the name is a proposal.
 
-It exports one `test`, which needs no reporter, no config and no remote debugging port. The source is in the [test-metrics repository](https://github.com/ntrotner/test-metrics/tree/main/packages/playwright-clean-run).
+It exports one `test`, which compares what went wrong in the page with a committed baseline and fails on everything new. It needs no reporter, no config and no remote debugging port. The source is in the [test-metrics repository](https://github.com/ntrotner/test-metrics/tree/main/packages/playwright-clean-run).
 
 ## Requirements
 
 - Node.js `>= 22`
 - `@playwright/test` `>=1.50.0 <2.0.0`
-- Chromium. A passed test in Firefox or WebKit fails until the check is turned off for it.
+- Chromium. A passed test in Firefox or WebKit fails until the check is [turned off](#turn-it-off) for it.
 
 The package is ESM-only (`"type": "module"`).
 
+## Install
+
+Once it is released, under the proposed name:
+
+```bash
+npm install --save-dev playwright-clean-run
+```
+
+Until then, install the tarball that `pnpm pack` writes in `packages/playwright-clean-run/` of the repository, after `pnpm run build` at its root.
+
 ## Usage
 
+This test is complete. Its assertion passes, but the test fails:
+
 ```ts
+// shop.spec.ts
+import {expect} from '@playwright/test';
 import {test} from 'playwright-clean-run';
 
 test('opens the shop', async ({page}) => {
-  // Fails, although it has no failing assertion
-  await page.setContent('<img src="https://shop.test/logo.png"><script>console.error("The cart is broken")</script>');
+  // Your test opens its own page here, e.g. with page.goto()
+  await page.setContent(`
+    <h1>Shop</h1>
+    <img src="https://shop.test/logo.png">
+    <script>console.error('The cart is broken');</script>
+  `);
+
+  await expect(page.getByRole('heading')).toHaveText('Shop');
 });
 ```
 
-Combine it with your own `test` with `mergeTests(yourTest, test)` of `@playwright/test`.
-
-A test that passes then fails on everything its pages, popups included, do wrong:
-
-- `console-error` and `page-error`: console errors and uncaught errors.
-- `http-error`: responses with a status from 400 on.
-- `request-failed`: requests without a response, except those the page or a navigation gave up (`net::ERR_ABORTED`).
-- `duplicate-get`: a GET of `fetch` or `XMLHttpRequest` that starts while the same page still waits for the response of the same URL, query included. Polling one request after the other is fine.
-
-It also fails if its context loaded no page or sent no request, as nothing was checked then. A test that fails on its own, is skipped or is expected to fail is left alone.
-
-`cleanRun: false` turns the check off, with `test.use({cleanRun: false})` or in `use` of the config or a project (`defineConfig<CleanRunTestOptions>`).
-
-## Baseline
-
-Entries you cannot fix yet are accepted per test and project. Run the test locally with `UPDATE_CLEAN_RUN_BASELINE=1`, review the diff and commit it:
-
-```bash
-UPDATE_CLEAN_RUN_BASELINE=1 npx playwright test cart.spec.ts
+```text
+Error: The test passed, but its page produced new entries (2):
+  console-error  The cart is broken
+  request-failed  GET https://shop.test/logo.png net::ERR_NAME_NOT_RESOLVED
+To accept them, run this test locally with UPDATE_CLEAN_RUN_BASELINE=1 and review the baseline diff.
 ```
 
-The entries are written to `<spec file>-clean-run/<title>-<hash>-<project>.json` next to the spec file, or the file is deleted if there are none left. The hash covers the titles of the groups and the test and the name of the project, so renaming one of them starts with an empty baseline; the old file stays until you delete it.
+`expect` comes from `@playwright/test`; this package only exports `test`.
 
-- `--update-snapshots` never writes a baseline, and the variable is refused with an error when `CI` is set to anything.
-- A test that fails, is skipped or observed nothing writes nothing.
-- An accepted entry that no longer occurs does not fail the test.
-- A file that cannot be read or is not a valid baseline fails the test instead of counting as empty.
-
-## Ignore
-
-Entries that differ from run to run, or that are none of your business, can be ignored in `test.use` or in `use` of the config or a project. Nothing is ignored by default.
+If your specs already have a `test` with fixtures of their own, combine the two with `mergeTests`:
 
 ```ts
+// fixtures.ts
+import {mergeTests, test as base} from '@playwright/test';
+import {test as cleanRun} from 'playwright-clean-run';
+
+const app = base.extend<{shopName: string}>({
+  shopName: 'Shop',
+});
+
+export const test = mergeTests(app, cleanRun);
+export {expect} from '@playwright/test';
+```
+
+`withPerformance` of `playwright-performance-reporter` goes outermost, around the result of `mergeTests`.
+
+## What it reports
+
+A test that passes fails on everything the pages of its `context`, popups included, do wrong:
+
+| Kind | What it is |
+|------|------------|
+| `console-error` | A `console.error()`. Chrome's own "Failed to load resource" is skipped, as the response is reported already. |
+| `page-error` | An uncaught error or unhandled rejection. |
+| `http-error` | A response with a status from 400 on. |
+| `request-failed` | A request without a response, except those the page or a navigation gave up (`net::ERR_ABORTED`). |
+| `duplicate-get` | A GET of `fetch` or `XMLHttpRequest` that starts while the same page still waits for the response of the same URL, query included. Polling one request after the other is fine. |
+
+It also fails if the context loaded no page or sent no request, as nothing was checked then. A test that fails on its own, is skipped or is expected to fail (`test.fail()`) is left alone.
+
+## Options
+
+The one option is `cleanRun: false | {ignore?: {url?, message?}}`, on by default. Set it in `test.use()`, or in `use` of the config or a project:
+
+```ts
+// playwright.config.ts
+import {defineConfig, devices} from '@playwright/test';
+import type {CleanRunTestOptions} from 'playwright-clean-run';
+
+export default defineConfig<CleanRunTestOptions>({
+  use: {
+    cleanRun: {ignore: {url: ['https://ads.test/']}},
+  },
+  projects: [
+    {name: 'chromium', use: {...devices['Desktop Chrome']}},
+    {name: 'firefox', use: {...devices['Desktop Firefox'], cleanRun: false}},
+  ],
+});
+```
+
+The types `CleanRunOptions` (the object) and `CleanRunTestOptions` (`{cleanRun}`, for `defineConfig`) are exported.
+
+### Turn it off
+
+Set `cleanRun: false` for:
+
+- **Projects in Firefox or WebKit**, as above.
+- **Tests that load no page**, like API tests. The check is a fixture on `context`, so such a test still launches a browser, even with `cleanRun: false`. Import `test` from `@playwright/test` there to avoid that.
+
+### Ignore
+
+Entries that differ from run to run, or that are none of your business, can be ignored. Nothing is ignored by default.
+
+- `url` is matched against the URL of `http-error`, `request-failed` and `duplicate-get`, `message` against the text of `console-error` and `page-error`. Both are matched as the failure message shows them, i.e. [masked](#what-it-prints-and-writes): `/items/:id`, not `/items/42`.
+- A string is searched literally, a `RegExp` anywhere in the text.
+- A pattern that matches everything, like `''`, `/.*/` or the URL `'/'`, fails the test before it starts.
+- Ignored entries are never written to a baseline. A test that ignores any prints `N entries ignored` and gets the annotation `clean-run-ignored` with the same text, without naming them.
+
+**A value replaces the one before.** `test.use()` replaces the `cleanRun` of the config as a whole; the lists are not merged. Keep shared patterns in an array and spread it:
+
+```ts
+// checkout.spec.ts
+import {expect} from '@playwright/test';
+import {test} from 'playwright-clean-run';
+
+// In a project, export this from a file that the config imports as well
+const sharedUrls = ['https://ads.test/'];
+
 test.use({
   cleanRun: {
     ignore: {
-      url: ['https://ads.test/', /\.map$/],
+      url: [...sharedUrls, /\.map$/],
       message: ['ResizeObserver loop'],
     },
   },
 });
+
+test('checks out', async ({page}) => {
+  await page.setContent(`
+    <h1>Checkout</h1>
+    <img src="https://ads.test/banner.png">
+    <script>console.error('ResizeObserver loop limit exceeded');</script>
+  `);
+
+  await expect(page.getByRole('heading')).toHaveText('Checkout');
+});
 ```
 
-- `url` is matched against the URL of `http-error`, `request-failed` and `duplicate-get`, `message` against the text of `console-error` and `page-error`. Both are matched as the failure message shows them, i.e. masked: `/items/:id`, not `/items/42`.
-- A string is searched literally, a `RegExp` anywhere in the text.
-- A pattern that matches everything, like `''`, `/.*/` or the URL `'/'`, fails the test before it starts.
-- `test.use` replaces the value of the config as a whole, the lists are not merged.
-- Ignored entries are never written to a baseline. A test that ignores any prints `N entries ignored` and gets the annotation `clean-run-ignored` with the same text, without naming them.
+## Accept a baseline
+
+Entries you cannot fix yet are accepted per test and project. Run the test locally with `UPDATE_CLEAN_RUN_BASELINE=1`:
+
+```bash
+UPDATE_CLEAN_RUN_BASELINE=1 npx playwright test shop.spec.ts
+```
+
+This writes the entries to `<spec file>-clean-run/<title>-<hash>-<project>.json` next to the spec file, or deletes the file if there are none left:
+
+```json
+{
+  "version": 1,
+  "entries": [
+    {
+      "kind": "console-error",
+      "text": "The cart is broken"
+    },
+    {
+      "kind": "request-failed",
+      "text": "GET https://shop.test/logo.png net::ERR_NAME_NOT_RESOLVED"
+    }
+  ]
+}
+```
+
+**Commit the file and review its diff like code.** Each added line is an error or a needless request that no test fails on from then on. Ask why it is accepted instead of fixed, and check that it holds nothing secret, as the git history keeps it. A removed line is usually a fix; check that it is not only ignored now.
+
+- The hash covers the titles of the groups and the test and the name of the project, so renaming one of them starts with an empty baseline. The old file stays until you delete it.
+- `--update-snapshots` never writes a baseline, and `UPDATE_CLEAN_RUN_BASELINE=1` is refused with an error when `CI` is set to anything.
+- A test that fails, is skipped or observed nothing writes nothing.
+- An accepted entry that no longer occurs does not fail the test. The next update removes it.
+- A file that cannot be read or is not a valid baseline fails the test instead of counting as empty.
+
+## clean-run or the reporter's `eventLog`?
+
+The [`eventLog`](https://github.com/ntrotner/test-metrics#chromium-observers) observer of `playwright-performance-reporter` records console messages, uncaught errors and requests too, and a [budget](https://github.com/ntrotner/test-metrics#configuration-reference) on `totalConsoleErrors` or `totalPageErrors` already fails the run on their number. If you use the reporter and want no errors at all, or no more than a fixed number, that is enough and you don't need this package.
+
+This package adds:
+
+- **Named entries against a baseline.** A count stays the same when one error is fixed and another one appears. Here the new one fails and is named, and the test itself fails instead of the run.
+- **HTTP errors, failed requests and concurrent duplicate GETs**, which these two metrics don't count.
+- **No reporter** to set up.
+
+It has no counts: an accepted error that occurs a hundred times instead of once passes. Use a budget for that.
 
 ## What it prints and writes
 
-Messages are cut to their first line, and masked before that: URLs lose their query, hash and credentials, the origin of the app is dropped, and tokens, values of keys like `password`, cookies, email addresses and everything that looks like an identifier are replaced. So two errors that differ only in an id count as the same one. Traces, screenshots, videos and the `error-context.md` of Playwright are not masked.
+Everything is masked before it is stored, printed or written, and a message is cut to its first line after that:
+
+- URLs lose their query, hash and credentials, and the origin of the app is dropped.
+- Segments of a path that look like an identifier or a token become `:id`, and so do such parts of a message.
+- `Bearer` and `Basic` credentials, JSON web tokens, email addresses, cookies and the values of keys like `password` or `token` are replaced.
+
+It rather masks too much than too little, so two errors that differ only in an id count as the same one.
+
+**Playwright's own files are not masked.** Traces, screenshots, videos and the `error-context.md` of a failed test can hold the raw values, in `test-results/` and in the HTML report. Keep that in mind before you upload them from CI.
+
+## Blind spots
+
+A passed check is no proof that nothing went wrong. It does not see:
+
+- **How often an entry occurs.** Once accepted, it may occur any number of times.
+- **Sequential refetches.** The same GET sent again after the first response is not reported, only a concurrent one.
+- **What the masking makes equal.** With `GET /items/:id 404` accepted, a new 404 of another item passes. A file name with a hash collapses as well: `/assets/main.3f2a9c1b.js` is `/assets/:id`, like every other hashed file in that folder.
+- **Contexts you create yourself** with `browser.newContext()`, and requests of the `request` fixture, `page.request` or `context.request`. Only the pages of the `context` fixture are observed.
+- **Events after the test has ended.** An error that a timer throws later is missed. Wait in the test for what the page still does.
+
+And it needs some care:
+
+- **Secrets without a known shape** are not recognized: `login with hunter2 failed` is printed and written as it is, and so is a short code in a path like `/invite/abc123`. Read a baseline before you commit it.
+- **Text that changes from run to run**, like a duration or a random name, is a new entry every time. [Ignore](#ignore) it, as accepting it doesn't help.
+- **A new version may mask differently.** Accepted entries then no longer match and have to be accepted again.
+
+## License
+
+[MIT](LICENSE)
