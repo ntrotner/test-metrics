@@ -1,0 +1,44 @@
+import {
+  defineConfig,
+  mergeTests,
+  test as base,
+} from '@playwright/test';
+import {
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+} from 'vitest';
+import {
+  type CleanRunOptions,
+  type CleanRunTestOptions,
+  test,
+} from '.';
+import * as entryPoint from '.';
+
+describe('playwright-clean-run', () => {
+  it('should export only the test', () => {
+    expect(Object.keys(entryPoint)).toStrictEqual(['test']);
+  });
+
+  it('should offer its option and no other fixture to the types', () => {
+    type Fixtures = Parameters<Parameters<typeof test>[2]>[0];
+
+    expectTypeOf<Fixtures['cleanRun']>().toEqualTypeOf<false | CleanRunOptions>();
+    expectTypeOf<Fixtures>().not.toHaveProperty('cleanRunCheck');
+    // @ts-expect-error -- the option is an object or false
+    expect(defineConfig<CleanRunTestOptions>({use: {cleanRun: 1}}).use).toStrictEqual({cleanRun: 1});
+  });
+
+  it('should take the option from a config and merge with another test', () => {
+    const merged = mergeTests(base.extend<{user: string}>({
+      user: ['ann', {option: true}],
+    }), test);
+    type Fixtures = Parameters<Parameters<typeof merged>[2]>[0];
+
+    expectTypeOf<Fixtures['user']>().toEqualTypeOf<string>();
+    expectTypeOf<Fixtures['cleanRun']>().toEqualTypeOf<false | CleanRunOptions>();
+    expectTypeOf(merged.use).toBeCallableWith({cleanRun: false});
+    expect(defineConfig<CleanRunTestOptions>({use: {cleanRun: false}, projects: [{name: 'on', use: {cleanRun: {}}}]}).use).toStrictEqual({cleanRun: false});
+  });
+});

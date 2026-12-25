@@ -1,0 +1,9 @@
+<!doctype html>
+<title>uncaught-error</title>
+<h1>Shop</h1>
+<script>
+  setTimeout(() => {
+    document.title = 'thrown';
+    throw new TypeError('the total is undefined');
+  });
+</script>

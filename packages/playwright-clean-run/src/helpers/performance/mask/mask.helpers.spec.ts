@@ -1,0 +1,139 @@
+import {
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import {
+  maskMessage,
+  maskUrl,
+} from '.';
+
+/**
+ * Name, input, masked input, and what of the input must not be left
+ */
+type Case = [string, string, string, string[]];
+
+const appOrigins = ['https://app.test'];
+const uuid = '0b8f4c1e-93d2-4f5a-8c77-1d2e3f4a5b6c';
+const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ9.c2lnbmF0dXJl';
+const opaque = 'Zk3Qp9Xw7Lm2Rt5Vb8Nc';
+
+const urls: Case[] = [
+  ['userinfo', 'https://ann:hunter2@api.test:8443/a', 'https://api.test:8443/a', ['ann', 'hunter2']],
+  ['query', 'https://api.test/a?code=xyz', 'https://api.test/a', ['xyz']],
+  ['hash', 'https://api.test/a#xyz', 'https://api.test/a', ['xyz']],
+  ['app origin', 'https://app.test/cart?x=1', '/cart', ['x=1']],
+  ['double slash after the app origin', `https://app.test//${opaque}`, '/:id', [opaque]],
+  ['digits', 'https://app.test/items/2', '/items/:id', ['2']],
+  ['UUID in a segment', `https://app.test/f-${uuid}.png`, '/:id', ['0b8f4c1e']],
+  ['hexadecimal digits', 'https://app.test/app.3f2a1b9c.js', '/:id', ['3f2a1b9c']],
+  ['long run', `https://app.test/reset/${opaque}/done`, '/reset/:id/done', [opaque]],
+  ['JWT', `https://app.test/s/${jwt}`, '/s/:id', ['eyJ', 'c2ln']],
+  ['encoded email', 'https://app.test/u/ann%40mail.test', '/u/:id', ['ann']],
+  ['secret key in a segment', 'https://app.test/a;token=xyz/b', '/:id/b', ['xyz']],
+  ['segment that cannot be decoded', 'https://app.test/a%E0%A4/b', '/:id/b', ['%E0']],
+  ['websocket', 'wss://api.test/live?ticket=xyz', 'wss://api.test/live', ['xyz']],
+  ['data URL', 'data:text/plain,xyz', 'data:', ['xyz']],
+  ['blob URL', `blob:https://app.test/${uuid}`, 'blob:', ['0b8f4c1e']],
+  ['file URL', 'file:///home/ann/a.html', 'file:', ['ann']],
+  ['protocol-relative URL', '//cdn.test/a?sig=xyz', '//cdn.test/a', ['xyz']],
+  ['protocol-relative URL of the app', '//app.test/a?sig=xyz', '/a', ['xyz']],
+  ['no URL', 'hunter2', '[url]', ['hunter2']],
+];
+
+const messages: Case[] = [
+  ['absolute URL', `GET https://api.test/u/${opaque}?code=xyz failed`, 'GET https://api.test/u/:id failed', [opaque, 'xyz']],
+  ['userinfo in a URL', 'at https://ann:hunter2@api.test/a.', 'at https://api.test/a.', ['hunter2']],
+  ['URL in quotes and brackets', 'fetch("https://app.test/a?code=xyz"), (https://api.test/b#xyz).', 'fetch("/a"), (https://api.test/b).', ['xyz']],
+  ['URL with an escaped ampersand', String.raw`{"next":"https://api.test/a?b=1\u0026code=xyz"}`, '{"next":"https://api.test/a"}', ['xyz']],
+  ['URL after an equals sign', 'url=https://api.test/a?code=xyz', 'url=https://api.test/a', ['xyz']],
+  ['port of a URL', 'http://localhost:3000/a', 'http://localhost:3000/a', []],
+  ['secret word in a host', 'http://tokens.test:8080/a', 'http://tokens.test:8080/a', []],
+  ['data URL', 'image data:image/png;base64,xyz+/= broke', 'image data: broke', ['xyz']],
+  ['relative URLs', 'GET /items/42?code=xyz ./a#xyz ../b?code=xyz', 'GET /items/:id ./a ../b', ['42', 'xyz']],
+  ['query of a path without a leading slash', 'GET api/login?code=xyz path=/login?code=xyz', 'GET api/login path=/login', ['xyz']],
+  ['JWT on the first line', `bad ${jwt}!`, 'bad [jwt]!', ['eyJ', 'c2ln']],
+  ['JWT on line 2', `bad session\n${jwt}`, 'bad session', ['eyJ']],
+  ['Bearer', 'sent Bearer abc.def-g now', 'sent [masked] now', ['abc', 'def']],
+  ['Basic', 'sent basic YW5uOnB3 now', 'sent [masked] now', ['YW5u']],
+  ['repeated scheme', 'Bearer Bearer xyz', '[masked]', ['xyz']],
+  ['key=value', 'accessToken=xyz&b=1', 'accessToken=[masked]&b=1', ['xyz']],
+  ['key: value', 'x-api-key: xyz failed', 'x-api-key=[masked] failed', ['xyz']],
+  ['value with a comma', 'password=ab,xyz failed', 'password=[masked] failed', ['ab', 'xyz']],
+  ['value with an authentication scheme', 'token: Digest xyz failed', 'token=[masked] failed', ['xyz']],
+  ['quoted JSON', String.raw`{"pinToken":123,"password":"my \"dear xyz","b":1}`, '{"pinToken=[masked],"password=[masked],"b":1}', ['123', 'dear', 'xyz']],
+  ['escaped JSON', String.raw`"{\"password\":\"dear xyz\",\"b\":1}"`, String.raw`"{\"password=[masked],\"b\":1}"`, ['dear', 'xyz']],
+  ['quoted value with spaces', 'password=\'dear xyz\' failed', 'password=[masked] failed', ['dear', 'xyz']],
+  ['object as a value', 'secrets: {a: "dear xyz"}', 'secrets=[masked]', ['dear', 'xyz']],
+  ['URL as a value', 'token: https://api.test/xyz failed', 'token=[masked] failed', ['xyz']],
+  ['value on the next line', 'password:\nxyz', 'password=[masked]', ['xyz']],
+  ['cookie header', 'Set-Cookie: sid=xyz; Path=/; dear', 'Set-Cookie=[masked]', ['xyz', 'dear']],
+  ['authorization header', 'Authorization: Digest user="ann", nonce="xyz"', 'Authorization=[masked]', ['ann', 'xyz']],
+  ['email', 'no user ann.lee+x@mail.test found', 'no user [email] found', ['ann', 'lee']],
+  ['UUID', `no order ${uuid}`, 'no order :id', ['0b8f', '1d2e']],
+  ['hexadecimal digits', 'commit 3f2a1b9c', 'commit :id', ['3f2a']],
+  ['long run', `got ${opaque}`, 'got :id', [opaque]],
+  ['base64 with padding and slashes', 'got image=/9j/QUJD/REVG/R0hJ/SktMTQ==', 'got image=:id', ['9j', 'QUJD', 'SktM']],
+  ['base64 with a plus', 'got ab/cd+/ef/gh/ij/kl/mn/op', 'got :id', ['ab', 'op']],
+  ['digits', 'order 1234 of 12', 'order :id of 12', ['1234']],
+  ['number after a secret name', 'invalid token 123456', 'invalid token=[masked]', ['123456']],
+  ['blank first lines and whitespace', '\n \t\n  a \t b  \nc', 'a b', []],
+  ['words with a slash', 'and/or', 'and/or', []],
+  ['short numbers', 'status 404', 'status 404', []],
+];
+
+describe('mask', () => {
+  it.each(urls)('should mask a URL: %s', (_name, url, masked, secrets) => {
+    const actual = maskUrl(url, appOrigins);
+
+    expect(actual).toBe(masked);
+    expect(secrets.filter(secret => actual.includes(secret))).toStrictEqual([]);
+    expect(maskUrl(actual, appOrigins)).toBe(masked);
+  });
+
+  it.each(messages)('should mask a message: %s', (_name, message, masked, secrets) => {
+    const actual = maskMessage(message, appOrigins);
+
+    expect(actual).toBe(masked);
+    expect(secrets.filter(secret => actual.includes(secret))).toStrictEqual([]);
+    expect(maskMessage(actual, appOrigins)).toBe(masked);
+  });
+
+  it('should not tell two items apart, the blind spot of masked ids', () => {
+    expect(maskUrl('https://app.test/items/2', appOrigins)).toBe(maskUrl('https://app.test/items/1', appOrigins));
+  });
+
+  it('should keep a long message whole', () => {
+    const message = 'word '.repeat(1000).trim();
+
+    expect(maskMessage(message, [])).toBe(message);
+  });
+
+  it.each([
+    'a', 'eyJ', 'token', 'token ', 'token=', 'token:"', 'token=,', String.raw`token:\"`, 'cookie', 'basic ', 'a@', 'a.', '/', ')', 'https://', 'https://a/)', ' ', '\n', '?a', '1', '+', '\\', 'ab/',
+  ])('should mask a huge message of %j in linear time', part => {
+    const start = performance.now();
+    maskMessage(part.repeat(Math.ceil(50_000 / part.length)), appOrigins);
+
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it('should change nothing when masking any mix of these parts again', () => {
+    const parts = [
+      'token', 'cookie', 'Basic', 'data', 'blob', 'id', 'https://app.test', 'https://api.test/a', 'ftp://b', '//', '/', '..', '?a=', '#', '=', ':', ',', ';', '"', '\'', '\\', ' ', '\n', '[', ']', '{', '(', ')', '+', '12', '12345', 'abcdef12', 'eyJhb.c', opaque, uuid, 'a@b.test', '%', '%40', '-', '.',
+    ];
+    // A fixed sequence, so a failure can be repeated
+    let seed = 1;
+    const next = () => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return parts[seed % parts.length];
+    };
+
+    const changed = Array.from({length: 5000}, () => Array.from({length: 7}, next).join(''))
+      .map(message => ({message, once: maskMessage(message, appOrigins)}))
+      .map(({message, once}) => ({message, once, twice: maskMessage(once, appOrigins)}))
+      .filter(({once, twice}) => once !== twice);
+
+    expect(changed.slice(0, 8)).toStrictEqual([]);
+  });
+});
