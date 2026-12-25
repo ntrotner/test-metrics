@@ -3,7 +3,8 @@
  * Runs `heap.spec.ts` against the packed package, as a user installs it: packs it, installs the tarball and
  * `@playwright/test@<version>` into a scratch folder outside of the repository, where nothing of the workspace
  * resolves, and judges the run with `check-results.mjs`.
- * The scratch folder is removed after a run that passed and kept, with the snapshots, after one that failed.
+ * The scratch folder is removed after a run that passed and kept after one that failed, with the
+ * snapshots of the checks that failed or keep them.
  *
  * Usage: node e2e/e2e.mjs [--playwright-version=<version>|latest] [--with-deps] [--repeat-each=<n>]
  * Without the version flag, the version of `@playwright/test` installed for the package is used.
@@ -38,11 +39,18 @@ const testFiles = ['playwright.config.ts', 'heap.spec.ts', 'pages'];
 const maxOutput = 256 * 1024 * 1024;
 
 /**
- * Files a check leaves behind that took both snapshots, sorted
+ * Files a check leaves behind that took both snapshots and failed or keeps them, sorted
  *
  * @param {string} slug name of the check as in its file names
  */
 const allFiles = slug => [`${slug}-after.heapsnapshot`, `${slug}-before.heapsnapshot`, `${slug}-manifest.json`];
+
+/**
+ * Files a passed check leaves behind, as it deletes its snapshots
+ *
+ * @param {string} slug name of the check as in its file names
+ */
+const manifestOnly = slug => [`${slug}-manifest.json`];
 
 /**
  * Tests of `heap.spec.ts` and how each has to end
@@ -50,12 +58,13 @@ const allFiles = slug => [`${slug}-after.heapsnapshot`, `${slug}-before.heapsnap
  * @type {import('./check-results.mjs').HeapCase[]}
  */
 const heapCases = [
-  {title: 'console', projects: ['chromium', 'trace'], files: allFiles('console')},
-  {title: 'console listener', projects: ['chromium'], files: allFiles('console-listener')},
-  {title: 'clean', projects: ['chromium', 'trace'], files: allFiles('clean')},
-  {title: 'warm-up cache', projects: ['chromium'], files: allFiles('warm-up-cache')},
-  {title: 'bounded cache', projects: ['chromium'], files: allFiles('bounded-cache')},
-  {title: 'layout shift', projects: ['chromium'], files: allFiles('layout-shift')},
+  {title: 'console', projects: ['chromium', 'trace'], files: manifestOnly('console')},
+  {title: 'console listener', projects: ['chromium'], files: manifestOnly('console-listener')},
+  {title: 'clean', projects: ['chromium', 'trace'], files: manifestOnly('clean')},
+  {title: 'kept snapshots', projects: ['chromium'], files: allFiles('kept-snapshots')},
+  {title: 'warm-up cache', projects: ['chromium'], files: manifestOnly('warm-up-cache')},
+  {title: 'bounded cache', projects: ['chromium'], files: manifestOnly('bounded-cache')},
+  {title: 'layout shift', projects: ['chromium'], files: manifestOnly('layout-shift')},
   {
     title: 'layout shift classes',
     projects: ['chromium'],

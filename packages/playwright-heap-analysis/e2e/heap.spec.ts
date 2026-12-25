@@ -74,6 +74,18 @@ test.describe('expectNoRetainedObjects', () => {
     });
   });
 
+  test('kept snapshots', async ({page}) => {
+    await open(page, 'clean');
+    await expectNoRetainedObjects(page, {
+      name: 'kept snapshots',
+      async flow() {
+        await search(page);
+        await page.getByRole('button', {name: 'Close'}).click();
+      },
+      keepSnapshots: true,
+    });
+  });
+
   test('warm-up cache', async ({page}) => {
     await open(page, 'warm-up-cache');
     await expectNoRetainedObjects(page, {name: 'warm-up cache', flow: async () => search(page)});
