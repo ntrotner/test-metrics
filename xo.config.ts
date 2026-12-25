@@ -369,6 +369,13 @@ export default [
     },
   },
   {
+    // The e2e suites import their shared runner from `scripts/`, which is no package with a name; Fallow still rejects an import of another package
+    files: ['packages/*/e2e/*.mjs'],
+    rules: {
+      'import-x/no-relative-packages': 'off',
+    },
+  },
+  {
     ignores: ['xo.config.ts'],
   },
   // Last: turns off the rules oxlint owns (correctness and suspicious), so xo keeps the style and type-aware rules
