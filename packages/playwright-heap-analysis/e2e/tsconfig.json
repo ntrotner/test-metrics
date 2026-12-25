@@ -1,0 +1,13 @@
+{
+  // Only for the type-aware lint rules of xo: `pnpm run typecheck` does not check this folder, and `e2e.mjs` does not copy this file
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "types": ["node"],
+    "paths": {
+      // The tests import the package by its name, whose exports only exist after a build
+      "playwright-heap-analysis": ["../src/index.ts"]
+    }
+  },
+  "include": ["*.ts", "*.mjs"]
+}

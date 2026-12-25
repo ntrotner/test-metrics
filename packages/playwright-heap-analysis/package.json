@@ -1,0 +1,51 @@
+{
+  "name": "playwright-heap-analysis",
+  "version": "0.0.0",
+  "description": "Fail a Playwright test when repeating a flow retains objects or detached DOM nodes",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "types": "./lib/index.d.ts",
+  "files": [
+    "lib/**/*"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test:e2e": "node e2e/e2e.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ntrotner/test-metrics.git"
+  },
+  "keywords": [
+    "playwright",
+    "memory-leak",
+    "heap-snapshot"
+  ],
+  "license": "MIT",
+  "author": {
+    "name": "Nikita Trotner",
+    "email": "ntrotner@users.noreply.github.com",
+    "url": "https://github.com/ntrotner"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "bugs": {
+    "url": "https://github.com/ntrotner/test-metrics/issues"
+  },
+  "homepage": "https://github.com/ntrotner/test-metrics#readme",
+  "peerDependencies": {
+    "@playwright/test": ">=1.50.0 <2.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@test-metrics/core": "workspace:*",
+    "tsdown": "^0.23.10",
+    "vitest": "^5.1.2"
+  }
+}

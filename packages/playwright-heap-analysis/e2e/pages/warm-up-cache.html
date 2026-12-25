@@ -1,0 +1,21 @@
+<!doctype html>
+<title>warm-up-cache</title>
+<label>Search <input></label>
+<button type="button">Open</button>
+<script>
+  class CachedRecord {
+    constructor(index) {
+      this.index = index;
+    }
+  }
+
+  const cache = new Map();
+  document.querySelector('button').addEventListener('click', () => {
+    // Filled by the first click only, with more records than the check has repetitions
+    for (let index = 0; index < 50; index++) {
+      if (!cache.has(index)) {
+        cache.set(index, new CachedRecord(index));
+      }
+    }
+  });
+</script>
