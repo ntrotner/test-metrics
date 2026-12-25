@@ -218,13 +218,13 @@ A passed check is no proof that nothing went wrong. It does not see:
 - **How often an entry occurs.** Once accepted, it may occur any number of times.
 - **Sequential refetches.** The same GET sent again after the first response is not reported, only a concurrent one.
 - **A duplicate GET whose earlier one is aborted.** If the page aborts the earlier GET while both still wait for a response, the later one counts as its replacement and is not reported. That is meant for a page that aborts a request to send it again, but it also hides a real duplicate, e.g. when a component is removed and aborts its own `fetch`. An abort by a navigation doesn't hide the duplicate.
-- **What the masking makes equal.** With `GET /items/:id 404` accepted, a new 404 of another item passes. A file name with a hash collapses as well: `/assets/main.3f2a9c1b.js` is `/assets/:id`, like every other hashed file in that folder.
+- **What the masking makes equal.** With `GET /items/:id 404` accepted, a new 404 of another item passes. A file name with a hash collapses as well: `/assets/main.3f2a9c1b.js` is `/assets/:id`, like every other hashed file in that folder. The text between a query and a later `&name=` in the same line is taken for a part of the query and dropped, and so is the text up to any later `&` if a query has no `=`, as in `/search?dear`.
 - **Contexts you create yourself** with `browser.newContext()`, and requests of the `request` fixture, `page.request` or `context.request`. Only the pages of the `context` fixture are observed.
 - **Events after the test has ended.** An error that a timer throws later is missed. Wait in the test for what the page still does.
 
 And it needs some care:
 
-- **Secrets without a known shape** are not recognized: `login with hunter2 failed` is printed and written as it is, and so is a short code in a path like `/invite/abc123`. The same goes for what follows an unescaped space in the last parameter of a query, as in `/search?q=dear hunter2`, and for a password in a URL that starts like a port, as in `https://ann:123 hunter2@host`. Read a baseline before you commit it.
+- **Secrets without a known shape** are not recognized: `login with hunter2 failed` is printed and written as it is, and so is a short code in a path like `/invite/abc123`. The same goes for what follows an unescaped space in the last parameter of a query, as in `/search?q=dear hunter2`, also if an `&` without a `name=` comes after it, and for a password in a URL that starts like a port, as in `https://ann:123 hunter2@host`. Read a baseline before you commit it.
 - **Text that changes from run to run**, like a duration or a random name, is a new entry every time. [Ignore](#ignore) it, as accepting it doesn't help.
 - **A new version may mask differently.** Accepted entries then no longer match and have to be accepted again.
 

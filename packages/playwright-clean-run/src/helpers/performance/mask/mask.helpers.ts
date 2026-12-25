@@ -10,6 +10,8 @@ import {
   idSegmentPattern,
   jwtPattern,
   jwtPlaceholder,
+  keyedParameterSeparatorPattern,
+  keylessQueryPattern,
   leftoverQueryPattern,
   longRunInTextPattern,
   longRunPattern,
@@ -17,6 +19,7 @@ import {
   pageSchemes,
   parameterSeparatorPattern,
   pathSchemes,
+  queryFieldPattern,
   queryStartPattern,
   secretHeaderPattern,
   secretPlaceholder,
@@ -122,19 +125,30 @@ function splitPunctuation(match: string): [string, string] {
 
 /**
  * Drops all parameters of a query but the last, as an unescaped space in one of them would end the URL too early.
- * The ampersand shows that the query goes on; several queries in a line are taken for one.
+ * The ampersand shows that the query goes on; several queries in a line are taken for one, unless a JSON field starts between them.
  *
  * @param line single line of the raw text
  */
-function joinQuery(line: string): string {
-  const separator = [...line.matchAll(parameterSeparatorPattern)].at(-1);
-  if (separator === undefined) {
-    return line;
+function joinQueries(line: string): string {
+  let joined = '';
+  let position = 0;
+  for (const match of line.matchAll(queryStartPattern)) {
+    const [start, urlQuery, otherQuery] = match;
+    const queryIndex = match.index + start.length - 1;
+    if ((urlQuery ?? otherQuery) === undefined || queryIndex < position) {
+      continue;
+    }
+
+    const rest = line.slice(queryIndex);
+    const [query] = queryFieldPattern.exec(rest) ?? [rest];
+    const separatorPattern = keylessQueryPattern.test(query) ? parameterSeparatorPattern : keyedParameterSeparatorPattern;
+    const separator = [...query.matchAll(separatorPattern)].at(-1);
+    const lastParameter = separator === undefined ? query.slice(1) : query.slice(separator.index + separator[0].length);
+    joined += line.slice(position, queryIndex) + query.slice(0, 1) + lastParameter;
+    position = queryIndex + query.length;
   }
 
-  const start = [...line.matchAll(queryStartPattern)].find(([, urlQuery, otherQuery]) => (urlQuery ?? otherQuery) !== undefined);
-  const queryIndex = start === undefined ? line.length : start.index + start[0].length;
-  return queryIndex < separator.index ? line.slice(0, queryIndex) + line.slice(separator.index + separator[0].length) : line;
+  return joined + line.slice(position);
 }
 
 /**
@@ -200,7 +214,7 @@ function maskIds(text: string): string {
  */
 function maskOnce(text: string, appOrigins: readonly string[]): string {
   // Secrets first, as a query may swallow the key or the quote that tells where one of them starts
-  let masked = maskSecrets(text).replaceAll(/[^\r\n]+/g, line => joinQuery(line));
+  let masked = maskSecrets(text).replaceAll(/[^\r\n]+/g, line => joinQueries(line));
   masked = masked.replaceAll(urlPattern, url => maskUrlInText(url, appOrigins));
   masked = replaceOutsideUrls(masked, leftoverQueryPattern, query => splitPunctuation(query)[1]);
   masked = maskSecrets(masked);
