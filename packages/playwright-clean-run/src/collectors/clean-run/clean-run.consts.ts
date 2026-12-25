@@ -19,6 +19,11 @@ export const firstErrorStatus = 400;
 export const abortedError = 'net::ERR_ABORTED';
 
 /**
+ * The name of a Chrome error and nothing else, which holds no secret, but may be long enough to be masked as a token
+ */
+export const chromeErrorPattern = /^net::ERR_[A-Z\d_]+$/;
+
+/**
  * Resource types of the requests a script sends itself
  */
 export const fetchTypes: ReadonlySet<string> = new Set(['fetch', 'xhr']);
