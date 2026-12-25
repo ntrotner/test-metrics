@@ -16,6 +16,7 @@ import {
   vi,
 } from 'vitest';
 import {
+  type FullConfig,
   type FullProject,
   type FullResult,
   type Suite,
@@ -1243,6 +1244,41 @@ describe('Playwright Performance Reporter', () => {
         chunksWritten: chunks.length,
         annotations: [`::notice title=Budget not checked::Budget rule ${message}`],
       });
+    });
+
+    it.each<[string, FullConfig['shard'], number[], {status: FullResult['status']; level: string}]>([
+      ['fail an unsharded run', null, [1], {status: 'failed', level: 'error'}],
+      ['pass the only shard of a run', {current: 1, total: 1}, [1], {status: 'passed', level: 'notice'}],
+      ['pass a shard of a run', {current: 2, total: 3}, [1], {status: 'passed', level: 'notice'}],
+      ['pass a run in which no test ended', null, [], {status: 'passed', level: 'notice'}],
+    ])('should %s on an unchecked rule with onUnchecked fail', async (_, shard, valuesOfTests, expected) => {
+      vi.stubEnv('GITHUB_ACTIONS', 'true');
+      vi.spyOn(Logger, 'error').mockImplementation(() => {});
+      vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+      const rawSpy = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
+      const failingReporter = new PlaywrightPerformanceReporter({
+        ...options, mode: 'fixture', presenters: [presenter], budgets: {rules: [{metric: 'value', max: 100, namePattern: 'renamed'}], onUnchecked: 'fail'},
+      });
+
+      failingReporter.onBegin(new FullConfigFixture(shard).config, mockSuite);
+      await Promise.all(valuesOfTests.map(async value => failingReporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify([chunk('a', value)])))));
+      const {status} = await failingReporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
+
+      expect({status, annotations: rawSpy.mock.calls.flat()}).toStrictEqual({
+        status: expected.status,
+        annotations: [`::${expected.level} title=Budget not checked::Budget rule unchecked: metric "value" of tests matching "renamed": no measured test or step matched the pattern`],
+      });
+    });
+
+    it.each(['timedout', 'interrupted', 'failed'] as const)('should keep the status %s on an unchecked rule with onUnchecked fail', async runStatus => {
+      vi.spyOn(Logger, 'error').mockImplementation(() => {});
+      const failingReporter = new PlaywrightPerformanceReporter({
+        ...options, mode: 'fixture', presenters: [presenter], budgets: {rules: [{metric: 'missing', max: 100}], onUnchecked: 'fail'},
+      });
+
+      await failingReporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify([chunk('a', 1)])));
+
+      await expect(failingReporter.onEnd({status: runStatus, startTime: new Date(0), duration: 0})).resolves.toStrictEqual({status: runStatus});
     });
 
     it('should ignore tests without measurements and log invalid ones', async () => {

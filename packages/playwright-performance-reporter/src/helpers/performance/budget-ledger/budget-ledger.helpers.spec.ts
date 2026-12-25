@@ -1,9 +1,13 @@
 import {
+  type BudgetOptions,
+  type BudgetRule,
   type PresenterWriter,
   type ResultAccumulator,
+  Logger,
   testCaseParent,
 } from '@test-metrics/core';
 import {
+  afterEach,
   describe,
   expect,
   it,
@@ -27,6 +31,9 @@ const stoppedTest = (value: number): ResultAccumulator => ({
   },
 });
 
+const violatedRule: BudgetRule = {metric: 'value', max: 5};
+const uncheckedRule: BudgetRule = {metric: 'missing', max: 5};
+
 const presenterWith = (resolveBudgetRules?: PresenterWriter['resolveBudgetRules']): PresenterWriter => ({
   write: vi.fn<PresenterWriter['write']>(async () => true),
   close: vi.fn<PresenterWriter['close']>(async () => true),
@@ -35,6 +42,10 @@ const presenterWith = (resolveBudgetRules?: PresenterWriter['resolveBudgetRules'
 });
 
 describe('BudgetLedger', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('should reject an invalid rule when it is created', () => {
     expect(() => new BudgetLedger({rules: [{metric: 'value'}]})).toThrow('Invalid budget rule for "value"');
   });
@@ -125,6 +136,49 @@ describe('BudgetLedger', () => {
         }],
       },
     });
+  });
+
+  it.each<[string, Omit<BudgetOptions, 'rules'>, boolean, BudgetRule]>([
+    ['a violation', {}, true, violatedRule],
+    ['a violation', {onViolation: 'fail', onUnchecked: 'fail'}, true, violatedRule],
+    ['a violation', {onViolation: 'fail', onUnchecked: 'warn'}, true, violatedRule],
+    ['a violation', {onViolation: 'warn', onUnchecked: 'fail'}, false, violatedRule],
+    ['a violation', {onViolation: 'warn', onUnchecked: 'warn'}, false, violatedRule],
+    ['an unchecked rule', {}, false, uncheckedRule],
+    ['an unchecked rule', {onViolation: 'fail', onUnchecked: 'fail'}, true, uncheckedRule],
+    ['an unchecked rule', {onViolation: 'fail', onUnchecked: 'warn'}, false, uncheckedRule],
+    ['an unchecked rule', {onViolation: 'warn', onUnchecked: 'fail'}, true, uncheckedRule],
+    ['an unchecked rule', {onViolation: 'warn', onUnchecked: 'warn'}, false, uncheckedRule],
+  ])('should decide on %s with the options %o: fails %s', async (_, budgetOptions, failsRun, rule) => {
+    const ledger = new BudgetLedger({rules: [rule], ...budgetOptions});
+    ledger.record([stoppedTest(10)]);
+
+    const verdict = await ledger.evaluate([], false);
+
+    expect(verdict?.failsRun).toBe(failsRun);
+  });
+
+  it('should not fail the run on a partly unchecked rule when unchecked rules fail it', async () => {
+    const ledger = new BudgetLedger({rules: [{metric: 'value', max: 50}], onUnchecked: 'fail'});
+    ledger.record([stoppedTest(10)]);
+    ledger.record([stoppedTest(Number.NaN)]);
+
+    await expect(ledger.evaluate([], false)).resolves.toMatchObject({failsRun: false, evaluation: {unchecked: [{kind: 'partly-unchecked'}]}});
+  });
+
+  it('should only warn about an unchecked rule when the caller rules out failing on it, but still fail on a violation', async () => {
+    const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+    const failsRun = async (rule: BudgetRule) => {
+      const ledger = new BudgetLedger({rules: [rule], onUnchecked: 'fail'});
+      ledger.record([stoppedTest(10)]);
+      const verdict = await ledger.evaluate([], false, false);
+      return verdict?.failsRun;
+    };
+
+    const unchecked = await failsRun(uncheckedRule);
+    const errorsOfUnchecked = error.mock.calls.length;
+
+    expect({unchecked, errorsOfUnchecked, violated: await failsRun(violatedRule)}).toStrictEqual({unchecked: false, errorsOfUnchecked: 0, violated: true});
   });
 
   it('should only skip a relative rule that has values but no baseline', async () => {

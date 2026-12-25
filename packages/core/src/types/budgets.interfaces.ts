@@ -105,6 +105,13 @@ export type BudgetOptions = {
   onViolation?: 'fail' | 'warn' | undefined;
 
   /**
+   * 'warn' (default) only logs a rule that checked nothing, 'fail' also fails the run, whatever `onViolation` says.
+   * Partly unchecked rules never fail the run, and neither does an unchecked rule in a sharded run (`--shard`), whose
+   * other shards may check it. A run filtered to some tests, e.g. with `--grep`, can fail on the rules of the others.
+   */
+  onUnchecked?: 'warn' | 'fail' | undefined;
+
+  /**
    * 'auto' (default) also writes each violation, skipped and unchecked rule as a GitHub Actions annotation when
    * `GITHUB_ACTIONS` is `'true'`, `false` never does
    */

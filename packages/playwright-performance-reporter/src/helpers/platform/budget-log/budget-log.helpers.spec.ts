@@ -1,5 +1,6 @@
 import {
   type BudgetEvaluation,
+  type BudgetUnchecked,
   Logger,
 } from '@test-metrics/core';
 import {
@@ -27,6 +28,17 @@ describe('logBudgetEvaluation', () => {
     }],
   };
 
+  const unchecked: BudgetUnchecked[] = [
+    {
+      metric: 'lcp', namePattern: 'Open', kind: 'unchecked', reason: 'no-match',
+    },
+    {
+      metric: 'cls', namePattern: '*', kind: 'partly-unchecked', executions: 2, uncheckedExecutions: 1, identities: [{name: 'Open', testName: 'Test'}],
+    },
+  ];
+  const uncheckedMessage = 'Budget rule unchecked: metric "lcp" of tests matching "Open": no measured test or step matched the pattern';
+  const partlyUncheckedMessage = 'Budget rule partly unchecked: metric "cls" of tests matching "*": 1 of 2 execution(s) without a value (tests: "Test > Open")';
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -35,7 +47,7 @@ describe('logBudgetEvaluation', () => {
     const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
     const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
 
-    logBudgetEvaluation(evaluation, true, false);
+    logBudgetEvaluation(evaluation, {failViolations: true, failUnchecked: false}, false);
 
     expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Budget violation'));
     expect(warning).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('No baseline was resolved'));
@@ -45,7 +57,7 @@ describe('logBudgetEvaluation', () => {
     const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
     const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
 
-    logBudgetEvaluation(evaluation, false, false);
+    logBudgetEvaluation(evaluation, {failViolations: false, failUnchecked: false}, false);
 
     expect(error).not.toHaveBeenCalled();
     expect(warning).toHaveBeenCalledTimes(2);
@@ -56,7 +68,7 @@ describe('logBudgetEvaluation', () => {
     vi.spyOn(Logger, 'warning').mockImplementation(() => {});
     const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
 
-    logBudgetEvaluation(evaluation, true, true);
+    logBudgetEvaluation(evaluation, {failViolations: true, failUnchecked: false}, true);
 
     expect(raw.mock.calls).toStrictEqual([
       [String.raw`::error title=Budget violation::Budget violation: metric "usedJsHeapSize" = 2 > 1 (test: "test")`],
@@ -68,7 +80,7 @@ describe('logBudgetEvaluation', () => {
     vi.spyOn(Logger, 'warning').mockImplementation(() => {});
     const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
 
-    logBudgetEvaluation(evaluation, false, true);
+    logBudgetEvaluation(evaluation, {failViolations: false, failUnchecked: false}, true);
 
     expect(raw.mock.calls[0]).toStrictEqual([
       String.raw`::warning title=Budget violation::Budget violation: metric "usedJsHeapSize" = 2 > 1 (test: "test")`,
@@ -79,25 +91,27 @@ describe('logBudgetEvaluation', () => {
     vi.spyOn(Logger, 'error').mockImplementation(() => {});
     const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
     const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
-    const messages = [
-      'Budget rule unchecked: metric "lcp" of tests matching "Open": no measured test or step matched the pattern',
-      'Budget rule partly unchecked: metric "cls" of tests matching "*": 1 of 2 execution(s) without a value (tests: "Test > Open")',
-    ];
+    const messages = [uncheckedMessage, partlyUncheckedMessage];
 
-    logBudgetEvaluation({
-      ...evaluation, unchecked: [
-        {
-          metric: 'lcp', namePattern: 'Open', kind: 'unchecked', reason: 'no-match',
-        },
-        {
-          metric: 'cls', namePattern: '*', kind: 'partly-unchecked', executions: 2, uncheckedExecutions: 1, identities: [{name: 'Open', testName: 'Test'}],
-        },
-      ],
-    }, true, true);
+    logBudgetEvaluation({...evaluation, unchecked}, {failViolations: true, failUnchecked: false}, true);
 
     expect({warnings: warning.mock.calls.slice(1), annotations: raw.mock.calls.slice(2)}).toStrictEqual({
       warnings: messages.map(message => [message]),
       annotations: messages.map(message => [`::notice title=Budget not checked::${message}`]),
+    });
+  });
+
+  it('should log and annotate unchecked rules as errors when they fail the run, but keep partly unchecked ones a warning', () => {
+    const error = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+    const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
+
+    logBudgetEvaluation({violations: [], skipped: [], unchecked}, {failViolations: false, failUnchecked: true}, true);
+
+    expect({errors: error.mock.calls, warnings: warning.mock.calls, annotations: raw.mock.calls}).toStrictEqual({
+      errors: [[uncheckedMessage]],
+      warnings: [[partlyUncheckedMessage]],
+      annotations: [[`::error title=Budget not checked::${uncheckedMessage}`], [`::notice title=Budget not checked::${partlyUncheckedMessage}`]],
     });
   });
 
@@ -106,7 +120,7 @@ describe('logBudgetEvaluation', () => {
     vi.spyOn(Logger, 'warning').mockImplementation(() => {});
     const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
 
-    logBudgetEvaluation(evaluation, true, false);
+    logBudgetEvaluation(evaluation, {failViolations: true, failUnchecked: false}, false);
 
     expect(raw).not.toHaveBeenCalled();
   });
@@ -114,7 +128,7 @@ describe('logBudgetEvaluation', () => {
   it('should write no annotation when nothing was violated or skipped', () => {
     const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
 
-    logBudgetEvaluation({violations: [], skipped: []}, true, true);
+    logBudgetEvaluation({violations: [], skipped: []}, {failViolations: true, failUnchecked: false}, true);
 
     expect(raw).not.toHaveBeenCalled();
   });
@@ -124,7 +138,7 @@ describe('logBudgetEvaluation', () => {
     const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
     const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
 
-    logBudgetEvaluation(evaluation, true, true);
+    logBudgetEvaluation(evaluation, {failViolations: true, failUnchecked: false}, true);
 
     expect(raw).toHaveBeenCalledTimes(2);
     expect(Math.max(...error.mock.invocationCallOrder, ...warning.mock.invocationCallOrder)).toBeLessThan(Math.min(...raw.mock.invocationCallOrder));

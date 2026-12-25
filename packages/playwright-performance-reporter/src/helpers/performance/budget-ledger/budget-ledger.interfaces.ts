@@ -9,7 +9,7 @@ export type BudgetVerdict = {
   evaluation: BudgetEvaluation;
 
   /**
-   * Whether the violations fail the run, as `onViolation` is `fail` and a rule was violated
+   * Whether the budgets fail the run: a rule was violated and `onViolation` is `fail`, or a rule checked nothing and `onUnchecked` is `fail`
    */
   failsRun: boolean;
 };
