@@ -1,9 +1,4 @@
 /**
- * Path segments whose values are masked unless `secretPattern` replaces or disables it
- */
-export const defaultSecretPattern = /token|password|passwd|secret|authorization|cookie|api[-_]?key/i;
-
-/**
  * Placeholder of a value masked as a secret
  */
 export const maskedValue = '[masked]';

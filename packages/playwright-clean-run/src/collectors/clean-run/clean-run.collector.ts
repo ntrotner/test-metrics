@@ -1,0 +1,288 @@
+import type {
+  BrowserContext,
+  ConsoleMessage,
+  Frame,
+  Page,
+  Request,
+} from '@playwright/test';
+import {
+  type CleanRunEntry,
+  type CleanRunEntryKind,
+} from '../../helpers/performance/clean-run-entry';
+import {
+  maskMessage,
+  maskUrl,
+} from '../../helpers/performance/mask';
+import {
+  abortedError,
+  chromeErrorPattern,
+  chromeNetworkMessage,
+  fetchTypes,
+  firstErrorStatus,
+  unreadablePlaceholder,
+} from './clean-run.consts';
+import {
+  type PendingGet,
+} from './clean-run.interfaces';
+
+/**
+ * Records what the pages of a context do wrong, popups included. Masks every message on arrival, so it never holds a raw one.
+ */
+export class CleanRunCollector {
+  public readonly entries: CleanRunEntry[] = [];
+  public pages = 0;
+  public requests = 0;
+  private readonly baseOrigin: string | undefined;
+  /**
+   * `fetch` and XHR GETs without a response yet, whose raw URLs are only compared
+   */
+  private readonly pendingGets = new Map<Request, PendingGet>();
+  /**
+   * Frames that got the response of a new document, but did not switch to it yet
+   */
+  private readonly loadingFrames = new Set<Frame>();
+
+  constructor(baseURL: string | undefined) {
+    this.baseOrigin = this.originOf(baseURL);
+  }
+
+  /**
+   * Record from now on, until the context closes
+   *
+   * @param context browser context of the test
+   */
+  public observeContext(context: BrowserContext): void {
+    // A persistent context has a page from the start
+    for (const page of context.pages()) {
+      this.observePage(page);
+    }
+
+    context.on('page', page => {
+      this.observePage(page);
+    });
+    context.on('request', request => {
+      this.requests++;
+      this.trackGet(request);
+    });
+    context.on('requestfinished', request => {
+      this.pendingGets.delete(request);
+    });
+    context.on('response', response => {
+      this.endPending(response.request());
+      if (response.status() >= firstErrorStatus) {
+        this.recordRequest('http-error', response.request(), String(response.status()));
+      }
+    });
+    context.on('requestfailed', request => {
+      const errorText = request.failure()?.errorText ?? '';
+      if (errorText === abortedError) {
+        this.takeBackDuplicates(request);
+      } else {
+        this.recordRequest('request-failed', request, chromeErrorPattern.test(errorText) ? errorText : maskMessage(errorText, []));
+      }
+
+      this.pendingGets.delete(request);
+    });
+    context.on('console', message => {
+      if (message.type() === 'error' && !this.isPrintedByChrome(message)) {
+        this.record('console-error', message.page() ?? undefined, () => message.text());
+      }
+    });
+    context.on('weberror', webError => {
+      this.record('page-error', webError.page() ?? undefined, () => this.describeError(webError.error()));
+    });
+  }
+
+  /**
+   * Chrome's own message about a failed response, which passes no arguments, unlike a call of `console.error`
+   *
+   * @param message console message of type `error`
+   */
+  private isPrintedByChrome(message: ConsoleMessage): boolean {
+    return message.text().startsWith(chromeNetworkMessage) && message.args().length === 0;
+  }
+
+  /**
+   * Count a page, and forget the pending GETs of a document that is replaced: Chrome reports no end of them if the
+   * origin changes. A `framenavigated` without a response before it is a change of the route in the same document.
+   *
+   * @param page page of the context
+   */
+  private observePage(page: Page): void {
+    this.pages++;
+    page.on('framenavigated', frame => {
+      if (!this.loadingFrames.delete(frame)) {
+        return;
+      }
+
+      for (const pending of this.pendingGets.keys()) {
+        if (this.frameOf(pending) === frame) {
+          this.pendingGets.delete(pending);
+        }
+      }
+    });
+  }
+
+  /**
+   * End a request with its response: its body may still arrive, but the page can already ask again, as polling does
+   *
+   * @param request request that got a response
+   */
+  private endPending(request: Request): void {
+    this.pendingGets.delete(request);
+    const frame = request.isNavigationRequest() ? this.frameOf(request) : undefined;
+    if (frame !== undefined) {
+      this.loadingFrames.add(frame);
+    }
+  }
+
+  /**
+   * Whether a pending GET is the same as one that starts; the ones of a removed frame may never end
+   *
+   * @param pending GET without a response
+   * @param url raw URL of the one that starts
+   * @param page page of the one that starts
+   */
+  private isSameGet(pending: Request, url: string, page: Page): boolean {
+    const frame = this.frameOf(pending);
+    return pending.url() === url && frame?.page() === page && !frame.isDetached();
+  }
+
+  /**
+   * Record a GET the page sends although it already waits for the same one
+   *
+   * @param request request that starts
+   */
+  private trackGet(request: Request): void {
+    const page = this.frameOf(request)?.page();
+    if (page === undefined || request.method() !== 'GET' || !fetchTypes.has(request.resourceType())) {
+      return;
+    }
+
+    const duplicateOf = new Set([...this.pendingGets.keys()].filter(pending => this.isSameGet(pending, request.url(), page)));
+    this.pendingGets.set(request, {
+      duplicateOf,
+      entry: duplicateOf.size === 0 ? undefined : this.recordRequest('duplicate-get', request),
+    });
+  }
+
+  /**
+   * Take back the entries of GETs that only repeat one the page gave up: Chrome may report the end of that one after
+   * the start of its replacement. A navigation gives up all of them, which says nothing about whether they were needed.
+   *
+   * @param aborted request that was aborted
+   */
+  private takeBackDuplicates(aborted: Request): void {
+    const frame = this.frameOf(aborted);
+    if (frame !== undefined && aborted.isNavigationRequest()) {
+      // It became a download or got no content, so the document stays
+      this.loadingFrames.delete(frame);
+    }
+
+    if (!this.pendingGets.has(aborted) || (frame !== undefined && this.loadingFrames.has(frame))) {
+      return;
+    }
+
+    for (const {duplicateOf, entry} of this.pendingGets.values()) {
+      if (duplicateOf.delete(aborted) && duplicateOf.size === 0 && entry !== undefined) {
+        this.entries.splice(this.entries.indexOf(entry), 1);
+      }
+    }
+  }
+
+  /**
+   * Add the masked entry of a message
+   *
+   * @param kind what went wrong
+   * @param page page it went wrong in, missing for a message of a worker
+   * @param read returns the raw message
+   */
+  private record(kind: CleanRunEntryKind, page: Page | undefined, read: () => string): void {
+    let text: string;
+    try {
+      text = maskMessage(read(), this.appOrigins(page));
+    } catch {
+      // The entry still counts, but neither the message nor the error may be kept, as both can hold a secret
+      text = unreadablePlaceholder;
+    }
+
+    this.entries.push({kind, text});
+  }
+
+  /**
+   * Add the entry of a request: its method, its masked URL and what is wrong with it
+   *
+   * @param kind what went wrong
+   * @param request request it went wrong with
+   * @param detail masked rest of the text
+   * @returns the entry
+   */
+  private recordRequest(kind: CleanRunEntryKind, request: Request, detail = ''): CleanRunEntry {
+    const url = maskUrl(request.url(), this.originsOfRequest(request));
+    const entry = {kind, text: `${request.method()} ${url} ${detail}`.trimEnd(), url};
+    this.entries.push(entry);
+    return entry;
+  }
+
+  /**
+   * Frame that sent a request, `undefined` for one of a service worker or of a popup that still loads
+   *
+   * @param request request of the context
+   */
+  private frameOf(request: Request): Frame | undefined {
+    try {
+      return request.frame();
+    } catch {
+      // Playwright throws for both, and has no other way to tell
+      return undefined;
+    }
+  }
+
+  /**
+   * Origins of the app as far as a request tells: the page a test opens first is the app, even without a base URL
+   *
+   * @param request request of the context
+   */
+  private originsOfRequest(request: Request): string[] {
+    const frame = this.frameOf(request);
+    const origins = this.appOrigins(frame?.page());
+    const isFirstNavigation = origins.length === 0 && request.isNavigationRequest() && !frame?.parentFrame();
+    return isFirstNavigation ? [this.originOf(request.url())].filter(origin => origin !== undefined) : origins;
+  }
+
+  /**
+   * Origins whose URLs are reduced to their path
+   *
+   * @param page page an entry comes from, if it has one
+   */
+  private appOrigins(page: Page | undefined): string[] {
+    return [this.baseOrigin, this.originOf(page?.mainFrame().url())].filter(origin => origin !== undefined);
+  }
+
+  /**
+   * Name and message without the stack, whose positions change with every build
+   *
+   * @param error what the page threw, which may be anything
+   */
+  private describeError(error: unknown): string {
+    if (!(error instanceof Error)) {
+      return String(error);
+    }
+
+    return error.name === '' ? error.message : `${error.name}: ${error.message}`;
+  }
+
+  /**
+   * Origin of a URL, `undefined` for one without, e.g. `about:blank`
+   *
+   * @param url URL that may be missing or invalid
+   */
+  private originOf(url: string | undefined): string | undefined {
+    if (url === undefined || !URL.canParse(url)) {
+      return undefined;
+    }
+
+    const {origin} = new URL(url);
+    return origin === 'null' ? undefined : origin;
+  }
+}

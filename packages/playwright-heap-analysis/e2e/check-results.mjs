@@ -4,6 +4,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  runsOf,
+} from '../../../scripts/packed-e2e.mjs';
 
 /**
  * Permissions of the snapshots and the manifest: only the owner may read them
@@ -25,30 +28,9 @@ const manifestFields = 'name, repetitions, browserVersion';
  */
 
 /**
- * @typedef {{message?: string}} ReportError
- * @typedef {{status: string, errors: ReportError[]}} ReportResult
- * @typedef {{projectName: string, annotations: Array<{type: string, description?: string}>, results: ReportResult[]}} ReportTest
- * @typedef {{title: string, specs?: Array<{title: string, tests: ReportTest[]}>, suites?: ReportSuite[]}} ReportSuite
- * @typedef {{errors: ReportError[], suites: ReportSuite[]}} Report the part of Playwright's JSON report that is judged
- * @typedef {{title: string, projectName: string, outputDir: string, status: string, message: string}} Run one result of a test
+ * @typedef {import('../../../scripts/packed-e2e.mjs').Report} Report
+ * @typedef {import('../../../scripts/packed-e2e.mjs').Run} Run
  */
-
-/**
- * Every result in a suite and the suites in it
- *
- * @param {ReportSuite} suite suite of the report
- * @returns {Run[]} results in the order of the report
- */
-function runsOf({specs = [], suites = []}) {
-  const runs = specs.flatMap(({title, tests}) => tests.flatMap(({projectName, annotations, results}) => results.map(({status, errors}) => ({
-    title,
-    projectName,
-    outputDir: annotations.find(({type}) => type === 'outputDir')?.description ?? '',
-    status,
-    message: errors.map(error => error.message ?? '').join('\n'),
-  }))));
-  return [...runs, ...suites.flatMap(suite => runsOf(suite))];
-}
 
 /**
  * What is wrong with the way a test ended

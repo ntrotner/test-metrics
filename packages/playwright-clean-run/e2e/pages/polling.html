@@ -1,0 +1,28 @@
+<!doctype html>
+<title>polling</title>
+<h1>Shop</h1>
+<script>
+  async function load() {
+    for (let round = 0; round < 5; round++) {
+      // Without its body, which may still arrive when the next request starts
+      await fetch('/clean');
+    }
+
+    await Promise.all([fetch('/clean?page=1'), fetch('/clean?page=2')]);
+
+    // Given up and asked again, as a search field does with every key
+    for (let round = 0; round < 5; round++) {
+      const controller = new AbortController();
+      fetch('/hanging', {signal: controller.signal}).catch(() => {});
+      await new Promise(resolve => {
+        setTimeout(resolve, 5);
+      });
+      controller.abort();
+    }
+
+    await fetch('/clean');
+    document.title = 'done';
+  }
+
+  load();
+</script>

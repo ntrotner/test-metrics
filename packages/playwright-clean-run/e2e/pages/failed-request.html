@@ -1,0 +1,8 @@
+<!doctype html>
+<title>failed-request</title>
+<h1>Shop</h1>
+<script>
+  fetch('/refused', {method: 'POST'}).catch(() => {
+    document.title = 'done';
+  });
+</script>
