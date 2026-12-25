@@ -61,6 +61,32 @@ describe('checkBoundaries', () => {
 
     assert.deepEqual(checkBoundaries({zones, rules: [{from: 'core-tests'}], packages: ['core']}), ['Package packages/core has no zone with the pattern packages/core/** in boundaries.zones']);
   });
+
+  it('reports a published package missing from publicPackages by its exact name', () => {
+    const problems = checkBoundaries({
+      zones: [coreZone],
+      rules: [{from: 'core'}],
+      packages: ['core'],
+      publishedNames: ['reporter', 'reporter-extra'],
+      publicPackages: ['reporter'],
+      bannedDependencies: {reporter: {}, 'reporter-extra': {}},
+    });
+
+    assert.deepEqual(problems, ['Published package reporter-extra is not in publicPackages of .fallowrc.json']);
+  });
+
+  it('reports a published package without an entry in bannedDependencies', () => {
+    const problems = checkBoundaries({
+      zones: [coreZone],
+      rules: [{from: 'core'}],
+      packages: ['core'],
+      publishedNames: ['reporter', 'constructor'],
+      publicPackages: ['reporter', 'constructor'],
+      bannedDependencies: {reporter: {}},
+    });
+
+    assert.deepEqual(problems, ['Published package constructor has no entry in bannedDependencies of .fallowrc.json, so any package may depend on it']);
+  });
 });
 
 describe('check-boundaries CLI', () => {
@@ -73,10 +99,18 @@ describe('check-boundaries CLI', () => {
     writeFileSync(path.join(workspace, '.fallowrc.json'), content);
   }
 
+  /**
+   * @param {string} folder name of the package folder in the temporary workspace
+   * @param {string} manifest text of its package.json
+   */
+  function writePackage(folder, manifest) {
+    mkdirSync(path.join(workspace, 'packages', folder), {recursive: true});
+    writeFileSync(path.join(workspace, 'packages', folder, 'package.json'), manifest);
+  }
+
   beforeEach(() => {
     workspace = mkdtempSync(path.join(tmpdir(), 'check-boundaries-'));
-    mkdirSync(path.join(workspace, 'packages', 'core'), {recursive: true});
-    writeFileSync(path.join(workspace, 'packages', 'core', 'package.json'), '{}');
+    writePackage('core', '{"name": "@test-metrics/core", "private": true}');
   });
 
   afterEach(() => {
@@ -89,7 +123,7 @@ describe('check-boundaries CLI', () => {
 
     assert.equal(result.stderr, '');
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /Every zone has a rule and every package a zone/);
+    assert.match(result.stdout, /Every zone has a rule, every package a zone and every published package its entries/);
   });
 
   it('fails with every problem, ignoring a folder without a package.json', () => {
@@ -102,6 +136,27 @@ describe('check-boundaries CLI', () => {
     assert.match(result.stderr, /Zone other has no rule/);
     assert.match(result.stderr, /Package packages\/core has no zone/);
     assert.doesNotMatch(result.stderr, /leftover/);
+  });
+
+  it('fails for every published package missing from the Fallow lists, by name or else by folder', () => {
+    writePackage('reporter', '{"name": "playwright-reporter", "private": false}');
+    writePackage('unnamed', '{}');
+    writeConfig(JSON.stringify({
+      boundaries: {
+        zones: [coreZone, {name: 'published', patterns: ['packages/reporter/**', 'packages/unnamed/**']}],
+        rules: [{from: 'core'}, {from: 'published'}],
+      },
+    }));
+
+    const result = runCli(workspace);
+
+    assert.equal(result.status, 1);
+    assert.deepEqual(result.stderr.trim().split('\n'), [
+      'Published package playwright-reporter is not in publicPackages of .fallowrc.json',
+      'Published package unnamed is not in publicPackages of .fallowrc.json',
+      'Published package playwright-reporter has no entry in bannedDependencies of .fallowrc.json, so any package may depend on it',
+      'Published package unnamed has no entry in bannedDependencies of .fallowrc.json, so any package may depend on it',
+    ]);
   });
 
   it('fails on a missing configuration', () => {
@@ -119,6 +174,18 @@ describe('check-boundaries CLI', () => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Cannot read \.fallowrc\.json: .*JSON/);
   });
+
+  for (const manifest of ['{"name": ', 'null']) {
+    it(`fails on an invalid package.json: ${manifest}`, () => {
+      writePackage('reporter', manifest);
+      writeConfig(JSON.stringify({boundaries: {zones: [coreZone], rules: [{from: 'core'}]}}));
+
+      const result = runCli(workspace);
+
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Cannot read packages\/reporter\/package\.json: ./);
+    });
+  }
 
   for (const config of [{}, {boundaries: {rules: []}}, {boundaries: {zones: [coreZone]}}]) {
     it(`fails without zones or rules: ${JSON.stringify(config)}`, () => {
