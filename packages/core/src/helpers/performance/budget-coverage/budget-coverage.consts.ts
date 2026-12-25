@@ -10,3 +10,8 @@ export const uncheckedReasonDescriptions: Readonly<Record<BudgetUncheckedReason,
   'never-measured': 'the matching tests and steps never measured it',
   'non-numeric': 'every measured value was non-numeric',
 };
+
+/**
+ * How many tests and steps the message of a partly unchecked rule names, the rest is only counted
+ */
+export const maxNamedIdentities = 3;

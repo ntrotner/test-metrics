@@ -29,6 +29,7 @@ export {
   type BudgetSample,
   type BudgetSkip,
   type BudgetUnchecked,
+  type BudgetUncheckedDetails,
   type BudgetUncheckedReason,
   type BudgetViolation,
   type DebuggingPortOptions,

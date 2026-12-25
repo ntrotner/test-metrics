@@ -234,14 +234,38 @@ export type BudgetSkip = {
 export type BudgetUncheckedReason = 'no-match' | 'never-measured' | 'non-numeric';
 
 /**
- * Budget rule that checked nothing, as no matching test or step had a value for it
+ * Why a budget rule did not check everything it matches: it checked nothing, or some executions of a test or step had
+ * a value and others none
  */
-export type BudgetUnchecked = {
+export type BudgetUncheckedDetails = {
+  kind: 'unchecked';
+  reason: BudgetUncheckedReason;
+} | {
+  kind: 'partly-unchecked';
+
+  /**
+   * Amount of executions of the affected tests and steps, with and without a value
+   */
+  executions: number;
+
+  /**
+   * Amount of these executions without a value
+   */
+  uncheckedExecutions: number;
+
+  /**
+   * Every affected test or step, in the order they were first measured
+   */
+  identities: BudgetIdentity[];
+};
+
+/**
+ * Budget rule that checked nothing, or only part of the executions of a test or step
+ */
+export type BudgetUnchecked = BudgetUncheckedDetails & {
   metric: string;
   namePattern: string;
   aggregate?: BudgetAggregate | undefined;
-  kind: 'unchecked';
-  reason: BudgetUncheckedReason;
 };
 
 /**
@@ -309,7 +333,7 @@ export type BudgetEvaluation = {
   skipped: BudgetSkip[];
 
   /**
-   * Rules that checked nothing, empty when every rule had a value and absent if the coverage was not determined
+   * Rules that checked nothing or only part of the executions, empty when everything was checked and absent if the coverage was not determined
    */
   unchecked?: BudgetUnchecked[];
 };

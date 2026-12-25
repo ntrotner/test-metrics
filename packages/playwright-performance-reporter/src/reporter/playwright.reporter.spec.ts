@@ -1206,7 +1206,28 @@ describe('Playwright Performance Reporter', () => {
       expect(reporter['budgetLedger']['samples']).toStrictEqual([{name: 'a', testName: 'title > path', metric: {largestContentfulPaint: 1000}}]);
     });
 
-    it('should annotate a rule whose metric the matching tests and steps never measured', async () => {
+    const render = (stepId: string, ...stopMetrics: Array<Record<string, number>>) => ({
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- id of the test case
+      '1f': {
+        [stepId]: {
+          name: 'Render', startMetrics: [], stopMetrics: stopMetrics.map(metric => ({metric})), samplingMetrics: [], startMeasurement: 0, endMeasurement: 0, endMeasurementOffset: 1,
+        },
+      },
+    });
+
+    it.each([
+      ['a never-measured metric', [render('render-1', {other: 1})], 'unchecked: metric "value" of tests matching "*": the matching tests and steps never measured it'],
+      [
+        'one of several executions without the metric',
+        [render('render-1', {value: 1}, {other: 2}), render('render-2', {other: 3})],
+        'partly unchecked: metric "value" of tests matching "*": 1 of 2 execution(s) without a value (tests: "title > path > Render")',
+      ],
+      [
+        'an execution with empty stopMetrics',
+        [render('render-1', {value: 1}), render('render-2')],
+        'partly unchecked: metric "value" of tests matching "*": 1 of 2 execution(s) without a value (tests: "title > path > Render")',
+      ],
+    ])('should annotate %s and keep the run passing', async (_, chunks, message) => {
       vi.stubEnv('GITHUB_ACTIONS', 'true');
       vi.spyOn(Logger, 'warning').mockImplementation(() => {});
       const rawSpy = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
@@ -1214,13 +1235,13 @@ describe('Playwright Performance Reporter', () => {
         ...options, mode: 'fixture', presenters: [presenter], budgets: {rules: [{metric: 'value', max: 100}]},
       });
 
-      await uncheckedReporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify([chunk('Render', 1000)])));
+      await uncheckedReporter.onTestEnd(mockTestCase, withAttachment(JSON.stringify(chunks)));
       const {status} = await uncheckedReporter.onEnd({status: 'passed', startTime: new Date(0), duration: 0});
 
       expect({status, chunksWritten: presenter.write.mock.calls.length, annotations: rawSpy.mock.calls.flat()}).toStrictEqual({
         status: 'passed',
-        chunksWritten: 1,
-        annotations: ['::notice title=Budget not checked::Budget rule unchecked: metric "value" of tests matching "*": the matching tests and steps never measured it'],
+        chunksWritten: chunks.length,
+        annotations: [`::notice title=Budget not checked::Budget rule ${message}`],
       });
     });
 

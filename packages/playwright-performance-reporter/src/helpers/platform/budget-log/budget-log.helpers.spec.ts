@@ -75,21 +75,29 @@ describe('logBudgetEvaluation', () => {
     ]);
   });
 
-  it('should warn about and annotate the unchecked rules after the violations and skipped rules', () => {
+  it('should warn about and annotate the unchecked and partly unchecked rules after the violations and skipped rules', () => {
     vi.spyOn(Logger, 'error').mockImplementation(() => {});
     const warning = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
     const raw = vi.spyOn(Logger, 'raw').mockImplementation(() => {});
-    const message = 'Budget rule unchecked: metric "lcp" of tests matching "Open": no measured test or step matched the pattern';
+    const messages = [
+      'Budget rule unchecked: metric "lcp" of tests matching "Open": no measured test or step matched the pattern',
+      'Budget rule partly unchecked: metric "cls" of tests matching "*": 1 of 2 execution(s) without a value (tests: "Test > Open")',
+    ];
 
     logBudgetEvaluation({
-      ...evaluation, unchecked: [{
-        metric: 'lcp', namePattern: 'Open', kind: 'unchecked', reason: 'no-match',
-      }],
+      ...evaluation, unchecked: [
+        {
+          metric: 'lcp', namePattern: 'Open', kind: 'unchecked', reason: 'no-match',
+        },
+        {
+          metric: 'cls', namePattern: '*', kind: 'partly-unchecked', executions: 2, uncheckedExecutions: 1, identities: [{name: 'Open', testName: 'Test'}],
+        },
+      ],
     }, true, true);
 
     expect({warnings: warning.mock.calls.slice(1), annotations: raw.mock.calls.slice(2)}).toStrictEqual({
-      warnings: [[message]],
-      annotations: [[`::notice title=Budget not checked::${message}`]],
+      warnings: messages.map(message => [message]),
+      annotations: messages.map(message => [`::notice title=Budget not checked::${message}`]),
     });
   });
 

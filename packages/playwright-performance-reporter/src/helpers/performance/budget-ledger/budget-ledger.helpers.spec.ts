@@ -111,6 +111,22 @@ describe('BudgetLedger', () => {
     });
   });
 
+  it('should report a retry without a value as an unchecked execution of the test without failing the run', async () => {
+    const ledger = new BudgetLedger({rules: [{metric: 'value', max: 50}]});
+    ledger.nameTest('test-1', 'title > path');
+    ledger.record([stoppedTest(10)]);
+    ledger.record([stoppedTest(Number.NaN)]);
+
+    await expect(ledger.evaluate([], false)).resolves.toMatchObject({
+      failsRun: false,
+      evaluation: {
+        unchecked: [{
+          kind: 'partly-unchecked', executions: 2, uncheckedExecutions: 1, identities: [{name: 'title > path', testName: 'title > path'}],
+        }],
+      },
+    });
+  });
+
   it('should only skip a relative rule that has values but no baseline', async () => {
     const ledger = new BudgetLedger({rules: [{metric: 'value', relative: {max: 0.1}}]});
     ledger.record([stoppedTest(10)]);
