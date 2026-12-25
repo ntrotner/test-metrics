@@ -1,10 +1,10 @@
-import {
-  once,
-} from 'node:events';
 import path from 'node:path';
 import fs, {
   type WriteStream,
 } from 'node:fs';
+import {
+  finished,
+} from 'node:stream/promises';
 import {
   type PresenterWriter,
   type ResultAccumulator,
@@ -21,7 +21,7 @@ export class JsonChunkPresenter implements PresenterWriter {
   /**
    * Locator where to store the output
    */
-  private readonly filePath: string | undefined;
+  private readonly filePath: string;
 
   /**
    * Status whether writer is usable
@@ -29,9 +29,15 @@ export class JsonChunkPresenter implements PresenterWriter {
   private isClosed = false;
 
   /**
-   * File writer
+   * File writer, opened by the first write or the close. Playwright evaluates the config, and so the constructor, in
+   * every worker process as well: opening the file there would truncate the report the reporter process is writing.
    */
-  private readonly fileStream: WriteStream;
+  private fileStream: WriteStream | undefined;
+
+  /**
+   * Whether the whole report reached the file, settled once the file writer finished or failed. It never rejects.
+   */
+  private outcome: Promise<boolean> | undefined;
 
   /**
    * Whether an entry was written: the first one opens the array, the others are separated by a comma
@@ -40,7 +46,6 @@ export class JsonChunkPresenter implements PresenterWriter {
 
   constructor(options: JsonChunkPresenterOptions) {
     this.filePath = path.join(options.outputDir, options.outputFile);
-    this.fileStream = fs.createWriteStream(this.filePath, {flags: 'w'});
   }
 
   /**
@@ -63,50 +68,69 @@ export class JsonChunkPresenter implements PresenterWriter {
 
     const chunk = `${this.hasEntries ? ',' : '['}${json}`;
     this.hasEntries = true;
-    if (!this.fileStream.write(chunk)) {
-      await once(this.fileStream, 'drain');
-    }
-
-    return true;
-  }
-
-  /**
-   * Finish json stream
-   */
-  public async close(): Promise<boolean> {
-    if (this.fileStream.writableEnded) {
-      return true;
-    }
-
-    this.isClosed = true;
+    const {fileStream} = this.openFile();
+    // A failed stream never drains, but it still calls back every write
     return new Promise(resolve => {
-      try {
-        this.fileStream.end(this.hasEntries ? ']' : '[]');
-        this.fileStream.once('finish', () => {
-          resolve(true);
-        });
-      } catch (error) {
-        Logger.error(String(error));
-        resolve(false);
-      }
+      fileStream.write(chunk, error => {
+        resolve(!error);
+      });
     });
   }
 
   /**
+   * Finish json stream
+   *
+   * @returns false if the report could not be written, also when it is closed again
+   */
+  public async close(): Promise<boolean> {
+    const {fileStream, outcome} = this.openFile();
+    if (!this.isClosed) {
+      this.isClosed = true;
+      fileStream.end(this.hasEntries ? ']' : '[]');
+    }
+
+    return outcome;
+  }
+
+  /**
    * Delete created file
+   *
+   * @returns false if the report could not be written or deleted
    */
   public async delete(): Promise<boolean> {
+    const isWritten = await this.close();
     try {
-      await this.close();
-    } catch {
+      // A stream that failed to open left no file behind
+      fs.rmSync(this.filePath, {force: true, maxRetries: 5, retryDelay: 500});
+    } catch (error) {
+      Logger.error('Could not delete the JSON chunks', this.filePath, String(error));
       return false;
     }
 
-    if (this.filePath) {
-      fs.rmSync(this.filePath, {maxRetries: 5, retryDelay: 500});
-      return true;
-    }
+    return isWritten;
+  }
 
-    return false;
+  /**
+   * File writer of the report, which replaces the file of an earlier run when it is opened, and its outcome
+   */
+  private openFile(): {fileStream: WriteStream; outcome: Promise<boolean>} {
+    this.fileStream ??= fs.createWriteStream(this.filePath, {flags: 'w'});
+    this.outcome ??= this.watch(this.fileStream);
+    return {fileStream: this.fileStream, outcome: this.outcome};
+  }
+
+  /**
+   * Handle the error of the file writer from the start: without a listener it ends the process and every other report
+   *
+   * @param fileStream file writer that was just opened
+   */
+  private async watch(fileStream: WriteStream): Promise<boolean> {
+    try {
+      await finished(fileStream);
+      return true;
+    } catch (error) {
+      Logger.error('Could not write the JSON chunks', this.filePath, String(error));
+      return false;
+    }
   }
 }

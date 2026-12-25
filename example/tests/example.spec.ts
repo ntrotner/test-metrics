@@ -54,31 +54,33 @@ test('Navigate GitHub profile tabs', async ({ page }) => {
   // Measured 2026-12-21 without this timeout: 17.3 s without the coverage observer, 17.6 s with `coverage({css: false})`,
   // but 33.5 s and a timeout with `coverage()`, whose CSS rule usage tracking of this live page slows every step
   test.setTimeout(120_000);
+  // The same slowdown delays the navigations: measured 2026-12-24, 3 of 4 runs still had the old URL after the default 5 s
+  const expectSlowPage = expect.configure({ timeout: 30_000 });
 
   await test.step('Open profile', async () => {
     await page.goto('https://github.com/ntrotner');
-    await expect(page).toHaveTitle(/ntrotner/i);
-    await expect(page).toHaveURL(/github\.com\/ntrotner\/?$/);
+    await expectSlowPage(page).toHaveTitle(/ntrotner/i);
+    await expectSlowPage(page).toHaveURL(/github\.com\/ntrotner\/?$/);
   });
 
   await test.step('Go to Repositories tab', async () => {
     await new Promise(resolve => setTimeout(resolve, 5000));
     await page.getByRole('link', { name: 'Repositories' }).click();
-    await expect(page).toHaveURL(/tab=repositories/);
+    await expectSlowPage(page).toHaveURL(/tab=repositories/);
   });
 
   await new Promise(resolve => setTimeout(resolve, 5000));
 
   await test.step('Go to Stars tab', async () => {
     await page.getByRole('link', { name: 'Stars' }).click();
-    await expect(page).toHaveURL(/tab=stars/);
+    await expectSlowPage(page).toHaveURL(/tab=stars/);
   });
 
   await test.step('Go to Packages tab (if available)', async () => {
     const packagesLink = page.getByRole('link', { name: 'Packages' });
     if (await packagesLink.isVisible()) {
       await packagesLink.click();
-      await expect(page).toHaveURL(/tab=packages/);
+      await expectSlowPage(page).toHaveURL(/tab=packages/);
     }
   });
 
@@ -91,7 +93,7 @@ test('Navigate GitHub profile tabs', async ({ page }) => {
     } else {
       await page.goto('https://github.com/ntrotner');
     }
-    await expect(page).toHaveURL(/github\.com\/ntrotner(\/)?(\?.*)?$/);
+    await expectSlowPage(page).toHaveURL(/github\.com\/ntrotner(\/)?(\?.*)?$/);
   });
 
   await test.step('Log console, error, navigation and request events', async () => {
