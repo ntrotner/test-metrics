@@ -126,6 +126,67 @@ test.describe('turned off', () => {
   });
 });
 
+/**
+ * Open the page `seeded`, which logs an error, gets a 404 and sends the same GET twice at once
+ *
+ * @param page page of the test
+ */
+async function openSeeded(page: Page): Promise<void> {
+  await open(page, 'seeded');
+  await expect(page).toHaveTitle('done');
+}
+
+test('ignored by the config @ignoring', async ({page}) => {
+  await open(page, 'console-error');
+});
+
+test.describe('ignoring something else', () => {
+  test.use({cleanRun: {ignore: {url: ['/other', 'The cart'], message: ['/missing', /checkout/]}}});
+
+  // `use` of the project `ignoring` is replaced as a whole, so its pattern does not count here
+  test('unrelated ignore @ignoring', async ({page}) => {
+    await openSeeded(page);
+  });
+});
+
+test.describe('ignoring everything the page does wrong', () => {
+  test.use({cleanRun: {ignore: {url: ['/missing', /^\/clean$/g], message: ['The cart is broken']}}});
+
+  test('all ignored', async ({page}) => {
+    await openSeeded(page);
+  });
+
+  test('ignored but failed', async ({page}) => {
+    await openSeeded(page);
+    throw new Error('the assertion of the test');
+  });
+});
+
+test.describe('ignoring secrets', () => {
+  test.use({cleanRun: {ignore: {url: [':id'], message: ['api.clean-run.test', 'masked', '[jwt]', 'no session']}}});
+
+  test('secrets ignored', async ({page}) => {
+    await open(page, 'secrets');
+    await expect(page).toHaveTitle('done');
+  });
+});
+
+test.describe('ignoring every URL', () => {
+  test.use({cleanRun: {ignore: {url: ['/']}}});
+
+  test('catch-all URL', () => {
+    throw new Error('the test has to fail before it starts');
+  });
+});
+
+test.describe('ignoring every message', () => {
+  test.use({cleanRun: {ignore: {message: ['The cart', /.*/]}}});
+
+  test('catch-all message', () => {
+    throw new Error('the test has to fail before it starts');
+  });
+});
+
 const merged = mergeTests(base.extend<{shop: Page}>({
   async shop({page}, use) {
     await open(page, 'clean');

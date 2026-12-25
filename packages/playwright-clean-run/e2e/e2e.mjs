@@ -35,6 +35,18 @@ const nothingObserved = (pages, requests) => [
 ];
 
 const consoleError = newEntries('console-error  The cart is broken {items: 2}');
+const seeded = newEntries('console-error  The cart is broken', 'duplicate-get  GET /clean', 'http-error  GET /missing 404');
+
+/**
+ * Message of a test whose `ignore` would ignore everything
+ *
+ * @param {string} pattern pattern as it is printed
+ * @param {string} list name of its list
+ * @param {string} subject what the list matches
+ */
+const catchAll = (pattern, list, subject) => `Error: The pattern ${pattern} in \`ignore.${list}\` of \`cleanRun\` matches every ${subject}. `
+  + 'Name what to ignore, or set `cleanRun: false` to turn the check off.';
+
 const ownError = ['Error: the assertion of the test'];
 
 /**
@@ -73,7 +85,7 @@ const cleanRunCases = specDir => [
   {title: 'uncaught error', status: 'failed', message: newEntries('page-error  TypeError: the total is undefined')},
   // Chrome prints a console error of its own as well, which is none of the page
   {title: 'not found', status: 'failed', message: newEntries('http-error  GET /missing 404')},
-  {title: 'seeded', status: 'failed', message: newEntries('console-error  The cart is broken', 'duplicate-get  GET /clean', 'http-error  GET /missing 404')},
+  {title: 'seeded', status: 'failed', message: seeded},
   {title: 'first page not found', status: 'failed', message: newEntries('http-error  GET /missing 404')},
   {title: 'failed request', status: 'failed', message: newEntries('request-failed  POST /refused net::ERR_CONNECTION_REFUSED')},
   {title: 'polling'},
@@ -97,6 +109,17 @@ const cleanRunCases = specDir => [
   {title: 'failed', status: 'failed', message: ownError},
   {title: 'expected to fail', status: 'failed', message: ownError},
   {title: 'off by test.use'},
+  {title: 'ignored by the config @ignoring', status: 'failed', message: consoleError},
+  {title: 'ignored by the config @ignoring', project: 'ignoring', ignored: 1},
+  {title: 'unrelated ignore @ignoring', status: 'failed', message: seeded},
+  {
+    title: 'unrelated ignore @ignoring', project: 'ignoring', status: 'failed', message: seeded,
+  },
+  {title: 'all ignored', ignored: 3},
+  {title: 'ignored but failed', status: 'failed', message: ownError},
+  {title: 'secrets ignored', ignored: secretEntries.length},
+  {title: 'catch-all URL', status: 'failed', message: [catchAll('\'/\'', 'url', 'URL')]},
+  {title: 'catch-all message', status: 'failed', message: [catchAll('/.*/', 'message', 'message')]},
   {title: 'merged', status: 'failed', message: consoleError},
 ];
 
@@ -129,7 +152,15 @@ const consoleErrorBaseline = `{
 }
 `;
 
-const secretsBaseline = {'accept.spec.ts-clean-run/secrets-2bfcb01cbc25-chromium.json': baselineOf(secretEntries)};
+/**
+ * Entries of the page `seeded` without the ignored one
+ */
+const partlyEntries = ['duplicate-get  GET /clean', 'http-error  GET /missing 404'];
+
+const pageBaselines = {
+  'accept.spec.ts-clean-run/partly-ignored-f02dd28140b8-chromium.json': baselineOf(partlyEntries),
+  'accept.spec.ts-clean-run/secrets-2bfcb01cbc25-chromium.json': baselineOf(secretEntries),
+};
 
 /**
  * Baselines of the test that two spec files share, in two projects
@@ -165,12 +196,13 @@ const judgeOf = (casesIn, baselines) => ({
  * @param {string[]} [run.args] further arguments of Playwright
  * @param {Record<string, string>} [run.env] environment variables of the run
  * @param {{status?: string, message?: string[]}} [run.flow] how the shared test has to end, passed without it
+ * @param {{status?: string, message?: string[]}} [run.partly] how the test that ignores the console error of the page `seeded` has to end, passed without it
  * @param {{status?: string, message?: string[]}} [run.secrets] how the test on the page `secrets` has to end, passed without it
  * @param {Record<string, string>} run.baselines text of the baselines there are after the run
  * @returns {import('../../../scripts/packed-e2e.mjs').SuiteRun}
  */
 const acceptRun = ({
-  name, args = [], env = {}, flow = {}, secrets: secretsEnd = {}, baselines,
+  name, args = [], env = {}, flow = {}, partly = {}, secrets: secretsEnd = {}, baselines,
 }) => ({
   name,
   args: [String.raw`accept.*\.spec\.ts`, ...args],
@@ -181,6 +213,7 @@ const acceptRun = ({
       title: 'logs an error @projects', project: 'mobile chrome', specFiles: 2, ...flow,
     },
     {title: 'secrets', ...secretsEnd},
+    {title: 'partly ignored', ignored: 1, ...partly},
     {title: 'failed', status: 'failed', message: ownError},
     {title: 'skipped', status: 'skipped'},
     {title: 'no request', status: 'failed', message: nothingObserved(1, 0)},
@@ -200,13 +233,14 @@ runPackedE2e({
       args: ['--update-snapshots=all'],
       flow: {status: 'failed', message: consoleError},
       secrets: {status: 'failed', message: newEntries(...secretEntries)},
+      partly: {status: 'failed', message: newEntries(...partlyEntries)},
       baselines: {},
     }),
     acceptRun({
-      name: 'update in CI', env: {...update, CI: '1'}, flow: refused, secrets: refused, baselines: {},
+      name: 'update in CI', env: {...update, CI: '1'}, flow: refused, secrets: refused, partly: refused, baselines: {},
     }),
-    acceptRun({name: 'update', env: update, baselines: {...flowBaselines, ...secretsBaseline}}),
-    acceptRun({name: 'compare with accepted', baselines: {...flowBaselines, ...secretsBaseline}}),
-    acceptRun({name: 'update once fixed', env: {...update, CLEAN_RUN_PAGE: 'clean'}, baselines: secretsBaseline}),
+    acceptRun({name: 'update', env: update, baselines: {...flowBaselines, ...pageBaselines}}),
+    acceptRun({name: 'compare with accepted', baselines: {...flowBaselines, ...pageBaselines}}),
+    acceptRun({name: 'update once fixed', env: {...update, CLEAN_RUN_PAGE: 'clean'}, baselines: pageBaselines}),
   ],
 }, process.argv.slice(2));

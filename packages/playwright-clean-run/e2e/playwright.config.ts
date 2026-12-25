@@ -20,6 +20,8 @@ export default defineConfig<CleanRunTestOptions>({
   projects: [
     {name: 'chromium'},
     {name: 'mobile chrome', grep: /@projects/},
+    // The patterns have to reach the worker as they are
+    {name: 'ignoring', grep: /@ignoring/, use: {cleanRun: {ignore: {message: [/^the cart/gi]}}}},
     {name: 'off', grep: /@off/, use: {cleanRun: false}},
   ],
 });

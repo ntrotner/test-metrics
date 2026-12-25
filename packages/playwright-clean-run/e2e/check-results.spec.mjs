@@ -8,8 +8,8 @@ import {
 } from './check-results.mjs';
 
 const cases = [{title: 'clean'}, {title: 'broken', status: 'failed', message: ['Error: new entries (1):', '  page-error  a']}];
-const resultOf = (title, status, messages = [], projectName = 'chromium') => ({
-  title, tests: [{projectName, annotations: [], results: [{status, errors: messages.map(message => ({message}))}]}],
+const resultOf = (title, status, messages = [], {projectName = 'chromium', annotations = []} = {}) => ({
+  title, tests: [{projectName, annotations, results: [{status, errors: messages.map(message => ({message}))}]}],
 });
 const clean = resultOf('clean', 'passed');
 const broken = resultOf('broken', 'failed', ['Error: new entries (1):\n  page-error  a\nTo accept them']);
@@ -35,13 +35,22 @@ describe('checkResults', () => {
   it('should fail on a missing, a repeated and an unknown test', () => {
     assert.deepEqual(judge([broken]).failures, ['clean [chromium]: 0 result(s) instead of 1']);
     assert.deepEqual(judge([clean, clean, broken]).failures, ['clean [chromium]: 2 result(s) instead of 1']);
-    assert.deepEqual(judge([clean, broken, resultOf('clean', 'passed', [], 'off')]).failures, ['clean [off]: not expected by any case']);
+    assert.deepEqual(judge([clean, broken, resultOf('clean', 'passed', [], {projectName: 'off'})]).failures, ['clean [off]: not expected by any case']);
   });
 
   it('should expect a test of several spec files once per file', () => {
     const inTwoFiles = {cases: [{title: 'clean', specFiles: 2}]};
     assert.deepEqual(judge([clean, clean], inTwoFiles), {failures: [], counts: ['clean [chromium]: 2/2 passed as expected']});
     assert.deepEqual(judge([clean], inTwoFiles).failures, ['clean [chromium]: 1 result(s) instead of 2']);
+  });
+
+  it('should expect ignored entries in the annotation and in the output of every run', () => {
+    const ignoring = {cases: [{title: 'clean', ignored: 3}], output: '[PerformanceLogger] [now] [info] 3 entries ignored \n  ok 1 clean\n'};
+    const reported = resultOf('clean', 'passed', [], {annotations: [{type: 'clean-run-ignored', description: '3 entries ignored'}]});
+    assert.deepEqual(judge([reported], ignoring).failures, []);
+    assert.deepEqual(judge([clean], ignoring).failures, ['clean [chromium]: the ignored entries are not ["3 entries ignored"], but []']);
+    assert.deepEqual(judge([reported], {...ignoring, output: ''}).failures, ['printed [] instead of ["3 entries ignored"]']);
+    assert.equal(judge([reported], {...ignoring, cases: [{title: 'clean'}]}).failures.length, 2);
   });
 
   it('should fail on an error outside of the tests', () => {

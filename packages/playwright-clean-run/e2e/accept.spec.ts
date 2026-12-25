@@ -18,6 +18,15 @@ test('secrets', async ({page}) => {
   await expect(page).toHaveTitle('done');
 });
 
+test.describe('ignoring the console', () => {
+  test.use({cleanRun: {ignore: {message: ['The cart']}}});
+
+  test('partly ignored', async ({page}) => {
+    await open(page, 'seeded');
+    await expect(page).toHaveTitle('done');
+  });
+});
+
 // None of these may write a baseline
 test('failed', async ({page}) => {
   await open(page, 'console-error');

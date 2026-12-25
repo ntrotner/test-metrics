@@ -95,7 +95,7 @@ export function bundleFailures(scratchDir, packageName) {
  * @typedef {{projectName: string, annotations: Array<{type: string, description?: string}>, results: ReportResult[]}} ReportTest
  * @typedef {{title: string, specs?: Array<{title: string, tests: ReportTest[]}>, suites?: ReportSuite[]}} ReportSuite
  * @typedef {{errors: ReportError[], suites: ReportSuite[]}} Report the part of Playwright's JSON report that is judged
- * @typedef {{title: string, projectName: string, outputDir: string, status: string, message: string}} Run one result of a test
+ * @typedef {{title: string, projectName: string, annotations: Array<{type: string, description?: string}>, outputDir: string, status: string, message: string}} Run one result of a test
  * @typedef {{failures: string[], counts: string[]}} Verdict what is wrong, and how many runs of each case ended as expected
  * @typedef {(run: {report: Report, output: string, repeatEach: number, scratchDir: string}) => Verdict} Judge says how the run of a suite ended
  */
@@ -110,6 +110,7 @@ export function runsOf({specs = [], suites = []}) {
   const runs = specs.flatMap(({title, tests}) => tests.flatMap(({projectName, annotations, results}) => results.map(({status, errors}) => ({
     title,
     projectName,
+    annotations,
     outputDir: annotations.find(({type}) => type === 'outputDir')?.description ?? '',
     status,
     message: errors.map(error => error.message ?? '').join('\n'),
