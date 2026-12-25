@@ -96,9 +96,24 @@ export const urlPattern = new RegExp(String.raw`(?<!\w)(?:data|blob):(?!id)[^\s"
 export const queryStartPattern = new RegExp(String.raw`(?:[a-z][a-z\d+.-]{0,30}:\/\/|${relativeStartSource})[^\s?#]*([?#])?|([?#])[\w.~%[\]-]{1,128}=`, 'giu');
 
 /**
+ * Text from a query up to the next field of the JSON text around it. A bracket before that means the field may be one of the query
+ */
+export const queryFieldPattern = new RegExp(String.raw`^[^\{\[]*?(?=${fieldBoundarySource})`, 'i');
+
+/**
+ * Query without a key that ends at a whitespace, where only an ampersand can tell that it goes on
+ */
+export const keylessQueryPattern = /[?#][^\s=?#]+\s/;
+
+/**
  * Ampersands that may separate two parameters of a query, also escaped in JSON
  */
 export const parameterSeparatorPattern = /(?:&|\\u0026)(?=[^\s&])/gi;
+
+/**
+ * Ampersands before a parameter with a key, unlike the one of `R&D`
+ */
+export const keyedParameterSeparatorPattern = /(?:&|\\u0026)(?=[^\s&=]{1,128}=)/gi;
 
 // The other patterns match a URL as their first group, which keeps it as `urlPattern` left it, and may match a key as their second
 

@@ -82,6 +82,12 @@ const messages: Case[] = [
   ['colon after a host before an email', 'https://api.test: retry, contact ann@corp.test', 'https://api.test/: retry, contact [email]', ['ann']],
   ['field with an @ after a quoted URL', '{"url":"https://api.test","error":"no module @angular/core"}', '{"url":"https://api.test/","error":"no module @angular/core"}', []],
   ['field with an @ after a port', '{"url":"http://localhost:3000","error":"no module @angular/core"}', '{"url":"http://localhost:3000/","error":"no module @angular/core"}', []],
+  ['field with an ampersand after a query', '{"url":"https://api.test/?q=xyz","error":"boom&crash"}', '{"url":"https://api.test/","error":"boom&crash"}', ['xyz']],
+  ['field with a parameter after a query', '{"url":"https://api.test/?q=xyz","error":"boom&crash=1"}', '{"url":"https://api.test/","error":"boom&crash=1"}', ['xyz']],
+  ['queries in two fields', '{"url":"https://api.test/a?b=1","next":"https://api.test/c?d=dear e&code=xyz"}', '{"url":"https://api.test/a","next":"https://api.test/c"}', ['dear', 'xyz']],
+  ['JSON with spaces in a query', 'GET https://api.test/s?filter={"a": "dear b", "c": "d"}&code=xyz failed', 'GET https://api.test/s failed', ['dear', 'xyz']],
+  ['ampersand in the text after a query', 'GET https://api.test/s?a=xyz failed with status 500 for R&D', 'GET https://api.test/s failed with status 500 for R&D', ['xyz']],
+  ['query without a key after one with a key', 'GET https://api.test/s?a=1 or /b?dear world&xyz failed', 'GET https://api.test/s failed', ['dear', 'world', 'xyz']],
   ['JWT on the first line', `bad ${jwt}!`, 'bad [jwt]!', ['eyJ', 'c2ln']],
   ['JWT on line 2', `bad session\n${jwt}`, 'bad session', ['eyJ']],
   ['Bearer', 'sent Bearer abc.def-g now', 'sent [masked] now', ['abc', 'def']],
@@ -148,7 +154,7 @@ describe('mask', () => {
   });
 
   it.each([
-    'a', 'eyJ', 'token', 'token ', 'token=', 'token:"', 'token=,', 'token"] ', String.raw`token:\"`, 'cookie', 'basic ', 'a@', 'a.', '/', ')', 'https://', 'https://a?b ', 'https://a:', 'https://a:1 ', '"https://a","b":', '"/?="', '?a= ', '/?a&', 'https://a/)', ' ', '\n', '?a', '1', '+', '\\', 'ab/',
+    'a', 'eyJ', 'token', 'token ', 'token=', 'token:"', 'token=,', 'token"] ', String.raw`token:\"`, 'cookie', 'basic ', 'a@', 'a.', '/', ')', 'https://', 'https://a?b ', 'https://a:', 'https://a:1 ', '"https://a","b":', '/?a=","b":"', '/?a b&c ', '", "', '"/?="', '?a= ', '/?a&', 'https://a/)', ' ', '\n', '?a', '1', '+', '\\', 'ab/',
   ])('should mask a huge message of %j in linear time', part => {
     const start = performance.now();
     maskMessage(part.repeat(Math.ceil(50_000 / part.length)), appOrigins);
