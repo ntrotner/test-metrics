@@ -1,8 +1,8 @@
 import {
+  defaultSecretPattern,
   globToRegExp,
 } from '@test-metrics/core';
 import {
-  defaultSecretPattern,
   maskedValue,
   pathSeparator,
   statefulRegExpFlags,
