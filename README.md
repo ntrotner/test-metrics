@@ -25,6 +25,7 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
   - [Browser support and limitations](#browser-support-and-limitations)
   - [Troubleshooting / FAQ](#troubleshooting--faq)
   - [Agent skill](#agent-skill)
+- [Catching weak tests](#catching-weak-tests)
 - [Development](#development)
 - [License](#license)
 
@@ -1823,6 +1824,57 @@ ln -s ../../node_modules/playwright-performance-reporter/skills/playwright-perfo
 ```
 
 Other agents can be pointed at `node_modules/playwright-performance-reporter/skills/playwright-performance-reporter/SKILL.md`, e.g. from their `AGENTS.md`.
+
+## Catching weak tests
+
+A test can pass without proving anything: it asserts nothing, waits for a fixed time, or passes only on a retry. A lint plugin and two Playwright options catch these tests in CI. They work in any Playwright project, with or without the packages of this repository.
+
+Install ESLint with [`eslint-plugin-playwright`](https://github.com/mskelton/eslint-plugin-playwright) and a parser for TypeScript:
+
+```bash
+npm install --save-dev eslint eslint-plugin-playwright @typescript-eslint/parser typescript
+```
+
+Apply the recommended rules to your test files only. Change `files` if your tests are not in `tests/`:
+
+```js
+// eslint.config.mjs
+import typescriptParser from '@typescript-eslint/parser';
+import playwright from 'eslint-plugin-playwright';
+
+const files = ['tests/**/*.ts'];
+
+export default [
+  {files, languageOptions: {parser: typescriptParser}},
+  {...playwright.configs['flat/recommended'], files},
+];
+```
+
+Add these options to your Playwright config:
+
+```ts
+// playwright.config.ts
+import {defineConfig} from '@playwright/test';
+
+export default defineConfig({
+  testDir: './tests',
+  forbidOnly: !!process.env.CI,
+  failOnFlakyTests: !!process.env.CI, // Playwright 1.52 or later
+  retries: process.env.CI ? 2 : 0,
+});
+```
+
+- [`forbidOnly`](https://playwright.dev/docs/api/class-testconfig#test-config-forbid-only) fails the run when a `test.only` is left in the code.
+- [`failOnFlakyTests`](https://playwright.dev/docs/api/class-testconfig#test-config-fail-on-flaky-tests) fails the run when a test fails first and passes on a retry. It needs `retries` above 0, because Playwright detects a flaky test only by retrying it.
+
+Run both in CI, and make both required checks:
+
+```bash
+npx eslint tests --max-warnings 0
+npx playwright test
+```
+
+Keep `--max-warnings 0`. The recommended rules report a focused test or a missing `await` as an error, but a test without an assertion (`expect-expect`), a conditional `expect`, `waitForTimeout`, a skipped test, and `{ force: true }` only as warnings, and ESLint exits with 0 on warnings.
 
 ## Development
 
