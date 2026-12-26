@@ -1827,13 +1827,15 @@ Other agents can be pointed at `node_modules/playwright-performance-reporter/ski
 
 ## Catching weak tests
 
-A test can pass without proving anything: it asserts nothing, waits for a fixed time, or passes only on a retry. A lint plugin and two Playwright options catch these tests in CI. They work in any Playwright project, with or without the packages of this repository.
+A test can pass without proving anything: it asserts nothing, waits for a fixed time, or passes only on a retry. A lint plugin and two Playwright options catch these tests in CI. They work in Playwright projects with or without the packages of this repository.
 
 Install ESLint with [`eslint-plugin-playwright`](https://github.com/mskelton/eslint-plugin-playwright) and a parser for TypeScript:
 
 ```bash
 npm install --save-dev eslint eslint-plugin-playwright @typescript-eslint/parser typescript
 ```
+
+The install fails with `ERESOLVE` in a project on TypeScript 6.1 or later, including 7.x, because `@typescript-eslint/parser` 8.77 supports only TypeScript 4.8.4 to 6.0.
 
 Apply the recommended rules to your test files only. Change `files` if your tests are not in `tests/`:
 
