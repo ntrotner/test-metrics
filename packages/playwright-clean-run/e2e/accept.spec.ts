@@ -27,6 +27,15 @@ test.describe('ignoring the console', () => {
   });
 });
 
+test.describe('opting into more kinds', () => {
+  test.use({cleanRun: {extraKinds: ['console-warning', 'unexpected-host']}});
+
+  test('extra kinds', async ({page}) => {
+    await open(page, 'third-party');
+    await expect(page).toHaveTitle('done');
+  });
+});
+
 // None of these may write a baseline
 test('failed', async ({page}) => {
   await open(page, 'console-error');

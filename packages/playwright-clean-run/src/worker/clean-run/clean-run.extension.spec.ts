@@ -44,6 +44,21 @@ const acceptedBaseline = `{
 }
 `;
 
+const extraBaseline = `{
+  "version": 1,
+  "entries": [
+    {
+      "kind": "console-warning",
+      "text": "careful"
+    },
+    {
+      "kind": "unexpected-host",
+      "text": "https://:id.ads.test"
+    }
+  ]
+}
+`;
+
 describe('clean-run extension', () => {
   let rootDir: string;
   let context: ContextFixture;
@@ -74,9 +89,17 @@ describe('clean-run extension', () => {
     }
   };
 
-  const runCheck = async (body: () => Promise<void>, {cleanRun = {}, browserName = 'chromium'}: Partial<CleanRunTestOptions> & {browserName?: string} = {}) => {
+  const runCheck = async (body: () => Promise<void>, {
+    cleanRun = {}, browserName = 'chromium', baseUrl,
+  }: Partial<CleanRunTestOptions> & {browserName?: string; baseUrl?: string} = {}) => {
     const [check] = playwrightTest.check;
-    await check({cleanRun, browserName, context: context.context}, body, info.testInfo);
+    await check({
+      cleanRun,
+      browserName,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- name of the option of Playwright
+      baseURL: baseUrl,
+      context: context.context,
+    }, body, info.testInfo);
   };
 
   /**
@@ -197,12 +220,41 @@ describe('clean-run extension', () => {
     await expect(runCheck(logWarning, {cleanRun: {extraKinds: ['console-warning']}})).rejects.toThrow('new entries (1):\n  console-warning  careful\n');
   });
 
+  it('should accept both extra kinds in the baseline, which then passes with and without them', async () => {
+    const extra = {cleanRun: {extraKinds: ['unexpected-host', 'console-warning']}, baseUrl: 'https://base.test/'} satisfies Parameters<typeof runCheck>[1];
+    const body = async () => {
+      await logErrors()();
+      context.emit('request', requestOf('https://base.test/api'));
+      context.emit('request', requestOf('https://3f2a1b9c4d.ads.test/pixel?code=seededToken'));
+      context.emit('console', consoleMessage('careful', {type: 'warning'}));
+    };
+
+    await expect(runCheck(body, extra)).rejects.toThrow(new Error([
+      'The test passed, but its page produced new entries (2):',
+      '  console-warning  careful',
+      '  unexpected-host  https://:id.ads.test',
+      updateHint,
+    ].join('\n')));
+
+    context = new ContextFixture();
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    await runCheck(body, extra);
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '');
+
+    expect(writtenFiles()).toStrictEqual([extraBaseline]);
+
+    context = new ContextFixture();
+    await expect(runCheck(body, extra)).resolves.toBeUndefined();
+    context = new ContextFixture();
+    await expect(runCheck(body)).resolves.toBeUndefined();
+  });
+
   it('should reject an unknown extra kind before the test runs', async () => {
     const body = vi.fn(logErrors());
 
     // @ts-expect-error -- a config in JavaScript can hold a misspelled kind
     await expect(runCheck(body, {cleanRun: {extraKinds: ['console-warnings']}}))
-      .rejects.toThrow(new TypeError('The value \'console-warnings\' in `extraKinds` of `cleanRun` is not one of \'console-warning\''));
+      .rejects.toThrow(new TypeError('The value \'console-warnings\' in `extraKinds` of `cleanRun` is not one of \'console-warning\', \'unexpected-host\''));
     expect(body).not.toHaveBeenCalled();
   });
 });

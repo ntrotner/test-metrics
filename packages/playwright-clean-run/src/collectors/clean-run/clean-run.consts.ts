@@ -27,3 +27,8 @@ export const chromeErrorPattern = /^net::ERR_[A-Z\d_]+$/;
  * Resource types of the requests a script sends itself
  */
 export const fetchTypes: ReadonlySet<string> = new Set(['fetch', 'xhr']);
+
+/**
+ * URL of a request that goes to a host, unlike `blob:https://...`, which has an origin as well
+ */
+export const httpUrlPattern = /^https?:/i;

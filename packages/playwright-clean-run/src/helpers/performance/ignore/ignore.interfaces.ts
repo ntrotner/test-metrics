@@ -12,7 +12,7 @@ export type IgnorePattern = string | RegExp;
  */
 export type IgnoreRules = {
   /**
-   * Matched against the masked URL of `http-error`, `request-failed` and `duplicate-get`, without method and status
+   * Matched against the masked URL of `http-error`, `request-failed`, `duplicate-get` and `unexpected-host`, without method and status. The one of an unexpected host is its origin and a slash
    */
   url?: IgnorePattern[];
   /**

@@ -1,4 +1,7 @@
 import {
+  isIP,
+} from 'node:net';
+import {
   normalizeEventUrl,
 } from '@test-metrics/core';
 import {
@@ -6,6 +9,8 @@ import {
   credentialsPattern,
   emailPattern,
   emailPlaceholder,
+  idLabelPattern,
+  idLabelStandIn,
   idPlaceholder,
   idSegmentPattern,
   jwtPattern,
@@ -107,6 +112,36 @@ export function maskUrl(url: string, appOrigins: readonly string[]): string {
   const path = maskPath(pathname);
   // Two slashes at the start of a path alone would make its first segment a host
   return appOrigins.includes(origin) ? path.replace(/^\/+/, '/') : `${protocol}//${host}${path}`;
+}
+
+/**
+ * Masks the name of a host label by label, but keeps an IP address whole, as its numbers are no identifiers
+ *
+ * @param hostname host without its port, an IPv6 address in brackets
+ */
+function maskHostname(hostname: string): string {
+  const isAddress = hostname.startsWith('[') || isIP(hostname) !== 0;
+  return isAddress ? hostname : hostname.split('.').map(label => maskSegment(label)).join('.');
+}
+
+/**
+ * Reduces a URL to its scheme, host and port, whose labels that look like an identifier or a token become `:id`.
+ * Never throws, and changes nothing when it masks its own result.
+ *
+ * @param url URL as reported by the browser, possibly invalid
+ */
+export function maskOrigin(url: string): string {
+  const parsable = url.replaceAll(idLabelPattern, idLabelStandIn);
+  if (!URL.canParse(parsable)) {
+    return urlPlaceholder;
+  }
+
+  const {protocol, hostname, port} = new URL(parsable);
+  if (!pathSchemes.has(protocol)) {
+    return protocol;
+  }
+
+  return `${protocol}//${maskHostname(hostname)}${port === '' ? '' : `:${port}`}`;
 }
 
 /**

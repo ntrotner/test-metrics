@@ -1,7 +1,7 @@
 /**
  * Kinds that are only recorded for a test that enables them with `extraKinds`
  */
-export const optInKinds = ['console-warning'] as const;
+export const optInKinds = ['console-warning', 'unexpected-host'] as const;
 
 /**
  * Every kind of entry a baseline may hold, the opt-in ones also for a test that does not enable them

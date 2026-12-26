@@ -45,8 +45,8 @@ describe('Clean run entry helpers', () => {
   });
 
   describe('isAcceptedEntry', () => {
-    it('should accept a console warning, whose test need not enable it', () => {
-      expect(isAcceptedEntry({kind: 'console-warning', text: 'careful'})).toBe(true);
+    it.each(['console-warning', 'unexpected-host'])('should accept the opt-in kind %s, whose test need not enable it', kind => {
+      expect(isAcceptedEntry({kind, text: 'careful'})).toBe(true);
     });
 
     it('should reject an unknown kind', () => {
@@ -60,12 +60,13 @@ describe('Clean run entry helpers', () => {
       {value: [], kinds: []},
       {value: ['console-warning'], kinds: ['console-warning']},
       {value: ['console-warning', 'console-warning'], kinds: ['console-warning']},
+      {value: ['unexpected-host', 'console-warning'], kinds: ['unexpected-host', 'console-warning']},
     ])('should enable $kinds with $value', ({value, kinds}) => {
       expect([...parseExtraKinds(value)]).toStrictEqual(kinds);
     });
 
     it.each([null, false, 'console-warning', {length: 0}, new Set(['console-warning'])])('should reject %o, which is no array', value => {
-      expect(() => parseExtraKinds(value)).toThrow(new TypeError('`extraKinds` of `cleanRun` has to be an array of the kinds \'console-warning\''));
+      expect(() => parseExtraKinds(value)).toThrow(new TypeError('`extraKinds` of `cleanRun` has to be an array of the kinds \'console-warning\', \'unexpected-host\''));
     });
 
     it.each([
@@ -77,7 +78,7 @@ describe('Clean run entry helpers', () => {
       // oxlint-disable-next-line eslint/no-sparse-arrays -- a hole must not pass as no kind at all
       {value: ['console-warning', , 'console-warning'], printed: 'undefined'},
     ])('should reject $printed, which is no opt-in kind', ({value, printed}) => {
-      expect(() => parseExtraKinds(value)).toThrow(new TypeError(`The value ${printed} in \`extraKinds\` of \`cleanRun\` is not one of 'console-warning'`));
+      expect(() => parseExtraKinds(value)).toThrow(new TypeError(`The value ${printed} in \`extraKinds\` of \`cleanRun\` is not one of 'console-warning', 'unexpected-host'`));
     });
   });
 });

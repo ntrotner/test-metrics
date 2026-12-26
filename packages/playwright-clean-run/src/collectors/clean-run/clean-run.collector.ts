@@ -12,6 +12,7 @@ import {
 } from '../../helpers/performance/clean-run-entry';
 import {
   maskMessage,
+  maskOrigin,
   maskUrl,
 } from '../../helpers/performance/mask';
 import {
@@ -20,6 +21,7 @@ import {
   chromeNetworkMessage,
   fetchTypes,
   firstErrorStatus,
+  httpUrlPattern,
   unreadablePlaceholder,
 } from './clean-run.consts';
 import {
@@ -28,11 +30,12 @@ import {
 
 /**
  * Records what the pages of a context do wrong, popups included. Masks every message on arrival, so it never holds a raw one.
+ * The origins that tell an unexpected host stay raw, but are only compared; the entry of one is masked when it is read.
  */
 export class CleanRunCollector {
-  public readonly entries: CleanRunEntry[] = [];
   public pages = 0;
   public requests = 0;
+  private readonly recorded: CleanRunEntry[] = [];
   private readonly baseOrigin: string | undefined;
   /**
    * `fetch` and XHR GETs without a response yet, whose raw URLs are only compared
@@ -42,6 +45,14 @@ export class CleanRunCollector {
    * Frames that got the response of a new document, but did not switch to it yet
    */
   private readonly loadingFrames = new Set<Frame>();
+  /**
+   * Raw origins of the requests over HTTP, empty unless `unexpected-host` is enabled
+   */
+  private readonly requestedOrigins = new Set<string>();
+  /**
+   * Raw origins of the documents the main frames of all pages loaded, empty unless `unexpected-host` is enabled
+   */
+  private readonly documentOrigins = new Set<string>();
 
   /**
    * @param baseURL base URL of the test, whose origin is the app
@@ -49,6 +60,19 @@ export class CleanRunCollector {
    */
   constructor(baseURL: string | undefined, private readonly extraKinds: ReadonlySet<OptInKind> = new Set()) {
     this.baseOrigin = this.originOf(baseURL);
+  }
+
+  /**
+   * What went wrong so far. The unexpected hosts are judged on every read, as a page may load a document of an origin after the first request to it.
+   */
+  public get entries(): CleanRunEntry[] {
+    const unexpectedHosts = [...this.requestedOrigins]
+      .filter(origin => origin !== this.baseOrigin && !this.documentOrigins.has(origin))
+      .map((origin): CleanRunEntry => {
+        const text = maskOrigin(origin);
+        return {kind: 'unexpected-host', text, url: `${text}/`};
+      });
+    return [...this.recorded, ...unexpectedHosts];
   }
 
   /**
@@ -67,6 +91,10 @@ export class CleanRunCollector {
     });
     context.on('request', request => {
       this.requests++;
+      if (httpUrlPattern.test(request.url())) {
+        this.addOrigin(this.requestedOrigins, request.url());
+      }
+
       this.trackGet(request);
     });
     context.on('requestfinished', request => {
@@ -113,6 +141,19 @@ export class CleanRunCollector {
   }
 
   /**
+   * Keep the origin of a URL to tell the unexpected hosts, if they are enabled
+   *
+   * @param origins origins to add it to
+   * @param url raw URL, which may have no origin
+   */
+  private addOrigin(origins: Set<string>, url: string): void {
+    const origin = this.extraKinds.has('unexpected-host') ? this.originOf(url) : undefined;
+    if (origin !== undefined) {
+      origins.add(origin);
+    }
+  }
+
+  /**
    * Count a page, and forget the pending GETs of a document that is replaced: Chrome reports no end of them if the
    * origin changes. A `framenavigated` without a response before it is a change of the route in the same document.
    *
@@ -120,7 +161,10 @@ export class CleanRunCollector {
    */
   private observePage(page: Page): void {
     this.pages++;
+    // A popup may have loaded its document before it is reported
+    this.addOrigin(this.documentOrigins, page.mainFrame().url());
     page.on('framenavigated', frame => {
+      this.addOrigin(this.documentOrigins, page.mainFrame().url());
       if (!this.loadingFrames.delete(frame)) {
         return;
       }
@@ -195,7 +239,7 @@ export class CleanRunCollector {
 
     for (const {duplicateOf, entry} of this.pendingGets.values()) {
       if (duplicateOf.delete(aborted) && duplicateOf.size === 0 && entry !== undefined) {
-        this.entries.splice(this.entries.indexOf(entry), 1);
+        this.recorded.splice(this.recorded.indexOf(entry), 1);
       }
     }
   }
@@ -216,7 +260,7 @@ export class CleanRunCollector {
       text = unreadablePlaceholder;
     }
 
-    this.entries.push({kind, text});
+    this.recorded.push({kind, text});
   }
 
   /**
@@ -230,7 +274,7 @@ export class CleanRunCollector {
   private recordRequest(kind: CleanRunEntryKind, request: Request, detail = ''): CleanRunEntry {
     const url = maskUrl(request.url(), this.originsOfRequest(request));
     const entry = {kind, text: `${request.method()} ${url} ${detail}`.trimEnd(), url};
-    this.entries.push(entry);
+    this.recorded.push(entry);
     return entry;
   }
 

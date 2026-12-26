@@ -58,9 +58,10 @@ export class PageFixture extends EventEmitter {
   };
 
   public readonly child: FrameFixture = {
-    ...this.main, parentFrame: () => this.main, isDetached: () => this.childDetached,
+    ...this.main, url: () => this.childAddress, parentFrame: () => this.main, isDetached: () => this.childDetached,
   };
 
+  public childAddress = 'about:blank';
   public childDetached = false;
 
   constructor(public address = 'https://app.test/cart') {

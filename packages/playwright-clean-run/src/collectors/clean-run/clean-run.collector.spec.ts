@@ -32,6 +32,13 @@ const collect = (events: Array<[string, unknown]>, baseURL?: string, extraKinds?
   return collector;
 };
 
+const unexpectedHost = new Set<OptInKind>(['unexpected-host']);
+
+/**
+ * Entry of a request to an origin that is not the one of the app
+ */
+const hostEntry = (origin: string) => ({kind: 'unexpected-host', text: origin, url: `${origin}/`});
+
 describe('CleanRunCollector', () => {
   it('should record the console errors and no other message', () => {
     const {entries} = collect([
@@ -315,5 +322,101 @@ describe('CleanRunCollector', () => {
     ]);
 
     expect(entries).toStrictEqual([]);
+  });
+
+  it('should record no unexpected host by default', () => {
+    const {entries} = collect([['request', requestOf('https://ads.test/pixel')]], 'https://base.test');
+
+    expect(entries).toStrictEqual([]);
+  });
+
+  it('should record the masked origin of every request to another host than the base URL, once per origin', () => {
+    const collector = collect([
+      'https://base.test/cart', 'https://ads.test/pixel?code=seededToken', 'https://ads.test/other', 'https://ann:seededToken@3f2a1b9c4d.cdn.test:8443/a',
+    ].map(url => ['request', requestOf(url)]), 'https://base.test/shop/', unexpectedHost);
+
+    expect(collector.entries).toStrictEqual([hostEntry('https://ads.test'), hostEntry('https://:id.cdn.test:8443')]);
+    expect(JSON.stringify(collector)).not.toContain('seededToken');
+  });
+
+  it('should skip requests that go to no host', () => {
+    const urls = ['data:text/plain,a', 'blob:https://ads.test/0b8f4c1e-93d2-4f5a-8c77-1d2e3f4a5b6c', 'file:///home/a.html', 'about:blank', 'no url'];
+    const {entries} = collect(urls.map(url => ['request', requestOf(url)]), undefined, unexpectedHost);
+
+    expect(entries).toStrictEqual([]);
+  });
+
+  it('should record every requested origin if no page has one', () => {
+    const {entries} = collect([
+      ['page', new PageFixture('about:blank')],
+      ['request', requestOf('https://ads.test/a', {hasFrame: false})],
+      ['request', requestOf('http://cdn.test/a')],
+    ], undefined, unexpectedHost);
+
+    expect(entries).toStrictEqual([hostEntry('https://ads.test'), hostEntry('http://cdn.test')]);
+  });
+
+  it('should take every document of a main frame for the app, also one requested before it loads or left since', () => {
+    const page = new PageFixture('about:blank');
+    const context = new ContextFixture();
+    context.openPages = [page];
+    const collector = new CleanRunCollector(undefined, unexpectedHost);
+    collector.observeContext(context.context);
+    const urls = ['https://app.test/', 'https://login.test/'];
+    for (const url of urls) {
+      context.emit('request', requestOf(url, {frame: page.main, navigation: true}));
+    }
+
+    const beforeCommit = collector.entries;
+    for (const url of urls) {
+      page.address = url;
+      page.emit('framenavigated', page.main);
+    }
+
+    expect({beforeCommit, entries: collector.entries}).toStrictEqual({beforeCommit: [hostEntry('https://app.test'), hostEntry('https://login.test')], entries: []});
+  });
+
+  it('should take a popup that has its document already for the app', () => {
+    const {entries} = collect([
+      ['request', requestOf('https://pay.test/', {hasFrame: false, navigation: true})],
+      ['page', new PageFixture('https://pay.test/')],
+    ], 'https://base.test', unexpectedHost);
+
+    expect(entries).toStrictEqual([]);
+  });
+
+  it('should record the origins of iframes and of redirects, which are not the app', () => {
+    const page = new PageFixture();
+    const context = new ContextFixture();
+    const collector = new CleanRunCollector(undefined, unexpectedHost);
+    collector.observeContext(context.context);
+    context.emit('page', page);
+    context.emit('request', requestOf('https://frame.test/', {frame: page.child, navigation: true}));
+    page.childAddress = 'https://frame.test/';
+    page.emit('framenavigated', page.child);
+    context.emit('request', requestOf('https://hop.test/', {frame: page.main, navigation: true}));
+    page.emit('framenavigated', page.main);
+
+    expect(collector.entries).toStrictEqual([hostEntry('https://frame.test'), hostEntry('https://hop.test')]);
+  });
+
+  it('should leave the entries of the other kinds as they are and return the same ones on every read', () => {
+    const page = new PageFixture('https://login.test/');
+    const context = new ContextFixture();
+    const collector = new CleanRunCollector(undefined, unexpectedHost);
+    collector.observeContext(context.context);
+    context.emit('page', page);
+    page.address = 'https://app.test/';
+    page.emit('framenavigated', page.main);
+    context.emit('request', requestOf('https://login.test/a', {frame: page.main}));
+    context.emit('request', requestOf('https://ads.test/a', {frame: page.main}));
+    context.emit('response', responseTo(requestOf('https://login.test/a', {frame: page.main}), 404));
+    const first = collector.entries;
+
+    expect(first).toStrictEqual([
+      {kind: 'http-error', text: 'GET https://login.test/a 404', url: 'https://login.test/a'},
+      hostEntry('https://ads.test'),
+    ]);
+    expect(collector.entries).toStrictEqual(first);
   });
 });
