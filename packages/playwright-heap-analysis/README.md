@@ -4,7 +4,7 @@
 
 **Not released yet.** The package is not on npm; the name is a proposal.
 
-One function, `expectNoRetainedObjects(page, options)`, runs a flow several times, compares a heap snapshot from before with one from after, and throws when something grew by at least one object per repetition. It needs no reporter, no config and no remote debugging port. The source is in the [test-metrics repository](https://github.com/ntrotner/test-metrics/tree/main/packages/playwright-heap-analysis).
+One function, `expectNoRetainedObjects(page, options)`, runs a flow several times, compares a heap snapshot from before with one from after, and throws when something grew by at least one object per repetition. Growth you know about can be tolerated per class with [`allow`](#usage). It needs no reporter, no config and no remote debugging port. The source is in the [test-metrics repository](https://github.com/ntrotner/test-metrics/tree/main/packages/playwright-heap-analysis).
 
 ## Requirements
 
@@ -77,7 +77,37 @@ The largest growth comes first. One leaked object often drags others along, so l
 | `name` | required | Label of the check. It is printed and stored as you give it, and the output files are named after it, so use a different one for each check in a test. |
 | `flow` | required | The actions to repeat. It leaves the page as it found it, e.g. opens **and** closes a dialog, and waits until that is done. It must not reload or navigate the page. |
 | `repetitions` | `10` | How often the flow runs between the snapshots, a positive integer. |
+| `allow` | none | Known growth to tolerate **per repetition**, in non-negative integers: `{classes?: Record<string, number>, detachedNodes?: number}`. A key of `classes` is the exact name that a failure prints, such as `CartDialog` or `<div>`. `detachedNodes` is for the line `detached DOM nodes`. |
 | `keepSnapshots` | `false` | Keeps the two snapshots of a check that passes. By default they are deleted, as they hold the [memory of the page](#secrets). A check that fails always keeps them. |
+
+Use `allow` for growth that is meant to happen. In this complete test, a search history may grow by one entry per search, so it passes. Without `allow`, it fails on `HistoryEntry`:
+
+```ts
+import {test} from '@playwright/test';
+import {expectNoRetainedObjects} from 'playwright-heap-analysis';
+
+test('a search keeps one history entry', async ({page}) => {
+  await page.setContent(`
+    <button>Search</button>
+    <script>
+      class HistoryEntry {}
+
+      const searchHistory = [];
+      document.querySelector('button').addEventListener('click', () => {
+        searchHistory.push(new HistoryEntry());
+      });
+    </script>
+  `);
+
+  await expectNoRetainedObjects(page, {
+    name: 'search history',
+    async flow() {
+      await page.getByRole('button', {name: 'Search'}).click();
+    },
+    allow: {classes: {HistoryEntry: 1}},
+  });
+});
+```
 
 The flow runs `repetitions + 1` times, 11 by default, and each snapshot takes longer the larger the heap is. Raise the timeout with `test.setTimeout()` if the test needs it.
 
@@ -89,7 +119,13 @@ When nothing piles up, the function deletes both snapshots and returns `{repetit
 2. The console entries are discarded, garbage is collected and the first snapshot is taken.
 3. The flow runs `repetitions` times.
 4. The same clean-up again, then the second snapshot.
-5. The check fails if `count(after) - count(before) >= repetitions` for any class of JavaScript or native objects, or for the detached DOM nodes of all tags together. All classes are checked, not only the largest.
+5. For every class of JavaScript or native objects, and for the detached DOM nodes of all tags together, the growth is `count(after) - count(before)`. The check fails if any growth is `>= repetitions` and also `> allowed * repetitions`. `allowed` is the value in [`allow`](#usage), or 0 without one. All classes are checked, not only the largest.
+
+With 10 repetitions and 1 allowed, a growth of 10 passes and a growth of 11 fails. The line of the failure then says what was allowed:
+
+```text
+HistoryEntry: 12 retained, +11 over 10 repetitions (+1.1 per repetition, allowed 1)
+```
 
 The rule counts objects per class. It does not track which of them are new, and it does not look at their size.
 
@@ -134,6 +170,8 @@ The check never passes because it could not measure. Besides a found leak (`<nam
 | Cause | Message |
 |-------|---------|
 | `repetitions` is `0`, negative, `NaN` or not an integer | `repetitions must be a positive integer, got <value>` |
+| A value in `allow.classes` is negative, `NaN` or not an integer | `allow.classes["<name>"] must be a non-negative integer, got <value>` |
+| `allow.detachedNodes` is negative, `NaN` or not an integer | `allow.detachedNodes must be a non-negative integer, got <value>` |
 | `name` is empty | `name must not be empty` |
 | The browser is not Chromium | `heap snapshots are Chromium only, no CDP session for the page` |
 | The page reloads or navigates after the warm-up | `page reloaded or navigated; JS context replaced, so the snapshots cannot be compared` |
@@ -178,6 +216,12 @@ A passed check is no proof that the page has no leak. It does not see:
 - **Growth in size without growth in count**, such as one array or buffer that keeps getting larger.
 - **A leak offset by equal frees of the same class.** Ten leaked `Row` objects are not seen if ten older ones are freed in the meantime.
 - **Leaks of [excluded objects](#what-does-not-count).**
+- **Leaks within an allowance.** `allow` compares counts, so it can hide a real leak of the same class. One name covers every class that shares it: all object literals are `Object`, all `<div>` elements are `<div>`, classes of a minified build can share a name such as `e`, and every name of an unknown shape is `[unreadable name]`.
+
+Two more things to know about `allow`:
+
+- **A detached element counts in several places**: under its tag, in `detached DOM nodes` and, if a script has touched it, under its JavaScript class such as `HTMLDivElement`. To tolerate it, you can need an entry for each, e.g. `{classes: {'<div>': 1, HTMLDivElement: 1}, detachedNodes: 1}`.
+- **A key that matches nothing is ignored without a message**, such as a misspelled or renamed class. Copy the name from the failure.
 
 Some leaks are found but hard to attribute:
 
@@ -196,12 +240,23 @@ It can also fail, or not run, without a leak in the page:
 
 ## Look deeper with Heap Analysis
 
-The snapshots name a class, not the line of code that keeps it. [Heap Analysis](https://heap-analysis.ttnr.me/) is a hosted service, used by a coding agent over MCP, that compares two snapshots and names what holds the new memory. This package never uploads anything and has no client for it; handing over the two files is your decision, as they hold the [memory of the page](#secrets). A check that found a leak has left both files; for one that passes, set `keepSnapshots: true`:
+A failed check names classes, not the code that keeps their objects. To find that code, compare the two snapshots of the check. You can do that by hand in the [Chrome DevTools](#output-files), or let a coding agent do it with [Heap Analysis](https://heap-analysis.ttnr.me/), a hosted service. The only way to use the service that is publicly documented is its MCP server.
 
-1. Connect your agent to the MCP server `https://heap-analysis.ttnr.me/mcp` as its [agent guide](https://heap-analysis.ttnr.me/agent-guide.md) describes, sign in and create a project.
-2. Ask the agent to upload and compare the two files, `...-before.heapsnapshot` as the baseline and `...-after.heapsnapshot` as the modified one. The guide lists the steps: `start_upload` for each file, which returns the command to run, then `compare_heaps`, `get_analysis` until it has ended, and `list_leak_suspects`.
+**An upload sends the memory of the page to the service.** The snapshots can hold tokens and personal data, see [Secrets](#secrets). Whether to upload them is your choice: this package uploads nothing and has no network code.
 
-The service has its own limits on file size and usage: 250 MB per file on its Free plan, less than this package can read. The tools and limits are documented in its [llms.txt](https://heap-analysis.ttnr.me/llms.txt), which outranks this section.
+A failed check keeps both files, and its message has their paths. For a check that passes, set `keepSnapshots: true`.
+
+1. Connect your agent to `https://heap-analysis.ttnr.me/mcp` as the [agent guide](https://heap-analysis.ttnr.me/agent-guide.md) describes, and sign in.
+2. Create a project. An upload does not create one.
+3. Ask the agent to compare the two files. It takes these steps:
+   1. Call `start_upload` for `...-before.heapsnapshot`, the baseline, and for `...-after.heapsnapshot`, the modified one. Each call returns the command that uploads the file. Run it.
+   2. Call `compare_heaps` with both uploads.
+   3. Call `get_analysis` until the analysis has ended.
+   4. Call `list_leak_suspects`.
+
+The result is a list of suspects, not of confirmed leaks. The service confirms a leak with a third snapshot, taken after more of the same work, and this check does not take one. Look in your code whether the flow adds the objects and never removes them.
+
+On the Free plan, a file can have up to 250 MB, which is less than this package can read. The [llms.txt](https://heap-analysis.ttnr.me/llms.txt) of the service documents its tools and limits, and outranks this section.
 
 ## License
 

@@ -119,6 +119,21 @@ test.describe('expectNoRetainedObjects', () => {
     await expectNoRetainedObjects(page, {name: 'seeded leak', flow: async () => search(page)});
   });
 
+  test('single class leak', async ({page}) => {
+    await open(page, 'single-class-leak');
+    await expectNoRetainedObjects(page, {name: 'single class leak', flow: async () => search(page)});
+  });
+
+  test('allowed class leak', async ({page}) => {
+    await open(page, 'single-class-leak');
+    await expectNoRetainedObjects(page, {
+      name: 'allowed class leak',
+      flow: async () => search(page),
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- the key is the name of a class
+      allow: {classes: {AllowedRecord: 1}},
+    });
+  });
+
   test('reload', async ({page}) => {
     await open(page, 'clean');
     let calls = 0;
