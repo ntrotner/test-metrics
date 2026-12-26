@@ -6,17 +6,24 @@ import type {
   TestType,
 } from '@playwright/test';
 import {
+  type OptInKind,
+} from '../../helpers/performance/clean-run-entry';
+import {
   type IgnoreRules,
 } from '../../helpers/performance/ignore';
 
 /**
- * Options of the check
+ * Options of the check. A value replaces the one of the config as a whole, so one with only `ignore` also drops its `extraKinds`.
  */
 export type CleanRunOptions = {
   /**
-   * Entries that neither fail a test nor get into its baseline, none by default. A value replaces the one of the config as a whole.
+   * Entries that neither fail a test nor get into its baseline, none by default
    */
   ignore?: IgnoreRules;
+  /**
+   * Kinds that are off by default to check as well: `console-warning` is a `console.warn()` of the page. An unknown one fails the test before it starts.
+   */
+  extraKinds?: OptInKind[];
 };
 
 /**

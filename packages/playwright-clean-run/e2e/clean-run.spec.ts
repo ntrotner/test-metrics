@@ -187,6 +187,23 @@ test.describe('ignoring every message', () => {
   });
 });
 
+test.describe('checking warnings', () => {
+  test.use({cleanRun: {extraKinds: ['console-warning']}});
+
+  test('warning', async ({page}) => {
+    await open(page, 'clean');
+  });
+});
+
+test.describe('checking an unknown kind', () => {
+  // @ts-expect-error -- a config in JavaScript can hold a misspelled kind
+  test.use({cleanRun: {extraKinds: ['console-warnings']}});
+
+  test('unknown kind', () => {
+    throw new Error('the test has to fail before it starts');
+  });
+});
+
 const merged = mergeTests(base.extend<{shop: Page}>({
   async shop({page}, use) {
     await open(page, 'clean');

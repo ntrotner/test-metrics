@@ -4,6 +4,9 @@ import {
   it,
 } from 'vitest';
 import {
+  type OptInKind,
+} from '../../helpers/performance/clean-run-entry';
+import {
   consoleMessage,
   ContextFixture,
   PageFixture,
@@ -18,9 +21,9 @@ import {
 /**
  * Collector that observes the context, which emits the events
  */
-const collect = (events: Array<[string, unknown]>, baseURL?: string) => {
+const collect = (events: Array<[string, unknown]>, baseURL?: string, extraKinds?: ReadonlySet<OptInKind>) => {
   const context = new ContextFixture();
-  const collector = new CleanRunCollector(baseURL);
+  const collector = new CleanRunCollector(baseURL, extraKinds);
   collector.observeContext(context.context);
   for (const [name, event] of events) {
     context.emit(name, event);
@@ -49,6 +52,18 @@ describe('CleanRunCollector', () => {
     ]);
 
     expect(entries.map(entry => entry.text)).toStrictEqual([text, 'Refused to load']);
+  });
+
+  it('should record the masked warnings of the page if they are enabled, but not those Chrome prints itself', () => {
+    const collector = collect([
+      ['console', consoleMessage('sent Bearer seededToken', {type: 'warning'})],
+      ['console', consoleMessage('[Violation] Added non-passive event listener', {type: 'warning', argumentCount: 0})],
+      ['console', consoleMessage('hello', {type: 'log'})],
+      ['console', consoleMessage('broken')],
+    ], undefined, new Set<OptInKind>(['console-warning']));
+
+    expect(collector.entries).toStrictEqual([{kind: 'console-warning', text: 'sent [masked]'}, {kind: 'console-error', text: 'broken'}]);
+    expect(JSON.stringify(collector)).not.toContain('seededToken');
   });
 
   it('should record uncaught errors without their stack', () => {

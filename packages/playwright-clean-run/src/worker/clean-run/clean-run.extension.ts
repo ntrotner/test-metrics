@@ -10,6 +10,9 @@ import {
   CleanRunCollector,
 } from '../../collectors/clean-run/clean-run.collector';
 import {
+  parseExtraKinds,
+} from '../../helpers/performance/clean-run-entry';
+import {
   describeFailure,
   judgeRun,
   type CleanRunVerdict,
@@ -73,7 +76,8 @@ function checkRun(run: Omit<ObservedRun, 'baseline'>, ignoredCount: number, test
 /**
  * Playwright's `test` whose tests also fail when they pass but their page logged an error, did not catch one,
  * got an HTTP error, failed to send a request or sent the same GET twice at once, unless the baseline of the test accepts it.
- * Combine it with your own with `mergeTests`; the option `cleanRun` ignores entries or turns it off.
+ * Combine it with your own with `mergeTests`; the option `cleanRun` ignores entries, enables
+ * more kinds of them or turns it off.
  *
  * @example
  * import {test} from 'playwright-clean-run';
@@ -91,9 +95,10 @@ export const test: CleanRunTest = base.extend<CleanRunTestOptions & {cleanRunChe
       return;
     }
 
-    // Throws before the test starts, so a pattern that ignores everything never passes one
+    // Both throw before the test starts, so neither a pattern that ignores everything nor a misspelled kind passes one
     const ignoreEntries = compileIgnoreRules(cleanRun.ignore);
-    const collector = new CleanRunCollector(baseURL);
+    const extraKinds = parseExtraKinds(cleanRun.extraKinds);
+    const collector = new CleanRunCollector(baseURL, extraKinds);
     collector.observeContext(context);
     await use();
 

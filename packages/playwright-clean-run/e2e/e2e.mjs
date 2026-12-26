@@ -120,6 +120,13 @@ const cleanRunCases = specDir => [
   {title: 'secrets ignored', ignored: secretEntries.length},
   {title: 'catch-all URL', status: 'failed', message: [catchAll('\'/\'', 'url', 'URL')]},
   {title: 'catch-all message', status: 'failed', message: [catchAll('/.*/', 'message', 'message')]},
+  // The page `clean` warns as well, but only a test that enables the kind sees it
+  {title: 'warning', status: 'failed', message: newEntries('console-warning  careful')},
+  {
+    title: 'unknown kind',
+    status: 'failed',
+    message: ['TypeError: The value \'console-warnings\' in `extraKinds` of `cleanRun` is not one of \'console-warning\''],
+  },
   {title: 'merged', status: 'failed', message: consoleError},
 ];
 

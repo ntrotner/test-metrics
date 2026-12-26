@@ -1,8 +1,10 @@
 import {
   entryKinds,
+  optInKinds,
 } from './clean-run-entry.consts';
 import {
   type CleanRunEntry,
+  type OptInKind,
 } from './clean-run-entry.interfaces';
 
 /**
@@ -16,4 +18,13 @@ export function isAcceptedEntry(value: unknown): value is Omit<CleanRunEntry, 'u
   }
 
   return typeof value.text === 'string' && new Set<unknown>(entryKinds).has(value.kind);
+}
+
+/**
+ * Whether a value names a kind that a test can enable, which the kinds that are always on do not
+ *
+ * @param value element of `extraKinds` as the user wrote it
+ */
+export function isOptInKind(value: unknown): value is OptInKind {
+  return new Set<unknown>(optInKinds).has(value);
 }

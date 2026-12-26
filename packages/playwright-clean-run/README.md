@@ -85,9 +85,46 @@ A test that passes fails on everything the pages of its `context`, popups includ
 
 It also fails if the context loaded no page or sent no request, as nothing was checked then. A test that fails on its own, is skipped or is expected to fail (`test.fail()`) is left alone.
 
+### Opt-in kinds
+
+These are off by default. A test checks them if [`extraKinds`](#options) names them:
+
+| Kind | What it is |
+|------|------------|
+| `console-warning` | A `console.warn()`, also of an iframe, a popup or a worker. Warnings that Chrome prints itself, e.g. about a deprecated API, are skipped, as they differ between its versions. |
+
+```ts
+// coupon.spec.ts
+import {expect} from '@playwright/test';
+import {test} from 'playwright-clean-run';
+
+test.use({cleanRun: {extraKinds: ['console-warning']}});
+
+test('shows the coupon', async ({page}) => {
+  await page.route('https://shop.test/', route => route.fulfill({
+    contentType: 'text/html',
+    body: `
+      <h1>Coupon</h1>
+      <script>console.warn('The coupon API is deprecated');</script>
+    `,
+  }));
+  await page.goto('https://shop.test/');
+
+  await expect(page.getByRole('heading')).toHaveText('Coupon');
+});
+```
+
+```text
+Error: The test passed, but its page produced new entries (1):
+  console-warning  The coupon API is deprecated
+To accept them, run this test locally with UPDATE_CLEAN_RUN_BASELINE=1 and review the baseline diff.
+```
+
+A baseline may hold an opt-in kind that its test does not enable. Like every accepted entry that does not occur, it does not fail the test, and the next update removes it.
+
 ## Options
 
-The one option is `cleanRun: false | {ignore?: {url?, message?}}`, on by default. Set it in `test.use()`, or in `use` of the config or a project:
+The one option is `cleanRun: false | {ignore?: {url?, message?}, extraKinds?}`, on by default. Set it in `test.use()`, or in `use` of the config or a project:
 
 ```ts
 // playwright.config.ts
@@ -107,6 +144,10 @@ export default defineConfig<CleanRunTestOptions>({
 
 The types `CleanRunOptions` (the object) and `CleanRunTestOptions` (`{cleanRun}`, for `defineConfig`) are exported.
 
+`extraKinds` is a list of [opt-in kinds](#opt-in-kinds), empty by default. Anything else in it, like a misspelled kind, fails the test before it starts.
+
+**A value replaces the one before.** `test.use()` replaces the `cleanRun` of the config as a whole. A `test.use()` with only `ignore` also drops the `extraKinds` of the config, so repeat them.
+
 ### Turn it off
 
 Set `cleanRun: false` for:
@@ -118,12 +159,12 @@ Set `cleanRun: false` for:
 
 Entries that differ from run to run, or that are none of your business, can be ignored. Nothing is ignored by default.
 
-- `url` is matched against the URL of `http-error`, `request-failed` and `duplicate-get`, `message` against the text of `console-error` and `page-error`. Both are matched as the failure message shows them, i.e. [masked](#what-it-prints-and-writes): `/items/:id`, not `/items/42`.
+- `url` is matched against the URL of `http-error`, `request-failed` and `duplicate-get`, `message` against the text of `console-error`, `page-error` and `console-warning`. Both are matched as the failure message shows them, i.e. [masked](#what-it-prints-and-writes): `/items/:id`, not `/items/42`.
 - A string is searched literally, a `RegExp` anywhere in the text.
 - A pattern that matches everything, like `''`, `/.*/` or the URL `'/'`, fails the test before it starts.
 - Ignored entries are never written to a baseline. A test that ignores any prints `N entries ignored` and gets the annotation `clean-run-ignored` with the same text, without naming them.
 
-**A value replaces the one before.** `test.use()` replaces the `cleanRun` of the config as a whole; the lists are not merged. Keep shared patterns in an array and spread it:
+The lists of the config and of `test.use()` are not merged, as [a value replaces the one before](#options). Keep shared patterns in an array and spread it:
 
 ```ts
 // checkout.spec.ts

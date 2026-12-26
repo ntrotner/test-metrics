@@ -8,6 +8,7 @@ import type {
 import {
   type CleanRunEntry,
   type CleanRunEntryKind,
+  type OptInKind,
 } from '../../helpers/performance/clean-run-entry';
 import {
   maskMessage,
@@ -42,7 +43,11 @@ export class CleanRunCollector {
    */
   private readonly loadingFrames = new Set<Frame>();
 
-  constructor(baseURL: string | undefined) {
+  /**
+   * @param baseURL base URL of the test, whose origin is the app
+   * @param extraKinds opt-in kinds to record as well
+   */
+  constructor(baseURL: string | undefined, private readonly extraKinds: ReadonlySet<OptInKind> = new Set()) {
     this.baseOrigin = this.originOf(baseURL);
   }
 
@@ -86,6 +91,11 @@ export class CleanRunCollector {
     context.on('console', message => {
       if (message.type() === 'error' && !this.isPrintedByChrome(message)) {
         this.record('console-error', message.page() ?? undefined, () => message.text());
+      }
+
+      // Chrome's own warnings, e.g. about a deprecated API, pass no arguments and differ between its versions
+      if (message.type() === 'warning' && message.args().length > 0 && this.extraKinds.has('console-warning')) {
+        this.record('console-warning', message.page() ?? undefined, () => message.text());
       }
     });
     context.on('weberror', webError => {

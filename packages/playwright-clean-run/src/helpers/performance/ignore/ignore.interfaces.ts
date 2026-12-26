@@ -16,7 +16,7 @@ export type IgnoreRules = {
    */
   url?: IgnorePattern[];
   /**
-   * Matched against the masked text of `console-error` and `page-error`
+   * Matched against the masked text of `console-error`, `page-error` and `console-warning`
    */
   message?: IgnorePattern[];
 };

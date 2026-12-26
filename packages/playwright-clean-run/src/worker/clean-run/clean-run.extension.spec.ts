@@ -185,4 +185,24 @@ describe('clean-run extension', () => {
     await expect(runCheck(body, {cleanRun: {ignore: {message: ['']}}})).rejects.toThrow('matches every message');
     expect(body).not.toHaveBeenCalled();
   });
+
+  it('should fail on a new console warning only if extraKinds enables it', async () => {
+    const logWarning = async () => {
+      await logErrors()();
+      context.emit('console', consoleMessage('careful', {type: 'warning'}));
+    };
+
+    await expect(runCheck(logWarning)).resolves.toBeUndefined();
+    context = new ContextFixture();
+    await expect(runCheck(logWarning, {cleanRun: {extraKinds: ['console-warning']}})).rejects.toThrow('new entries (1):\n  console-warning  careful\n');
+  });
+
+  it('should reject an unknown extra kind before the test runs', async () => {
+    const body = vi.fn(logErrors());
+
+    // @ts-expect-error -- a config in JavaScript can hold a misspelled kind
+    await expect(runCheck(body, {cleanRun: {extraKinds: ['console-warnings']}}))
+      .rejects.toThrow(new TypeError('The value \'console-warnings\' in `extraKinds` of `cleanRun` is not one of \'console-warning\''));
+    expect(body).not.toHaveBeenCalled();
+  });
 });
