@@ -13,8 +13,29 @@ import {
  * @property {number} [specFiles] how many spec files have the test, 1 without it
  * @property {string} [status] status of its result, `passed` without it
  * @property {number} [ignored] entries the test has to report as ignored; without it, it may report none
+ * @property {string[]} [observed] lines of the entries the test has to report as observed; without it, it may report none
  * @property {string[]} [message] lines the message of the test has to start with; without it, the test may have no error
  */
+
+/**
+ * First line of the report of a test that observes its new entries
+ *
+ * @param {string[]} observed lines of the entries
+ */
+const observedHeader = observed => `New entries observed (${observed.length}), not failing the test:`;
+
+/**
+ * What is wrong with the annotations of one type
+ *
+ * @param {import('../../../scripts/packed-e2e.mjs').Run} run result of the test
+ * @param {string} kind which entries they report, also the end of their type
+ * @param {string[]} expected descriptions the test has to have
+ * @returns {string[]} failures
+ */
+function annotationFailures(run, kind, expected) {
+  const reports = run.annotations.filter(({type}) => type === `clean-run-${kind}`).map(({description = ''}) => description);
+  return JSON.stringify(reports) === JSON.stringify(expected) ? [] : [`the ${kind} entries are not ${JSON.stringify(expected)}, but ${JSON.stringify(reports)}`];
+}
 
 /**
  * What is wrong with one result of a test
@@ -23,7 +44,7 @@ import {
  * @param {CleanRunCase} cleanRunCase how it has to end
  * @returns {string[]} failures
  */
-function runFailures(run, {status = 'passed', message = [], ignored = 0}) {
+function runFailures(run, {status = 'passed', message = [], ignored = 0, observed = []}) {
   const failures = run.status === status ? [] : [`${run.status}, but has to end as ${status}`];
   const expected = message.join('\n');
   // Without lines to expect, any message is one too many
@@ -31,26 +52,27 @@ function runFailures(run, {status = 'passed', message = [], ignored = 0}) {
     failures.push(`the message is not ${JSON.stringify(expected)}, but ${JSON.stringify(run.message)}`);
   }
 
-  const expectedReports = ignored === 0 ? [] : [`${ignored} entries ignored`];
-  const reports = run.annotations.filter(({type}) => type === 'clean-run-ignored').map(({description = ''}) => description);
-  if (reports.join('\n') !== expectedReports.join('\n')) {
-    failures.push(`the ignored entries are not ${JSON.stringify(expectedReports)}, but ${JSON.stringify(reports)}`);
-  }
-
-  return failures;
+  return [
+    ...failures,
+    ...annotationFailures(run, 'ignored', ignored === 0 ? [] : [`${ignored} entries ignored`]),
+    ...annotationFailures(run, 'observed', observed.length === 0 ? [] : [[observedHeader(observed), ...observed.map(entry => `  ${entry}`)].join('\n')]),
+  ];
 }
 
 /**
- * What is wrong with the lines that say how many entries were ignored, one per run of a test that ignores any
+ * What is wrong with the lines of one report, which every run of a test that has it prints once
  *
  * @param {string} output what Playwright printed
- * @param {{cases: CleanRunCase[], repeatEach: number}} expectation cases and how often each runs
+ * @param {RegExp} pattern finds the lines, with the text after the log level as its group
+ * @param {{lineOf: (cleanRunCase: CleanRunCase) => string | undefined, cases: CleanRunCase[], repeatEach: number}} expectation line a case prints, if any, the cases and how often each runs
  * @returns {string[]} failures
  */
-function printedFailures(output, {cases, repeatEach}) {
-  const expected = cases.filter(({ignored = 0}) => ignored > 0)
-    .flatMap(({ignored, specFiles = 1}) => Array.from({length: repeatEach * specFiles}, () => `${ignored} entries ignored`));
-  const printed = [...output.matchAll(/] (\d+ entries ignored)\s*$/gm)].map(([, line]) => line);
+function printedFailures(output, pattern, {lineOf, cases, repeatEach}) {
+  const expected = cases.flatMap(cleanRunCase => {
+    const line = lineOf(cleanRunCase);
+    return line === undefined ? [] : Array.from({length: repeatEach * (cleanRunCase.specFiles ?? 1)}, () => line);
+  });
+  const printed = [...output.matchAll(pattern)].map(([, line]) => line);
   return printed.toSorted().join('\n') === expected.toSorted().join('\n') ? [] : [`printed ${JSON.stringify(printed)} instead of ${JSON.stringify(expected)}`];
 }
 
@@ -69,7 +91,14 @@ export function checkResults(report, {cases, secrets, repeatEach, output}) {
     ...runs.map(({title, projectName}) => `${title} [${projectName}]`).filter(label => !labels.has(label)).map(label => `${label}: not expected by any case`),
     ...(secrets.length === 0 ? ['no secret to look for, so nothing shows that they are masked'] : []),
   ];
-  failures.push(...printedFailures(output, {cases, repeatEach}));
+  failures.push(
+    ...printedFailures(output, /] (\d+ entries ignored)\s*$/gm, {
+      lineOf: ({ignored = 0}) => ignored === 0 ? undefined : `${ignored} entries ignored`, cases, repeatEach,
+    }),
+    ...printedFailures(output, /] (New entries observed \(\d+\), not failing the test:)\s*$/gm, {
+      lineOf: ({observed = []}) => observed.length === 0 ? undefined : observedHeader(observed), cases, repeatEach,
+    }),
+  );
   const counts = [];
 
   for (const cleanRunCase of cases) {

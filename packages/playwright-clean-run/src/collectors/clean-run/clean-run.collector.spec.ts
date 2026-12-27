@@ -419,4 +419,94 @@ describe('CleanRunCollector', () => {
     ]);
     expect(collector.entries).toStrictEqual(first);
   });
+
+  it('should count a context once that is watched twice or observed already, and take no GET for its own duplicate', () => {
+    const observed = new ContextFixture();
+    const watched = new ContextFixture();
+    watched.openPages = [new PageFixture('about:blank')];
+    const collector = new CleanRunCollector(undefined);
+    collector.observeContext(observed.context);
+    collector.watchContext(observed.context);
+    collector.watchContext(watched.context);
+    collector.watchContext(watched.context);
+    for (const context of [observed, watched]) {
+      const page = new PageFixture();
+      context.emit('page', page);
+      context.emit('request', requestOf('https://app.test/api', {frame: page.main}));
+    }
+
+    const {pages, requests, entries} = collector;
+
+    expect({pages, requests, entries}).toStrictEqual({pages: 3, requests: 2, entries: []});
+  });
+
+  it('should refuse a further context whose page left about:blank, without its URL, and listen to nothing of it', () => {
+    const late = new ContextFixture();
+    const page = new PageFixture('https://app.test/reset?code=seededToken');
+    late.openPages = [new PageFixture('about:blank'), page];
+    const collector = new CleanRunCollector(undefined);
+
+    expect(() => {
+      collector.watchContext(late.context);
+    }).toThrow(new Error('watchContext() of playwright-clean-run has to be called before a page of the context leaves about:blank, as what happened before is lost. '
+      + 'Call it right after browser.newContext().'));
+    expect({pages: collector.pages, listeners: [...late.eventNames(), ...page.eventNames()]}).toStrictEqual({pages: 0, listeners: []});
+  });
+
+  it('should watch a context again after its page left about:blank', () => {
+    const watched = new ContextFixture();
+    const collector = new CleanRunCollector(undefined);
+    collector.watchContext(watched.context);
+    watched.openPages = [new PageFixture()];
+
+    expect(() => {
+      collector.watchContext(watched.context);
+    }).not.toThrow();
+  });
+
+  it('should remove its listeners from every context and page when it detaches, but none of the test', () => {
+    const observed = new ContextFixture();
+    const watched = new ContextFixture();
+    const pages = [new PageFixture('about:blank'), new PageFixture()] as const;
+    observed.openPages = [pages[0]];
+    const collector = new CleanRunCollector(undefined);
+    collector.observeContext(observed.context);
+    collector.watchContext(watched.context);
+    watched.emit('page', pages[1]);
+    const ownListener = () => {};
+    watched.on('request', ownListener);
+    pages[1].on('framenavigated', ownListener);
+
+    collector.detach();
+    collector.detach();
+
+    expect({
+      observed: observed.eventNames(),
+      watched: watched.eventNames().map(name => [name, watched.listeners(name)]),
+      pages: pages.map(page => page.listeners('framenavigated')),
+    }).toStrictEqual({observed: [], watched: [['request', [ownListener]]], pages: [[], [ownListener]]});
+  });
+
+  it('should keep what it recorded when it detaches and refuse any context from then on', () => {
+    const context = new ContextFixture();
+    const collector = new CleanRunCollector(undefined);
+    collector.observeContext(context.context);
+    context.emit('page', new PageFixture());
+    context.emit('request', requestOf('https://app.test/a'));
+    context.emit('console', consoleMessage('broken'));
+    collector.detach();
+    context.emit('console', consoleMessage('too late'));
+    const late = new ContextFixture();
+    late.openPages = [new PageFixture()];
+    const {pages, requests, entries} = collector;
+
+    expect({pages, requests, entries}).toStrictEqual({pages: 1, requests: 1, entries: [{kind: 'console-error', text: 'broken'}]});
+    for (const refused of [context, late, new ContextFixture()]) {
+      expect(() => {
+        collector.watchContext(refused.context);
+      }).toThrow(new Error('watchContext() of playwright-clean-run was called after the test was judged. Call it during the test whose context it is.'));
+    }
+
+    expect(late.eventNames()).toStrictEqual([]);
+  });
 });

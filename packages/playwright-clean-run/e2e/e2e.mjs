@@ -34,8 +34,14 @@ const nothingObserved = (pages, requests) => [
   'It cannot tell whether the run was clean. Set `cleanRun: false` for a test that loads no page.',
 ];
 
-const consoleError = newEntries('console-error  The cart is broken {items: 2}');
-const seeded = newEntries('console-error  The cart is broken', 'duplicate-get  GET /clean', 'http-error  GET /missing 404');
+const consoleErrorEntry = 'console-error  The cart is broken {items: 2}';
+const consoleError = newEntries(consoleErrorEntry);
+
+/**
+ * Entries of the page `seeded`
+ */
+const seededEntries = ['console-error  The cart is broken', 'duplicate-get  GET /clean', 'http-error  GET /missing 404'];
+const seeded = newEntries(...seededEntries);
 
 /**
  * Message of a test whose `ignore` would ignore everything
@@ -48,6 +54,9 @@ const catchAll = (pattern, list, subject) => `Error: The pattern ${pattern} in \
   + 'Name what to ignore, or set `cleanRun: false` to turn the check off.';
 
 const ownError = ['Error: the assertion of the test'];
+
+const watchedLate = 'Error: watchContext() of playwright-clean-run has to be called before a page of the context leaves about:blank, '
+  + 'as what happened before is lost. Call it right after browser.newContext().';
 
 /**
  * Entries of the page `secrets`
@@ -141,6 +150,19 @@ const cleanRunCases = specDir => [
     status: 'failed',
     message: ['TypeError: The value \'console-warnings\' in `extraKinds` of `cleanRun` is not one of \'console-warning\', \'unexpected-host\''],
   },
+  {title: 'second context', status: 'failed', message: consoleError},
+  {title: 'context closed early', status: 'failed', message: newEntries('page-error  TypeError: the total is undefined')},
+  {title: 'watched twice'},
+  {title: 'watched twice with an error', status: 'failed', message: consoleError},
+  {title: 'own context only'},
+  {title: 'watched with a blank page', status: 'failed', message: consoleError},
+  {title: 'watched late', status: 'failed', message: [watchedLate]},
+  {title: 'watch turned off'},
+  {title: 'observed', observed: seededEntries},
+  {title: 'observed secrets', observed: secretEntries},
+  {title: 'observed no request', status: 'failed', message: nothingObserved(1, 0)},
+  {title: 'observed but failed', status: 'failed', message: ownError},
+  {title: 'observe not a boolean', status: 'failed', message: ['TypeError: The value \'true\' of `observe` in `cleanRun` is not a boolean']},
   {title: 'merged', status: 'failed', message: consoleError},
 ];
 
@@ -212,7 +234,7 @@ const judgeOf = (casesIn, baselines) => ({
 };
 
 /**
- * Run of `accept*.spec.ts`. Its tests that end on their own or observe nothing do so in every run.
+ * Run of `accept*.spec.ts`. Its tests that end on their own, see nothing or only observe do so in every run.
  *
  * @param {object} run the run and what has to come of it
  * @param {string} run.name name of the run
@@ -239,6 +261,8 @@ const acceptRun = ({
     {title: 'secrets', ...secretsEnd},
     {title: 'extra kinds', ...extra},
     {title: 'partly ignored', ignored: 1, ...partly},
+    // Passes in every run, also where an update is refused, and never has a baseline
+    {title: 'observed', observed: [consoleErrorEntry]},
     {title: 'failed', status: 'failed', message: ownError},
     {title: 'skipped', status: 'skipped'},
     {title: 'no request', status: 'failed', message: nothingObserved(1, 0)},

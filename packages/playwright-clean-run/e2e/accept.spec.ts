@@ -37,6 +37,14 @@ test.describe('opting into more kinds', () => {
 });
 
 // None of these may write a baseline
+test.describe('observing', () => {
+  test.use({cleanRun: {observe: true}});
+
+  test('observed', async ({page}) => {
+    await open(page, 'console-error');
+  });
+});
+
 test('failed', async ({page}) => {
   await open(page, 'console-error');
   throw new Error('the assertion of the test');

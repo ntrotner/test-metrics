@@ -13,6 +13,7 @@ const resultOf = (title, status, messages = [], {projectName = 'chromium', annot
 });
 const clean = resultOf('clean', 'passed');
 const broken = resultOf('broken', 'failed', ['Error: new entries (1):\n  page-error  a\nTo accept them']);
+const observedResult = description => resultOf('clean', 'passed', [], {annotations: [{type: 'clean-run-observed', description}]});
 const judge = (specs, options = {}) => checkResults({errors: [], suites: [{title: 'clean-run.spec.ts', specs}], ...options.report}, {
   cases, secrets: ['seededToken'], repeatEach: 1, output: '', ...options,
 });
@@ -51,6 +52,22 @@ describe('checkResults', () => {
     assert.deepEqual(judge([clean], ignoring).failures, ['clean [chromium]: the ignored entries are not ["3 entries ignored"], but []']);
     assert.deepEqual(judge([reported], {...ignoring, output: ''}).failures, ['printed [] instead of ["3 entries ignored"]']);
     assert.equal(judge([reported], {...ignoring, cases: [{title: 'clean'}]}).failures.length, 2);
+  });
+
+  it('should expect observed entries in the annotation and their header in the output of every run', () => {
+    const observing = {
+      cases: [{title: 'clean', observed: ['page-error  a', 'page-error  b']}],
+      output: '[PerformanceLogger] [now] [warning] New entries observed (2), not failing the test:\n  page-error  a\n  page-error  b \n  ok 1 clean\n',
+    };
+    const reported = observedResult('New entries observed (2), not failing the test:\n  page-error  a\n  page-error  b');
+    assert.deepEqual(judge([reported], observing).failures, []);
+    assert.deepEqual(judge([clean], observing).failures, [
+      String.raw`clean [chromium]: the observed entries are not ["New entries observed (2), not failing the test:\n  page-error  a\n  page-error  b"], but []`,
+    ]);
+    assert.equal(judge([observedResult('New entries observed (1), not failing the test:\n  page-error  a')], observing).failures.length, 1);
+    assert.deepEqual(judge([reported], {...observing, output: ''}).failures, ['printed [] instead of ["New entries observed (2), not failing the test:"]']);
+    assert.equal(judge([reported], {...observing, output: observing.output.repeat(2)}).failures.length, 1);
+    assert.equal(judge([reported], {...observing, cases: [{title: 'clean'}]}).failures.length, 2);
   });
 
   it('should fail on an error outside of the tests', () => {
