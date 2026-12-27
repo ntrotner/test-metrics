@@ -1,4 +1,4 @@
-# Sub-second correctness checks; pnpm run lint applies xo's fixes.
+# Correctness checks in about a second; pnpm run lint applies xo's fixes.
 # The binaries come from node_modules/.bin, which husky puts on the PATH: pnpm exec alone takes about half a second.
 oxlint
 # Fallow's findings in the staged TypeScript and scripts, analyzed in the working tree; CI scans the whole repository
@@ -8,4 +8,12 @@ while IFS= read -r file; do
 done <<EOF
 $(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.mjs')
 EOF
-if [ $# -gt 0 ]; then fallow dead-code --fail-on-issues --quiet "$@"; fi
+if [ $# -gt 0 ]; then
+  # Side by side, as each builds the whole graph
+  fallow architecture --fail-on-findings --quiet "$@" &
+  architecture=$!
+  status=0
+  fallow dead-code --fail-on-findings --quiet "$@" || status=$?
+  wait "$architecture" || status=$?
+  exit "$status"
+fi
