@@ -1,0 +1,13 @@
+<!doctype html>
+<title>single class leak</title>
+<label>Search <input></label>
+<button type="button">Open</button>
+<script>
+  class AllowedRecord {}
+
+  // Nothing but this class grows, so an allowance for it alone has to be enough
+  const retained = [];
+  document.querySelector("button").addEventListener("click", () => {
+    retained.push(new AllowedRecord());
+  });
+</script>
