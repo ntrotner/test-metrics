@@ -22,7 +22,8 @@ export type CleanRunOptions = {
   ignore?: IgnoreRules;
   /**
    * Kinds that are off by default to check as well: `console-warning` is a `console.warn()` of the page, `unexpected-host` a request
-   * to an origin that is neither the one of `baseURL` nor of a document a page loaded. An unknown one fails the test before it starts.
+   * to an origin that is neither the one of `baseURL` nor of a document the main frame of a page loaded. An unknown one fails the
+   * test before it starts.
    */
   extraKinds?: OptInKind[];
 };
