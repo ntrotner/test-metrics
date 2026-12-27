@@ -5,6 +5,9 @@ import {
   acceptFlow,
 } from './accept-flow';
 import {
+  customChecks,
+} from './custom-checks';
+import {
   open,
 } from './open-page';
 import {
@@ -32,6 +35,15 @@ test.describe('opting into more kinds', () => {
 
   test('extra kinds', async ({page}) => {
     await open(page, 'third-party');
+    await expect(page).toHaveTitle('done');
+  });
+});
+
+test.describe('checking with own checks', () => {
+  test.use({cleanRunChecks: customChecks});
+
+  test('custom checks', async ({page}) => {
+    await open(page, 'custom-checks');
     await expect(page).toHaveTitle('done');
   });
 });

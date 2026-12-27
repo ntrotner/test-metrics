@@ -6,11 +6,20 @@ import {
   type Page,
 } from '@playwright/test';
 import {
+  customChecks,
+} from './custom-checks';
+import {
   open,
 } from './open-page';
 import {
   test,
+  type CleanRunTestOptions,
 } from 'playwright-clean-run';
+
+/**
+ * Name of the broken checks
+ */
+const priceKind = 'app:price';
 
 test('clean', async ({page}) => {
   await open(page, 'clean');
@@ -359,6 +368,113 @@ test.describe('observing with a text', () => {
 
   test('observe not a boolean', () => {
     throw new Error('the test has to fail before it starts');
+  });
+});
+
+/**
+ * Open the page `custom-checks`, which logs a deprecation and sends a request to an old API
+ *
+ * @param page page of the test
+ */
+async function openCustomChecks(page: Page): Promise<void> {
+  await open(page, 'custom-checks');
+  await expect(page).toHaveTitle('done');
+}
+
+test('check of the config @checks', async ({page}) => {
+  await openCustomChecks(page);
+});
+
+test.describe('checking with own checks', () => {
+  test.use({cleanRunChecks: customChecks});
+
+  test('custom checks', async ({page}) => {
+    await openCustomChecks(page);
+  });
+
+  test('custom checks in a watched context', async ({page, browser, watchContext}) => {
+    await open(page, 'clean');
+    const second = await browser.newContext();
+    watchContext(second);
+    await openCustomChecks(await second.newPage());
+    await second.close();
+  });
+});
+
+test.describe('ignoring what own checks find', () => {
+  test.use({cleanRunChecks: customChecks, cleanRun: {ignore: {url: [/^\/v1\/:id\/clean$/], message: ['Deprecated:']}}});
+
+  test('custom checks ignored', async ({page}) => {
+    await openCustomChecks(page);
+  });
+});
+
+test.describe('observing what own checks find', () => {
+  test.use({cleanRunChecks: customChecks, cleanRun: {observe: true}});
+
+  test('custom checks observed', async ({page}) => {
+    await openCustomChecks(page);
+  });
+});
+
+/**
+ * Checks whose name has an uppercase letter
+ */
+const misnamedChecks: CleanRunTestOptions['cleanRunChecks'] = Object.fromEntries([['App:price', () => {
+  throw new Error('a check with an invalid name must not be called');
+}]]);
+
+test.describe('checking with an invalid name', () => {
+  test.use({cleanRunChecks: misnamedChecks});
+
+  test('invalid check name', () => {
+    throw new Error('the test has to fail before it starts');
+  });
+});
+
+test.describe('turned off with an invalid name', () => {
+  test.use({cleanRun: false, cleanRunChecks: misnamedChecks});
+
+  test('invalid check turned off', async ({page}) => {
+    await open(page, 'console-error');
+  });
+});
+
+test.describe('checking with a text', () => {
+  // @ts-expect-error -- a config in JavaScript can hold a text
+  test.use({cleanRunChecks: {[priceKind]: 'price'}});
+
+  test('check not a function', () => {
+    throw new Error('the test has to fail before it starts');
+  });
+});
+
+// Both join their secret, as Playwright could print this source: `e2e.mjs` looks for the joined text
+test.describe('checking with a check that throws', () => {
+  test.use({
+    cleanRunChecks: {
+      [priceKind]() {
+        throw new Error(['thrown', 'Secret4a'].join(''));
+      },
+    },
+  });
+
+  test('check that throws', async ({page}) => {
+    await open(page, 'clean');
+  });
+});
+
+test.describe('checking with an async check', () => {
+  test.use({
+    cleanRunChecks: {
+      async [priceKind]() {
+        throw new Error(['rejected', 'Secret5b'].join(''));
+      },
+    },
+  });
+
+  test('check that rejects', async ({page}) => {
+    await open(page, 'clean');
   });
 });
 

@@ -2,6 +2,9 @@ import {
   defineConfig,
 } from '@playwright/test';
 import {
+  customChecks,
+} from './custom-checks';
+import {
   type CleanRunTestOptions,
 } from 'playwright-clean-run';
 
@@ -23,5 +26,7 @@ export default defineConfig<CleanRunTestOptions>({
     // The patterns have to reach the worker as they are
     {name: 'ignoring', grep: /@ignoring/, use: {cleanRun: {ignore: {message: [/^the cart/gi]}}}},
     {name: 'off', grep: /@off/, use: {cleanRun: false}},
+    // The functions have to reach the worker
+    {name: 'checks', grep: /@checks/, use: {cleanRunChecks: customChecks}},
   ],
 });
