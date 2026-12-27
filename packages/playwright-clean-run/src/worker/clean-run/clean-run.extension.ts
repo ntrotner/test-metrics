@@ -22,6 +22,9 @@ import {
   type ObservedRun,
 } from '../../helpers/performance/clean-run-verdict';
 import {
+  parseCustomChecks,
+} from '../../helpers/performance/custom-check';
+import {
   compileIgnoreRules,
 } from '../../helpers/performance/ignore';
 import {
@@ -67,19 +70,29 @@ function reportObserved(entries: readonly CleanRunEntry[], testInfo: TestInfo): 
 
 /**
  * Message the test has to fail with, `undefined` if it may pass. The baseline is only looked at for a run that can be judged,
- * so a test that failed keeps its own error and a run that observed nothing accepts nothing.
+ * so a test that failed keeps its own error and a run that observed nothing accepts nothing. Neither does one with a broken check,
+ * whose findings are incomplete.
  *
  * @param run the run without the baseline and the ignored entries
  * @param settings how to treat the entries
  * @param settings.ignoredCount distinct ignored entries
+ * @param settings.checkFailures lines about broken checks, which `observe` does not soften
  * @param settings.observe whether new entries are only reported, which also leaves the baseline as it is, whatever the environment asks for
  * @param testInfo names the baseline and gets the annotations
  */
-function checkRun(run: Omit<ObservedRun, 'baseline'>, {ignoredCount, observe}: {ignoredCount: number; observe: boolean}, testInfo: TestInfo): string | undefined {
+function checkRun(
+  run: Omit<ObservedRun, 'baseline'>,
+  {ignoredCount, checkFailures, observe}: {ignoredCount: number; checkFailures: readonly string[]; observe: boolean},
+  testInfo: TestInfo,
+): string | undefined {
   const verdict = judgeRun({...run, baseline: []});
   reportIgnored(verdict, ignoredCount, testInfo);
   if (verdict.outcome !== 'clean' && verdict.outcome !== 'new-entries') {
     return describeFailure(verdict);
+  }
+
+  if (checkFailures.length > 0) {
+    return checkFailures.join('\n');
   }
 
   const file = baselinePath({rootDir: testInfo.config.rootDir, titlePath: testInfo.titlePath, projectName: testInfo.project.name});
@@ -101,7 +114,7 @@ function checkRun(run: Omit<ObservedRun, 'baseline'>, {ignoredCount, observe}: {
  * Playwright's `test` whose tests also fail when they pass but their page logged an error, did not catch one,
  * got an HTTP error, failed to send a request or sent the same GET twice at once, unless the baseline of the test accepts it.
  * Combine it with your own with `mergeTests`; the option `cleanRun` ignores entries, enables
- * more kinds of them, only observes them or turns the check off, and the fixture `watchContext` checks contexts the test creates itself.
+ * more kinds of them, only observes them or turns the check off, `cleanRunChecks` adds checks of your own, and the fixture `watchContext` checks contexts the test creates itself.
  *
  * @example
  * import {test} from 'playwright-clean-run';
@@ -112,8 +125,9 @@ function checkRun(run: Omit<ObservedRun, 'baseline'>, {ignoredCount, observe}: {
  */
 export const test: CleanRunTest = base.extend<CleanRunTestOptions & CleanRunTestFixtures>({
   cleanRun: [{}, {option: true}],
+  cleanRunChecks: [{}, {option: true}],
   // The context of the test outlives this fixture, so everything up to the end of the test has arrived when it is judged
-  watchContext: [async ({cleanRun, context, browserName, baseURL}, use, testInfo) => {
+  watchContext: [async ({cleanRun, cleanRunChecks, context, browserName, baseURL}, use, testInfo) => {
     if (cleanRun === false) {
       await use(() => {
         // Nothing is checked, so any context is fine
@@ -125,9 +139,10 @@ export const test: CleanRunTest = base.extend<CleanRunTestOptions & CleanRunTest
     const ignoreEntries = compileIgnoreRules(cleanRun.ignore);
     const extraKinds = parseExtraKinds(cleanRun.extraKinds);
     const observe = parseObserve(cleanRun.observe);
-    const collector = new CleanRunCollector(baseURL, extraKinds);
-    collector.observeContext(context);
+    const checks = parseCustomChecks(cleanRunChecks);
+    const collector = new CleanRunCollector(baseURL, extraKinds, checks);
     try {
+      collector.observeContext(context);
       await use(furtherContext => {
         collector.watchContext(furtherContext);
       });
@@ -140,7 +155,7 @@ export const test: CleanRunTest = base.extend<CleanRunTestOptions & CleanRunTest
         pages: collector.pages,
         requests: collector.requests,
         entries: kept,
-      }, {ignoredCount, observe}, testInfo);
+      }, {ignoredCount, checkFailures: collector.checkFailures, observe}, testInfo);
       if (failure !== undefined) {
         throw new Error(failure);
       }

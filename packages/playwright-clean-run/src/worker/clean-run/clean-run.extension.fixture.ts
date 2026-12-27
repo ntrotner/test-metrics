@@ -11,7 +11,7 @@ import type {
  * Fixture that hands out `watchContext` and checks the test, as Playwright calls it
  */
 type WatchContextFixture = (
-  fixtures: CleanRunTestOptions & {context: BrowserContext; browserName: string; baseURL?: string | undefined},
+  fixtures: Pick<CleanRunTestOptions, 'cleanRun'> & {cleanRunChecks?: unknown} & {context: BrowserContext; browserName: string; baseURL?: string | undefined},
   use: (watchContext: CleanRunTestFixtures['watchContext']) => Promise<void>,
   testInfo: TestInfo,
 ) => Promise<void>;
@@ -27,6 +27,13 @@ class PlaywrightTestFixture {
    */
   public get option(): unknown {
     return this.extension['cleanRun'];
+  }
+
+  /**
+   * Option `cleanRunChecks` of the extension with its settings
+   */
+  public get checksOption(): unknown {
+    return this.extension['cleanRunChecks'];
   }
 
   /**

@@ -52,6 +52,16 @@ describe('Clean run entry helpers', () => {
     it('should reject an unknown kind', () => {
       expect(isAcceptedEntry({kind: 'console-warnings', text: 'careful'})).toBe(false);
     });
+
+    it.each(['shop:price', 'a11y:missing-label', '0:-'])('should accept the custom kind %s, which no check has to report', kind => {
+      expect(isAcceptedEntry({kind, text: 'careful'})).toBe(true);
+    });
+
+    it.each([
+      'shop:', ':price', ':', 'shop:price:', 'shop::price', 'Shop:price', 'shop:pri ce', 'shop:price\n', 'shop_a:price', 'shöp:price', ['shop:price'], null,
+    ])('should reject the kind %j, which is no `namespace:kind`', kind => {
+      expect(isAcceptedEntry({kind, text: 'careful'})).toBe(false);
+    });
   });
 
   describe('parseExtraKinds', () => {

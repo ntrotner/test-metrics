@@ -2,10 +2,15 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import {
   type OptInKind,
 } from '../../helpers/performance/clean-run-entry';
+import {
+  type CleanRunCheck,
+  type CustomCheck,
+} from '../../helpers/performance/custom-check';
 import {
   consoleMessage,
   ContextFixture,
@@ -38,6 +43,22 @@ const unexpectedHost = new Set<OptInKind>(['unexpected-host']);
  * Entry of a request to an origin that is not the one of the app
  */
 const hostEntry = (origin: string) => ({kind: 'unexpected-host', text: origin, url: `${origin}/`});
+
+/**
+ * Collector with the checks that observes one context
+ */
+const collectChecks = (checks: CustomCheck[], baseURL?: string) => {
+  const context = new ContextFixture();
+  const collector = new CleanRunCollector(baseURL, undefined, checks);
+  collector.observeContext(context.context);
+  return {collector, context};
+};
+
+/**
+ * Line of a check that reported something else than a finding
+ */
+const malformedLine = (kind: string) => `The check '${kind}' in \`cleanRunChecks\` reported a finding it cannot use: give either a string \`message\`, `
+  + 'or a string `url` with an optional string `detail`. What it passed is not shown.';
 
 describe('CleanRunCollector', () => {
   it('should record the console errors and no other message', () => {
@@ -508,5 +529,125 @@ describe('CleanRunCollector', () => {
     }
 
     expect(late.eventNames()).toStrictEqual([]);
+  });
+
+  it('should run every check once per context, in key order and after its own listeners are set', () => {
+    const contexts = [new ContextFixture(), new ContextFixture()] as const;
+    const calls: unknown[] = [];
+    const checkNamed = (name: string): CleanRunCheck => context => {
+      calls.push([name, contexts.findIndex(fixture => fixture.context === context), contexts.map(fixture => fixture.listenerCount('weberror'))]);
+    };
+
+    const collector = new CleanRunCollector(undefined, undefined, [{kind: 'shop:b', check: checkNamed('b')}, {kind: 'shop:a', check: checkNamed('a')}]);
+    collector.observeContext(contexts[0].context);
+    collector.watchContext(contexts[0].context);
+    collector.watchContext(contexts[1].context);
+    collector.watchContext(contexts[1].context);
+
+    expect(calls).toStrictEqual([['b', 0, [1, 0]], ['a', 0, [1, 0]], ['b', 1, [1, 1]], ['a', 1, [1, 1]]]);
+  });
+
+  it('should run no check for a context it refuses', () => {
+    const check = vi.fn();
+    const late = new ContextFixture();
+    late.openPages = [new PageFixture()];
+    const collector = new CleanRunCollector(undefined, undefined, [{kind: 'shop:price', check}]);
+
+    expect(() => {
+      collector.watchContext(late.context);
+    }).toThrow('has to be called before a page of the context leaves about:blank');
+    collector.detach();
+    expect(() => {
+      collector.watchContext(new ContextFixture().context);
+    }).toThrow('was called after the test was judged');
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it('should record the findings of a check among the other entries, masked with the origins of the base URL and the page', () => {
+    const {collector, context} = collectChecks([{
+      kind: 'shop:price',
+      check(checked, report) {
+        checked.on('request', request => {
+          const page = request.frame().page();
+          report({message: 'https://app.test/a https://base.test/b Bearer seededToken', page});
+          report({message: 'https://app.test/a https://base.test/b', page: null});
+          report({url: request.url(), detail: 'took password=seededToken', page});
+        });
+      },
+    }], 'https://base.test/');
+    context.emit('console', consoleMessage('broken'));
+    context.emit('request', requestOf('https://app.test/cart?code=seededToken'));
+
+    expect(collector.entries).toStrictEqual([
+      {kind: 'console-error', text: 'broken'},
+      {kind: 'shop:price', text: '/a /b [masked]'},
+      {kind: 'shop:price', text: 'https://app.test/a /b'},
+      {kind: 'shop:price', text: '/cart took password=[masked]', url: '/cart'},
+    ]);
+    expect(collector.checkFailures).toStrictEqual([]);
+    expect(JSON.stringify(collector)).not.toContain('seededToken');
+  });
+
+  it('should count no page and no request for a finding', () => {
+    const {collector: {pages, requests, entries}} = collectChecks([{
+      kind: 'shop:price',
+      check(_context, report) {
+        report({url: 'https://app.test/'});
+      },
+    }]);
+
+    expect({pages, requests, entries: entries.length}).toStrictEqual({pages: 0, requests: 0, entries: 1});
+  });
+
+  it('should list every problem of a check once and sorted, without what it threw or passed, and go on with the others', () => {
+    const {collector, context} = collectChecks([
+      {
+        kind: 'shop:b',
+        check(_context, report) {
+          // @ts-expect-error -- a check in JavaScript can report anything
+          report('seededToken');
+          // @ts-expect-error -- a check in JavaScript can report anything
+          report({message: 'seededToken', url: 'seededToken'});
+          report({
+            get message(): string {
+              throw new Error('seededToken');
+            },
+          });
+          throw new Error('seededToken');
+        },
+      },
+      {
+        kind: 'shop:a',
+        check(_context, report) {
+          report({message: 'No price'});
+        },
+      },
+    ]);
+    collector.watchContext(new ContextFixture().context);
+    context.emit('console', consoleMessage('broken'));
+
+    expect(collector.checkFailures).toStrictEqual([
+      malformedLine('shop:b'),
+      'The check \'shop:b\' in `cleanRunChecks` threw an error. It is not shown, as it may hold data of the page.',
+    ]);
+    expect(collector.entries.map(entry => entry.text)).toStrictEqual(['No price', 'No price', 'broken']);
+    expect(JSON.stringify(collector)).not.toContain('seededToken');
+  });
+
+  it('should ignore what a check reports after it detached, also a malformed finding', () => {
+    let leaked: Parameters<CleanRunCheck>[1] = () => {};
+    const {collector} = collectChecks([{
+      kind: 'shop:price',
+      check(_context, report) {
+        leaked = report;
+      },
+    }]);
+    leaked({message: 'in time'});
+    collector.detach();
+    leaked({message: 'too late'});
+    // @ts-expect-error -- a check in JavaScript can report anything
+    leaked({});
+
+    expect({entries: collector.entries, failures: collector.checkFailures}).toStrictEqual({entries: [{kind: 'shop:price', text: 'in time'}], failures: []});
   });
 });

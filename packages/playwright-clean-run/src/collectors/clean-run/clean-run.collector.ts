@@ -10,8 +10,15 @@ import type {
 import {
   type CleanRunEntry,
   type CleanRunEntryKind,
+  type CustomKind,
   type OptInKind,
 } from '../../helpers/performance/clean-run-entry';
+import {
+  customEntry,
+  describeMalformed,
+  runCustomCheck,
+  type CustomCheck,
+} from '../../helpers/performance/custom-check';
 import {
   maskMessage,
   maskOrigin,
@@ -66,12 +73,17 @@ export class CleanRunCollector {
    * Raw origins of the documents the main frames of all pages loaded, empty unless `unexpected-host` is enabled
    */
   private readonly documentOrigins = new Set<string>();
+  /**
+   * Lines about the checks that are broken, which hold nothing of what they threw or reported
+   */
+  private readonly brokenChecks = new Set<string>();
 
   /**
    * @param baseURL base URL of the test, whose origin is the app
    * @param extraKinds opt-in kinds to record as well
+   * @param checks checks of the user, called for every context it observes
    */
-  constructor(baseURL: string | undefined, private readonly extraKinds: ReadonlySet<OptInKind> = new Set()) {
+  constructor(baseURL: string | undefined, private readonly extraKinds: ReadonlySet<OptInKind> = new Set(), private readonly checks: readonly CustomCheck[] = []) {
     this.baseOrigin = this.originOf(baseURL);
   }
 
@@ -96,6 +108,13 @@ export class CleanRunCollector {
   }
 
   /**
+   * Sorted lines about the checks that are broken, which the test has to fail with. A test could catch an error, so none is thrown.
+   */
+  public get checkFailures(): readonly string[] {
+    return [...this.brokenChecks].toSorted();
+  }
+
+  /**
    * Record from now on, until the context closes or the collector detaches; a context it already records stays as it is
    *
    * @param context browser context of the test
@@ -117,6 +136,7 @@ export class CleanRunCollector {
     }
 
     this.setListeners(context, 'on');
+    this.runChecks(context);
   }
 
   /**
@@ -231,6 +251,41 @@ export class CleanRunCollector {
     context[method]('requestfailed', this.onRequestFailed);
     context[method]('console', this.onConsole);
     context[method]('weberror', this.onWebError);
+  }
+
+  /**
+   * Call every check of the user for a context, whether another one is broken or not
+   *
+   * @param context browser context it records from now on
+   */
+  private runChecks(context: BrowserContext): void {
+    for (const custom of this.checks) {
+      const failure = runCustomCheck(custom, context, finding => {
+        this.recordFinding(custom.kind, finding);
+      });
+      if (failure !== undefined) {
+        this.brokenChecks.add(failure);
+      }
+    }
+  }
+
+  /**
+   * Add the masked entry of a finding. Never throws, as Playwright would print the error of a listener with the finding.
+   *
+   * @param kind name of the check that reports it
+   * @param finding what the check reports, which may be anything
+   */
+  private recordFinding(kind: CustomKind, finding: unknown): void {
+    if (this.isDetached) {
+      return;
+    }
+
+    try {
+      this.recorded.push(customEntry(kind, finding, page => this.appOrigins(page)));
+    } catch {
+      // The test fails with this line instead of the error, which may hold a secret
+      this.brokenChecks.add(describeMalformed(kind));
+    }
   }
 
   /**
