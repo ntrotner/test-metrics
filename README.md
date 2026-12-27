@@ -34,7 +34,7 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
 |---------|-----------|-------------|
 | [`playwright-performance-reporter`](packages/playwright-performance-reporter/) | [npm](https://www.npmjs.com/package/playwright-performance-reporter) | The Playwright reporter, the `./worker` entry point for multiple workers and the fixture mode, the `playwright-performance-reporter merge` command for sharded runs, the public API and the [JSON Schemas](#json-schemas) of its JSON reports. Documented [below](#playwright-performance-reporter). |
 | [`playwright-heap-analysis`](packages/playwright-heap-analysis/) | not released yet | `expectNoRetainedObjects`, which fails a plain Playwright test when repeating a flow piles up objects of a class or detached DOM nodes. Needs no reporter and no debugging port. Documented in its [own README](packages/playwright-heap-analysis/README.md). |
-| [`playwright-clean-run`](packages/playwright-clean-run/) | not released yet | A Playwright `test` that also fails when it passes but its page produced a console or page error, an HTTP error, a failed request or a concurrent duplicate GET that is not in its committed baseline. Needs no reporter and no debugging port. Documented in its [own README](packages/playwright-clean-run/README.md). |
+| [`playwright-clean-run`](packages/playwright-clean-run/) | not released yet | A Playwright `test` that also fails when it passes but its page produced console or page errors, HTTP errors, failed requests, concurrent duplicate GETs and, opted in, console warnings and requests to other origins, or what your own checks (`cleanRunChecks`) report, that are not in its committed baseline. Needs no reporter and no debugging port. Documented in its [own README](packages/playwright-clean-run/README.md). |
 | [`@test-metrics/core`](packages/core/) | private | Types and helpers shared by all packages, including the parser of heap snapshots. Imports neither Playwright nor the DevTools protocol. |
 | [`@test-metrics/metrics-engine`](packages/metrics-engine/) | private | Browser clients, metric observers and plugins that measure via the Chrome DevTools Protocol, and the `Options` of the reporter. |
 | [`@test-metrics/presenters`](packages/presenters/) | private | Presenters that write the collected metrics as JSON, Markdown and HTML reports. |
@@ -1873,10 +1873,10 @@ packages/
     lib/                          # build output (tsdown)
   playwright-clean-run/
     README.md, LICENSE            # the documentation of the package and its license, published with lib/
-    src/index.ts                  # public exports: test, CleanRunOptions, CleanRunTestOptions
-    src/worker/clean-run/         # clean-run.extension.ts: the option `cleanRun` and the auto fixture that judges a test once it has ended
-    src/collectors/clean-run/     # clean-run.collector.ts: records what the pages of a context do wrong, masked on arrival
-    src/helpers/performance/      # mask (URLs and messages without secrets and ids), clean-run-entry (sort, dedupe, guard), clean-run-verdict (judge a run, describe the failure), ignore (check and apply the patterns)
+    src/index.ts                  # public exports: test, CleanRunCheck, CleanRunOptions, CleanRunTestOptions
+    src/worker/clean-run/         # clean-run.extension.ts: the options `cleanRun` and `cleanRunChecks` and the auto fixture `watchContext`, which judges a test once it has ended
+    src/collectors/clean-run/     # clean-run.collector.ts: records what the pages of the watched contexts do wrong, masked on arrival, and calls the custom checks for each context
+    src/helpers/performance/      # mask (URLs and messages without secrets and ids), clean-run-entry (sort, dedupe, guard), clean-run-verdict (judge a run, describe the failure or what was only observed, check `observe`), ignore (check and apply the patterns), custom-check (check `cleanRunChecks`, call a check, turn its finding into a masked entry)
     src/helpers/platform/         # baseline (path, update mode, read, write and delete)
     e2e/                          # e2e.mjs runs clean-run.spec.ts, then accept*.spec.ts several times, on pages/ against the tarball; check-results.mjs judges the tests, check-baselines.mjs the baselines they leave; tsconfig.json only serves the type-aware rules of xo
     lib/                          # build output (tsdown)

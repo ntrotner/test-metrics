@@ -15,7 +15,9 @@ import {
 } from './retention-verdict.consts';
 import {
   type RetainedObjects,
+  type RetentionAllowances,
   type RetentionContext,
+  type RetentionLimits,
   type RetentionViolation,
 } from './retention-verdict.interfaces';
 
@@ -76,6 +78,22 @@ export function checkRepetitions(repetitions: number): void {
 }
 
 /**
+ * Reject an allowance that would tolerate everything or nothing for no reason, e.g. `NaN`, also for a class that never shows up
+ *
+ * @param allow growth to tolerate
+ */
+export function checkAllowances(allow: RetentionAllowances | undefined): void {
+  const {classes = {}, detachedNodes = 0} = allow ?? {};
+  const allowances = Object.entries(classes).map(([className, allowed]) => ({option: `classes[${JSON.stringify(className)}]`, allowed}));
+
+  for (const {option, allowed} of [...allowances, {option: 'detachedNodes', allowed: detachedNodes}]) {
+    if (!Number.isSafeInteger(allowed) || allowed < 0) {
+      throw new RangeError(`allow.${option} must be a non-negative integer, got ${allowed}`);
+    }
+  }
+}
+
+/**
  * What a violation is called in the message
  *
  * @param violation class or detached nodes that grew
@@ -85,22 +103,27 @@ function violationName(violation: RetentionViolation): string {
 }
 
 /**
- * Everything that grew by at least one object per repetition, the largest growth first
+ * Everything that grew by at least one object per repetition and by more than allowed, the largest growth first
  *
  * @param before counts of the snapshot before the repetitions
  * @param after counts of the snapshot after them
- * @param repetitions how often the flow ran in between
+ * @param limits how often the flow ran in between, and the growth to tolerate
  */
-export function findRetentionViolations(before: RetainedObjects, after: RetainedObjects, repetitions: number): RetentionViolation[] {
+export function findRetentionViolations(before: RetainedObjects, after: RetainedObjects, {repetitions, allow}: RetentionLimits): RetentionViolation[] {
   checkRepetitions(repetitions);
+  checkAllowances(allow);
 
+  // A map, as reading the record itself would find `constructor` and other inherited members
+  const allowedClasses = new Map(Object.entries(allow?.classes ?? {}));
   const violations: RetentionViolation[] = [...after.classes].map(([className, count]) => ({
-    kind: 'class', className, count, growth: count - (before.classes.get(className) ?? 0),
+    kind: 'class', className, count, growth: count - (before.classes.get(className) ?? 0), allowed: allowedClasses.get(className) ?? 0,
   }));
-  violations.push({kind: 'detached', count: after.detachedNodes, growth: after.detachedNodes - before.detachedNodes});
+  violations.push({
+    kind: 'detached', count: after.detachedNodes, growth: after.detachedNodes - before.detachedNodes, allowed: allow?.detachedNodes ?? 0,
+  });
 
   return violations
-    .filter(({growth}) => growth >= repetitions)
+    .filter(({growth, allowed}) => growth >= repetitions && growth > allowed * repetitions)
     .toSorted((a, b) => b.growth - a.growth || violationName(a).localeCompare(violationName(b), 'en'));
 }
 
@@ -114,7 +137,8 @@ export function formatRetentionViolations(violations: RetentionViolation[], {rep
   return [
     ...violations.map(violation => {
       const perRepetition = Number((violation.growth / repetitions).toFixed(growthDecimals));
-      return `${violationName(violation)}: ${violation.count} retained, +${violation.growth} over ${repetitions} repetitions (+${perRepetition} per repetition)`;
+      const allowance = violation.allowed > 0 ? `, allowed ${violation.allowed}` : '';
+      return `${violationName(violation)}: ${violation.count} retained, +${violation.growth} over ${repetitions} repetitions (+${perRepetition} per repetition${allowance})`;
     }),
     `Snapshot before: ${before}`,
     `Snapshot after: ${after}`,

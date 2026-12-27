@@ -2,7 +2,15 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
+import {
+  type OptInKind,
+} from '../../helpers/performance/clean-run-entry';
+import {
+  type CleanRunCheck,
+  type CustomCheck,
+} from '../../helpers/performance/custom-check';
 import {
   consoleMessage,
   ContextFixture,
@@ -18,9 +26,9 @@ import {
 /**
  * Collector that observes the context, which emits the events
  */
-const collect = (events: Array<[string, unknown]>, baseURL?: string) => {
+const collect = (events: Array<[string, unknown]>, baseURL?: string, extraKinds?: ReadonlySet<OptInKind>) => {
   const context = new ContextFixture();
-  const collector = new CleanRunCollector(baseURL);
+  const collector = new CleanRunCollector(baseURL, extraKinds);
   collector.observeContext(context.context);
   for (const [name, event] of events) {
     context.emit(name, event);
@@ -28,6 +36,29 @@ const collect = (events: Array<[string, unknown]>, baseURL?: string) => {
 
   return collector;
 };
+
+const unexpectedHost = new Set<OptInKind>(['unexpected-host']);
+
+/**
+ * Entry of a request to an origin that is not the one of the app
+ */
+const hostEntry = (origin: string) => ({kind: 'unexpected-host', text: origin, url: `${origin}/`});
+
+/**
+ * Collector with the checks that observes one context
+ */
+const collectChecks = (checks: CustomCheck[], baseURL?: string) => {
+  const context = new ContextFixture();
+  const collector = new CleanRunCollector(baseURL, undefined, checks);
+  collector.observeContext(context.context);
+  return {collector, context};
+};
+
+/**
+ * Line of a check that reported something else than a finding
+ */
+const malformedLine = (kind: string) => `The check '${kind}' in \`cleanRunChecks\` reported a finding it cannot use: give either a string \`message\`, `
+  + 'or a string `url` with an optional string `detail`. What it passed is not shown.';
 
 describe('CleanRunCollector', () => {
   it('should record the console errors and no other message', () => {
@@ -49,6 +80,18 @@ describe('CleanRunCollector', () => {
     ]);
 
     expect(entries.map(entry => entry.text)).toStrictEqual([text, 'Refused to load']);
+  });
+
+  it('should record the masked warnings of the page if they are enabled, but not those Chrome prints itself', () => {
+    const collector = collect([
+      ['console', consoleMessage('sent Bearer seededToken', {type: 'warning'})],
+      ['console', consoleMessage('[Violation] Added non-passive event listener', {type: 'warning', argumentCount: 0})],
+      ['console', consoleMessage('hello', {type: 'log'})],
+      ['console', consoleMessage('broken')],
+    ], undefined, new Set<OptInKind>(['console-warning']));
+
+    expect(collector.entries).toStrictEqual([{kind: 'console-warning', text: 'sent [masked]'}, {kind: 'console-error', text: 'broken'}]);
+    expect(JSON.stringify(collector)).not.toContain('seededToken');
   });
 
   it('should record uncaught errors without their stack', () => {
@@ -300,5 +343,311 @@ describe('CleanRunCollector', () => {
     ]);
 
     expect(entries).toStrictEqual([]);
+  });
+
+  it('should record no unexpected host by default', () => {
+    const {entries} = collect([['request', requestOf('https://ads.test/pixel')]], 'https://base.test');
+
+    expect(entries).toStrictEqual([]);
+  });
+
+  it('should record the masked origin of every request to another host than the base URL, once per origin', () => {
+    const collector = collect([
+      'https://base.test/cart', 'https://ads.test/pixel?code=seededToken', 'https://ads.test/other', 'https://ann:seededToken@3f2a1b9c4d.cdn.test:8443/a',
+    ].map(url => ['request', requestOf(url)]), 'https://base.test/shop/', unexpectedHost);
+
+    expect(collector.entries).toStrictEqual([hostEntry('https://ads.test'), hostEntry('https://:id.cdn.test:8443')]);
+    expect(JSON.stringify(collector)).not.toContain('seededToken');
+  });
+
+  it('should skip requests that go to no host', () => {
+    const urls = ['data:text/plain,a', 'blob:https://ads.test/0b8f4c1e-93d2-4f5a-8c77-1d2e3f4a5b6c', 'file:///home/a.html', 'about:blank', 'no url'];
+    const {entries} = collect(urls.map(url => ['request', requestOf(url)]), undefined, unexpectedHost);
+
+    expect(entries).toStrictEqual([]);
+  });
+
+  it('should record every requested origin if no page has one', () => {
+    const {entries} = collect([
+      ['page', new PageFixture('about:blank')],
+      ['request', requestOf('https://ads.test/a', {hasFrame: false})],
+      ['request', requestOf('http://cdn.test/a')],
+    ], undefined, unexpectedHost);
+
+    expect(entries).toStrictEqual([hostEntry('https://ads.test'), hostEntry('http://cdn.test')]);
+  });
+
+  it('should take every document of a main frame for the app, also one requested before it loads or left since', () => {
+    const page = new PageFixture('about:blank');
+    const context = new ContextFixture();
+    context.openPages = [page];
+    const collector = new CleanRunCollector(undefined, unexpectedHost);
+    collector.observeContext(context.context);
+    const urls = ['https://app.test/', 'https://login.test/'];
+    for (const url of urls) {
+      context.emit('request', requestOf(url, {frame: page.main, navigation: true}));
+    }
+
+    const beforeCommit = collector.entries;
+    for (const url of urls) {
+      page.address = url;
+      page.emit('framenavigated', page.main);
+    }
+
+    expect({beforeCommit, entries: collector.entries}).toStrictEqual({beforeCommit: [hostEntry('https://app.test'), hostEntry('https://login.test')], entries: []});
+  });
+
+  it('should take a popup that has its document already for the app', () => {
+    const {entries} = collect([
+      ['request', requestOf('https://pay.test/', {hasFrame: false, navigation: true})],
+      ['page', new PageFixture('https://pay.test/')],
+    ], 'https://base.test', unexpectedHost);
+
+    expect(entries).toStrictEqual([]);
+  });
+
+  it('should record the origins of iframes and of redirects, which are not the app', () => {
+    const page = new PageFixture();
+    const context = new ContextFixture();
+    const collector = new CleanRunCollector(undefined, unexpectedHost);
+    collector.observeContext(context.context);
+    context.emit('page', page);
+    context.emit('request', requestOf('https://frame.test/', {frame: page.child, navigation: true}));
+    page.childAddress = 'https://frame.test/';
+    page.emit('framenavigated', page.child);
+    context.emit('request', requestOf('https://hop.test/', {frame: page.main, navigation: true}));
+    page.emit('framenavigated', page.main);
+
+    expect(collector.entries).toStrictEqual([hostEntry('https://frame.test'), hostEntry('https://hop.test')]);
+  });
+
+  it('should leave the entries of the other kinds as they are and return the same ones on every read', () => {
+    const page = new PageFixture('https://login.test/');
+    const context = new ContextFixture();
+    const collector = new CleanRunCollector(undefined, unexpectedHost);
+    collector.observeContext(context.context);
+    context.emit('page', page);
+    page.address = 'https://app.test/';
+    page.emit('framenavigated', page.main);
+    context.emit('request', requestOf('https://login.test/a', {frame: page.main}));
+    context.emit('request', requestOf('https://ads.test/a', {frame: page.main}));
+    context.emit('response', responseTo(requestOf('https://login.test/a', {frame: page.main}), 404));
+    const first = collector.entries;
+
+    expect(first).toStrictEqual([
+      {kind: 'http-error', text: 'GET https://login.test/a 404', url: 'https://login.test/a'},
+      hostEntry('https://ads.test'),
+    ]);
+    expect(collector.entries).toStrictEqual(first);
+  });
+
+  it('should count a context once that is watched twice or observed already, and take no GET for its own duplicate', () => {
+    const observed = new ContextFixture();
+    const watched = new ContextFixture();
+    watched.openPages = [new PageFixture('about:blank')];
+    const collector = new CleanRunCollector(undefined);
+    collector.observeContext(observed.context);
+    collector.watchContext(observed.context);
+    collector.watchContext(watched.context);
+    collector.watchContext(watched.context);
+    for (const context of [observed, watched]) {
+      const page = new PageFixture();
+      context.emit('page', page);
+      context.emit('request', requestOf('https://app.test/api', {frame: page.main}));
+    }
+
+    const {pages, requests, entries} = collector;
+
+    expect({pages, requests, entries}).toStrictEqual({pages: 3, requests: 2, entries: []});
+  });
+
+  it('should refuse a further context whose page left about:blank, without its URL, and listen to nothing of it', () => {
+    const late = new ContextFixture();
+    const page = new PageFixture('https://app.test/reset?code=seededToken');
+    late.openPages = [new PageFixture('about:blank'), page];
+    const collector = new CleanRunCollector(undefined);
+
+    expect(() => {
+      collector.watchContext(late.context);
+    }).toThrow(new Error('watchContext() of playwright-clean-run has to be called before a page of the context leaves about:blank, as what happened before is lost. '
+      + 'Call it right after browser.newContext().'));
+    expect({pages: collector.pages, listeners: [...late.eventNames(), ...page.eventNames()]}).toStrictEqual({pages: 0, listeners: []});
+  });
+
+  it('should watch a context again after its page left about:blank', () => {
+    const watched = new ContextFixture();
+    const collector = new CleanRunCollector(undefined);
+    collector.watchContext(watched.context);
+    watched.openPages = [new PageFixture()];
+
+    expect(() => {
+      collector.watchContext(watched.context);
+    }).not.toThrow();
+  });
+
+  it('should remove its listeners from every context and page when it detaches, but none of the test', () => {
+    const observed = new ContextFixture();
+    const watched = new ContextFixture();
+    const pages = [new PageFixture('about:blank'), new PageFixture()] as const;
+    observed.openPages = [pages[0]];
+    const collector = new CleanRunCollector(undefined);
+    collector.observeContext(observed.context);
+    collector.watchContext(watched.context);
+    watched.emit('page', pages[1]);
+    const ownListener = () => {};
+    watched.on('request', ownListener);
+    pages[1].on('framenavigated', ownListener);
+
+    collector.detach();
+    collector.detach();
+
+    expect({
+      observed: observed.eventNames(),
+      watched: watched.eventNames().map(name => [name, watched.listeners(name)]),
+      pages: pages.map(page => page.listeners('framenavigated')),
+    }).toStrictEqual({observed: [], watched: [['request', [ownListener]]], pages: [[], [ownListener]]});
+  });
+
+  it('should keep what it recorded when it detaches and refuse any context from then on', () => {
+    const context = new ContextFixture();
+    const collector = new CleanRunCollector(undefined);
+    collector.observeContext(context.context);
+    context.emit('page', new PageFixture());
+    context.emit('request', requestOf('https://app.test/a'));
+    context.emit('console', consoleMessage('broken'));
+    collector.detach();
+    context.emit('console', consoleMessage('too late'));
+    const late = new ContextFixture();
+    late.openPages = [new PageFixture()];
+    const {pages, requests, entries} = collector;
+
+    expect({pages, requests, entries}).toStrictEqual({pages: 1, requests: 1, entries: [{kind: 'console-error', text: 'broken'}]});
+    for (const refused of [context, late, new ContextFixture()]) {
+      expect(() => {
+        collector.watchContext(refused.context);
+      }).toThrow(new Error('watchContext() of playwright-clean-run was called after the test was judged. Call it during the test whose context it is.'));
+    }
+
+    expect(late.eventNames()).toStrictEqual([]);
+  });
+
+  it('should run every check once per context, in key order and after its own listeners are set', () => {
+    const contexts = [new ContextFixture(), new ContextFixture()] as const;
+    const calls: unknown[] = [];
+    const checkNamed = (name: string): CleanRunCheck => context => {
+      calls.push([name, contexts.findIndex(fixture => fixture.context === context), contexts.map(fixture => fixture.listenerCount('weberror'))]);
+    };
+
+    const collector = new CleanRunCollector(undefined, undefined, [{kind: 'shop:b', check: checkNamed('b')}, {kind: 'shop:a', check: checkNamed('a')}]);
+    collector.observeContext(contexts[0].context);
+    collector.watchContext(contexts[0].context);
+    collector.watchContext(contexts[1].context);
+    collector.watchContext(contexts[1].context);
+
+    expect(calls).toStrictEqual([['b', 0, [1, 0]], ['a', 0, [1, 0]], ['b', 1, [1, 1]], ['a', 1, [1, 1]]]);
+  });
+
+  it('should run no check for a context it refuses', () => {
+    const check = vi.fn();
+    const late = new ContextFixture();
+    late.openPages = [new PageFixture()];
+    const collector = new CleanRunCollector(undefined, undefined, [{kind: 'shop:price', check}]);
+
+    expect(() => {
+      collector.watchContext(late.context);
+    }).toThrow('has to be called before a page of the context leaves about:blank');
+    collector.detach();
+    expect(() => {
+      collector.watchContext(new ContextFixture().context);
+    }).toThrow('was called after the test was judged');
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it('should record the findings of a check among the other entries, masked with the origins of the base URL and the page', () => {
+    const {collector, context} = collectChecks([{
+      kind: 'shop:price',
+      check(checked, report) {
+        checked.on('request', request => {
+          const page = request.frame().page();
+          report({message: 'https://app.test/a https://base.test/b Bearer seededToken', page});
+          report({message: 'https://app.test/a https://base.test/b', page: null});
+          report({url: request.url(), detail: 'took password=seededToken', page});
+        });
+      },
+    }], 'https://base.test/');
+    context.emit('console', consoleMessage('broken'));
+    context.emit('request', requestOf('https://app.test/cart?code=seededToken'));
+
+    expect(collector.entries).toStrictEqual([
+      {kind: 'console-error', text: 'broken'},
+      {kind: 'shop:price', text: '/a /b [masked]'},
+      {kind: 'shop:price', text: 'https://app.test/a /b'},
+      {kind: 'shop:price', text: '/cart took password=[masked]', url: '/cart'},
+    ]);
+    expect(collector.checkFailures).toStrictEqual([]);
+    expect(JSON.stringify(collector)).not.toContain('seededToken');
+  });
+
+  it('should count no page and no request for a finding', () => {
+    const {collector: {pages, requests, entries}} = collectChecks([{
+      kind: 'shop:price',
+      check(_context, report) {
+        report({url: 'https://app.test/'});
+      },
+    }]);
+
+    expect({pages, requests, entries: entries.length}).toStrictEqual({pages: 0, requests: 0, entries: 1});
+  });
+
+  it('should list every problem of a check once and sorted, without what it threw or passed, and go on with the others', () => {
+    const {collector, context} = collectChecks([
+      {
+        kind: 'shop:b',
+        check(_context, report) {
+          // @ts-expect-error -- a check in JavaScript can report anything
+          report('seededToken');
+          // @ts-expect-error -- a check in JavaScript can report anything
+          report({message: 'seededToken', url: 'seededToken'});
+          report({
+            get message(): string {
+              throw new Error('seededToken');
+            },
+          });
+          throw new Error('seededToken');
+        },
+      },
+      {
+        kind: 'shop:a',
+        check(_context, report) {
+          report({message: 'No price'});
+        },
+      },
+    ]);
+    collector.watchContext(new ContextFixture().context);
+    context.emit('console', consoleMessage('broken'));
+
+    expect(collector.checkFailures).toStrictEqual([
+      malformedLine('shop:b'),
+      'The check \'shop:b\' in `cleanRunChecks` threw an error. It is not shown, as it may hold data of the page.',
+    ]);
+    expect(collector.entries.map(entry => entry.text)).toStrictEqual(['No price', 'No price', 'broken']);
+    expect(JSON.stringify(collector)).not.toContain('seededToken');
+  });
+
+  it('should ignore what a check reports after it detached, also a malformed finding', () => {
+    let leaked: Parameters<CleanRunCheck>[1] = () => {};
+    const {collector} = collectChecks([{
+      kind: 'shop:price',
+      check(_context, report) {
+        leaked = report;
+      },
+    }]);
+    leaked({message: 'in time'});
+    collector.detach();
+    leaked({message: 'too late'});
+    // @ts-expect-error -- a check in JavaScript can report anything
+    leaked({});
+
+    expect({entries: collector.entries, failures: collector.checkFailures}).toStrictEqual({entries: [{kind: 'shop:price', text: 'in time'}], failures: []});
   });
 });

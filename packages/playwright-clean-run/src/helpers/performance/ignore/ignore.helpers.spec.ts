@@ -46,6 +46,13 @@ describe('compileIgnoreRules', () => {
     expect(compileIgnoreRules({url: ['GET', '404', 'net::']})(entries)).toStrictEqual({kept: entries, ignoredCount: 0});
   });
 
+  it('should ignore an unexpected host by its URL, not by its text', () => {
+    const unexpectedHost: CleanRunEntry = {kind: 'unexpected-host', text: 'https://ads.test', url: 'https://ads.test/'};
+
+    expect(compileIgnoreRules({url: ['https://ads.test/']})([unexpectedHost])).toStrictEqual({kept: [], ignoredCount: 1});
+    expect(compileIgnoreRules({message: ['ads.test']})([unexpectedHost])).toStrictEqual({kept: [unexpectedHost], ignoredCount: 0});
+  });
+
   it('should count equal entries once', () => {
     const ignore = compileIgnoreRules({url: ['/cart']});
 

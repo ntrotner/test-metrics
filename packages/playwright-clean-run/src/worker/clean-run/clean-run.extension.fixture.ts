@@ -3,15 +3,16 @@ import type {
   TestInfo,
 } from '@playwright/test';
 import type {
+  CleanRunTestFixtures,
   CleanRunTestOptions,
 } from './clean-run.interfaces';
 
 /**
- * Fixture that checks a test, as Playwright calls it
+ * Fixture that hands out `watchContext` and checks the test, as Playwright calls it
  */
-type CleanRunCheck = (
-  fixtures: CleanRunTestOptions & {context: BrowserContext; browserName: string; baseURL?: string | undefined},
-  use: () => Promise<void>,
+type WatchContextFixture = (
+  fixtures: Pick<CleanRunTestOptions, 'cleanRun'> & {cleanRunChecks?: unknown} & {context: BrowserContext; browserName: string; baseURL?: string | undefined},
+  use: (watchContext: CleanRunTestFixtures['watchContext']) => Promise<void>,
   testInfo: TestInfo,
 ) => Promise<void>;
 
@@ -29,10 +30,17 @@ class PlaywrightTestFixture {
   }
 
   /**
-   * Check of the extension with its settings
+   * Option `cleanRunChecks` of the extension with its settings
    */
-  public get check(): [CleanRunCheck, {auto: boolean}] {
-    return this.extension['cleanRunCheck'] as [CleanRunCheck, {auto: boolean}];
+  public get checksOption(): unknown {
+    return this.extension['cleanRunChecks'];
+  }
+
+  /**
+   * Fixture `watchContext` of the extension with its settings
+   */
+  public get watchContext(): [WatchContextFixture, {auto: boolean}] {
+    return this.extension['watchContext'] as [WatchContextFixture, {auto: boolean}];
   }
 
   /**

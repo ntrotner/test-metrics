@@ -4,21 +4,36 @@ import type {
   Frame,
   Page,
   Request,
+  Response,
+  WebError,
 } from '@playwright/test';
 import {
   type CleanRunEntry,
   type CleanRunEntryKind,
+  type CustomKind,
+  type OptInKind,
 } from '../../helpers/performance/clean-run-entry';
 import {
+  customEntry,
+  describeMalformed,
+  runCustomCheck,
+  type CustomCheck,
+} from '../../helpers/performance/custom-check';
+import {
   maskMessage,
+  maskOrigin,
   maskUrl,
 } from '../../helpers/performance/mask';
 import {
   abortedError,
+  blankUrl,
   chromeErrorPattern,
   chromeNetworkMessage,
   fetchTypes,
   firstErrorStatus,
+  httpUrlPattern,
+  judgedWatchMessage,
+  lateWatchMessage,
   unreadablePlaceholder,
 } from './clean-run.consts';
 import {
@@ -26,12 +41,21 @@ import {
 } from './clean-run.interfaces';
 
 /**
- * Records what the pages of a context do wrong, popups included. Masks every message on arrival, so it never holds a raw one.
+ * Records what the pages of the contexts of a test do wrong, popups included. Masks every message on arrival, so it never holds a raw one.
+ * The origins that tell an unexpected host stay raw, but are only compared; the entry of one is masked when it is read.
  */
 export class CleanRunCollector {
-  public readonly entries: CleanRunEntry[] = [];
-  public pages = 0;
   public requests = 0;
+  private isDetached = false;
+  private readonly recorded: CleanRunEntry[] = [];
+  /**
+   * Contexts it records, closed ones included
+   */
+  private readonly contexts = new Set<BrowserContext>();
+  /**
+   * Pages of all contexts, closed ones included
+   */
+  private readonly observedPages = new Set<Page>();
   private readonly baseOrigin: string | undefined;
   /**
    * `fetch` and XHR GETs without a response yet, whose raw URLs are only compared
@@ -41,56 +65,227 @@ export class CleanRunCollector {
    * Frames that got the response of a new document, but did not switch to it yet
    */
   private readonly loadingFrames = new Set<Frame>();
+  /**
+   * Raw origins of the requests over HTTP, empty unless `unexpected-host` is enabled
+   */
+  private readonly requestedOrigins = new Set<string>();
+  /**
+   * Raw origins of the documents the main frames of all pages loaded, empty unless `unexpected-host` is enabled
+   */
+  private readonly documentOrigins = new Set<string>();
+  /**
+   * Lines about the checks that are broken, which hold nothing of what they threw or reported
+   */
+  private readonly brokenChecks = new Set<string>();
 
-  constructor(baseURL: string | undefined) {
+  /**
+   * @param baseURL base URL of the test, whose origin is the app
+   * @param extraKinds opt-in kinds to record as well
+   * @param checks checks of the user, called for every context it observes
+   */
+  constructor(baseURL: string | undefined, private readonly extraKinds: ReadonlySet<OptInKind> = new Set(), private readonly checks: readonly CustomCheck[] = []) {
     this.baseOrigin = this.originOf(baseURL);
   }
 
   /**
-   * Record from now on, until the context closes
+   * Number of pages of all contexts so far
+   */
+  public get pages(): number {
+    return this.observedPages.size;
+  }
+
+  /**
+   * What went wrong so far. The unexpected hosts are judged on every read, as a page may load a document of an origin after the first request to it.
+   */
+  public get entries(): CleanRunEntry[] {
+    const unexpectedHosts = [...this.requestedOrigins]
+      .filter(origin => origin !== this.baseOrigin && !this.documentOrigins.has(origin))
+      .map((origin): CleanRunEntry => {
+        const text = maskOrigin(origin);
+        return {kind: 'unexpected-host', text, url: `${text}/`};
+      });
+    return [...this.recorded, ...unexpectedHosts];
+  }
+
+  /**
+   * Sorted lines about the checks that are broken, which the test has to fail with. A test could catch an error, so none is thrown.
+   */
+  public get checkFailures(): readonly string[] {
+    return [...this.brokenChecks].toSorted();
+  }
+
+  /**
+   * Record from now on, until the context closes or the collector detaches; a context it already records stays as it is
    *
    * @param context browser context of the test
+   * @throws if the collector is detached
    */
   public observeContext(context: BrowserContext): void {
+    if (this.isDetached) {
+      throw new Error(judgedWatchMessage);
+    }
+
+    if (this.contexts.has(context)) {
+      return;
+    }
+
+    this.contexts.add(context);
     // A persistent context has a page from the start
     for (const page of context.pages()) {
       this.observePage(page);
     }
 
-    context.on('page', page => {
-      this.observePage(page);
-    });
-    context.on('request', request => {
-      this.requests++;
-      this.trackGet(request);
-    });
-    context.on('requestfinished', request => {
-      this.pendingGets.delete(request);
-    });
-    context.on('response', response => {
-      this.endPending(response.request());
-      if (response.status() >= firstErrorStatus) {
-        this.recordRequest('http-error', response.request(), String(response.status()));
-      }
-    });
-    context.on('requestfailed', request => {
-      const errorText = request.failure()?.errorText ?? '';
-      if (errorText === abortedError) {
-        this.takeBackDuplicates(request);
-      } else {
-        this.recordRequest('request-failed', request, chromeErrorPattern.test(errorText) ? errorText : maskMessage(errorText, []));
-      }
+    this.setListeners(context, 'on');
+    this.runChecks(context);
+  }
 
-      this.pendingGets.delete(request);
-    });
-    context.on('console', message => {
-      if (message.type() === 'error' && !this.isPrintedByChrome(message)) {
-        this.record('console-error', message.page() ?? undefined, () => message.text());
+  /**
+   * Record a further context like the one of the test. It has to be new, as what its pages did before is lost.
+   *
+   * @param context browser context the test created
+   * @throws if a page of a context it does not record yet left `about:blank`, or if the collector is detached
+   */
+  public watchContext(context: BrowserContext): void {
+    if (!this.isDetached && !this.contexts.has(context) && context.pages().some(page => page.mainFrame().url() !== blankUrl)) {
+      throw new Error(lateWatchMessage);
+    }
+
+    this.observeContext(context);
+  }
+
+  /**
+   * Stop recording and remove every listener it added, also from closed contexts. What it recorded stays readable.
+   */
+  public detach(): void {
+    this.isDetached = true;
+    for (const context of this.contexts) {
+      this.setListeners(context, 'off');
+    }
+
+    for (const page of this.observedPages) {
+      page.off('framenavigated', this.onFrameNavigated);
+    }
+  }
+
+  // Fields instead of methods, as a listener is only removed by the reference it was added with
+  private readonly onPage = (page: Page): void => {
+    this.observePage(page);
+  };
+
+  private readonly onRequest = (request: Request): void => {
+    this.requests++;
+    if (httpUrlPattern.test(request.url())) {
+      this.addOrigin(this.requestedOrigins, request.url());
+    }
+
+    this.trackGet(request);
+  };
+
+  private readonly onRequestFinished = (request: Request): void => {
+    this.pendingGets.delete(request);
+  };
+
+  private readonly onResponse = (response: Response): void => {
+    this.endPending(response.request());
+    if (response.status() >= firstErrorStatus) {
+      this.recordRequest('http-error', response.request(), String(response.status()));
+    }
+  };
+
+  private readonly onRequestFailed = (request: Request): void => {
+    const errorText = request.failure()?.errorText ?? '';
+    if (errorText === abortedError) {
+      this.takeBackDuplicates(request);
+    } else {
+      this.recordRequest('request-failed', request, chromeErrorPattern.test(errorText) ? errorText : maskMessage(errorText, []));
+    }
+
+    this.pendingGets.delete(request);
+  };
+
+  private readonly onConsole = (message: ConsoleMessage): void => {
+    if (message.type() === 'error' && !this.isPrintedByChrome(message)) {
+      this.record('console-error', message.page() ?? undefined, () => message.text());
+    }
+
+    // Chrome's own warnings, e.g. about a deprecated API, pass no arguments and differ between its versions
+    if (message.type() === 'warning' && message.args().length > 0 && this.extraKinds.has('console-warning')) {
+      this.record('console-warning', message.page() ?? undefined, () => message.text());
+    }
+  };
+
+  private readonly onWebError = (webError: WebError): void => {
+    this.record('page-error', webError.page() ?? undefined, () => this.describeError(webError.error()));
+  };
+
+  /**
+   * Forget the pending GETs of a document that is replaced: Chrome reports no end of them if the origin changes.
+   * Without a response before it, the event is a change of the route in the same document.
+   *
+   * @param frame frame of any page that navigated
+   */
+  private readonly onFrameNavigated = (frame: Frame): void => {
+    this.addOrigin(this.documentOrigins, frame.page().mainFrame().url());
+    if (!this.loadingFrames.delete(frame)) {
+      return;
+    }
+
+    for (const pending of this.pendingGets.keys()) {
+      if (this.frameOf(pending) === frame) {
+        this.pendingGets.delete(pending);
       }
-    });
-    context.on('weberror', webError => {
-      this.record('page-error', webError.page() ?? undefined, () => this.describeError(webError.error()));
-    });
+    }
+  };
+
+  /**
+   * Add or remove all listeners of a context, in one list so that none is left behind
+   *
+   * @param context browser context it records
+   * @param method whether to add or to remove them
+   */
+  private setListeners(context: BrowserContext, method: 'on' | 'off'): void {
+    context[method]('page', this.onPage);
+    context[method]('request', this.onRequest);
+    context[method]('requestfinished', this.onRequestFinished);
+    context[method]('response', this.onResponse);
+    context[method]('requestfailed', this.onRequestFailed);
+    context[method]('console', this.onConsole);
+    context[method]('weberror', this.onWebError);
+  }
+
+  /**
+   * Call every check of the user for a context, whether another one is broken or not
+   *
+   * @param context browser context it records from now on
+   */
+  private runChecks(context: BrowserContext): void {
+    for (const custom of this.checks) {
+      const failure = runCustomCheck(custom, context, finding => {
+        this.recordFinding(custom.kind, finding);
+      });
+      if (failure !== undefined) {
+        this.brokenChecks.add(failure);
+      }
+    }
+  }
+
+  /**
+   * Add the masked entry of a finding. Never throws, as Playwright would print the error of a listener with the finding.
+   *
+   * @param kind name of the check that reports it
+   * @param finding what the check reports, which may be anything
+   */
+  private recordFinding(kind: CustomKind, finding: unknown): void {
+    if (this.isDetached) {
+      return;
+    }
+
+    try {
+      this.recorded.push(customEntry(kind, finding, page => this.appOrigins(page)));
+    } catch {
+      // The test fails with this line instead of the error, which may hold a secret
+      this.brokenChecks.add(describeMalformed(kind));
+    }
   }
 
   /**
@@ -103,24 +298,28 @@ export class CleanRunCollector {
   }
 
   /**
-   * Count a page, and forget the pending GETs of a document that is replaced: Chrome reports no end of them if the
-   * origin changes. A `framenavigated` without a response before it is a change of the route in the same document.
+   * Keep the origin of a URL to tell the unexpected hosts, if they are enabled
+   *
+   * @param origins origins to add it to
+   * @param url raw URL, which may have no origin
+   */
+  private addOrigin(origins: Set<string>, url: string): void {
+    const origin = this.extraKinds.has('unexpected-host') ? this.originOf(url) : undefined;
+    if (origin !== undefined) {
+      origins.add(origin);
+    }
+  }
+
+  /**
+   * Count a page and follow the documents it loads
    *
    * @param page page of the context
    */
   private observePage(page: Page): void {
-    this.pages++;
-    page.on('framenavigated', frame => {
-      if (!this.loadingFrames.delete(frame)) {
-        return;
-      }
-
-      for (const pending of this.pendingGets.keys()) {
-        if (this.frameOf(pending) === frame) {
-          this.pendingGets.delete(pending);
-        }
-      }
-    });
+    this.observedPages.add(page);
+    // A popup may have loaded its document before it is reported
+    this.addOrigin(this.documentOrigins, page.mainFrame().url());
+    page.on('framenavigated', this.onFrameNavigated);
   }
 
   /**
@@ -185,7 +384,7 @@ export class CleanRunCollector {
 
     for (const {duplicateOf, entry} of this.pendingGets.values()) {
       if (duplicateOf.delete(aborted) && duplicateOf.size === 0 && entry !== undefined) {
-        this.entries.splice(this.entries.indexOf(entry), 1);
+        this.recorded.splice(this.recorded.indexOf(entry), 1);
       }
     }
   }
@@ -206,7 +405,7 @@ export class CleanRunCollector {
       text = unreadablePlaceholder;
     }
 
-    this.entries.push({kind, text});
+    this.recorded.push({kind, text});
   }
 
   /**
@@ -220,7 +419,7 @@ export class CleanRunCollector {
   private recordRequest(kind: CleanRunEntryKind, request: Request, detail = ''): CleanRunEntry {
     const url = maskUrl(request.url(), this.originsOfRequest(request));
     const entry = {kind, text: `${request.method()} ${url} ${detail}`.trimEnd(), url};
-    this.entries.push(entry);
+    this.recorded.push(entry);
     return entry;
   }
 

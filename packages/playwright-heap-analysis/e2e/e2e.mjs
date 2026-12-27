@@ -67,6 +67,16 @@ const heapCases = [
     secrets: ['attributeSecret81ad', 'linkSecret27be', 'urlSecret5f0c'],
   },
   {
+    title: 'single class leak',
+    projects: ['chromium'],
+    files: allFiles('single-class-leak'),
+    // The whole list, so the growth `allowed class leak` tolerates is the only one
+    reasons: [
+      /^Error: single class leak retains objects:\nAllowedRecord: 11 retained, \+10 over 10 repetitions \(\+1 per repetition\)\nSnapshot before: /,
+    ],
+  },
+  {title: 'allowed class leak', projects: ['chromium'], files: manifestOnly('allowed-class-leak')},
+  {
     title: 'reload',
     projects: ['chromium'],
     files: ['reload-before.heapsnapshot'],

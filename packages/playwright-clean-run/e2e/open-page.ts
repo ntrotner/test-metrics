@@ -23,7 +23,11 @@ export async function open(page: Page, name: string): Promise<void> {
     }
 
     const file = path.join(import.meta.dirname, 'pages', `${path.basename(pathname)}.html`);
-    await (fs.existsSync(file) ? route.fulfill({contentType: 'text/html', body: fs.readFileSync(file, 'utf8')}) : route.fulfill({status: 404, body: 'missing'}));
+    await (fs.existsSync(file)
+      ? route.fulfill({
+        contentType: 'text/html', headers: {'access-control-allow-origin': '*'}, body: fs.readFileSync(file, 'utf8'),
+      })
+      : route.fulfill({status: 404, body: 'missing'}));
   });
   await page.goto(`/${name}`);
 }

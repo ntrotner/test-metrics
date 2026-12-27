@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- the keys of `classes` are the names of classes */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -181,6 +182,24 @@ describe('Check helpers', () => {
     expect(fs.readdirSync(directory).toSorted()).toStrictEqual(['cart-after.heapsnapshot', 'cart-before.heapsnapshot', 'cart-manifest.json']);
   });
 
+  it('should pass a class that grows by no more than allowed, and leave only the manifest', async () => {
+    const {page} = new PageFixture(new CDPSessionFixture(carts(1), carts(11)));
+
+    await expect(runRetentionCheck(page, {name: 'cart', async flow() {}, allow: {classes: {Cart: 1}}}, outputPath)).resolves
+      .toStrictEqual({repetitions: 10, manifestPath: outputPath('cart-manifest.json')});
+
+    expect(fs.readdirSync(directory)).toStrictEqual(['cart-manifest.json']);
+  });
+
+  it('should fail a class that grows by more than allowed, and keep both snapshots', async () => {
+    const {page} = new PageFixture(new CDPSessionFixture(carts(1), carts(12)));
+
+    await expect(runRetentionCheck(page, {name: 'cart', async flow() {}, allow: {classes: {Cart: 1}}}, outputPath)).rejects
+      .toThrow('Cart: 12 retained, +11 over 10 repetitions (+1.1 per repetition, allowed 1)');
+
+    expect(fs.readdirSync(directory).toSorted()).toStrictEqual(['cart-after.heapsnapshot', 'cart-before.heapsnapshot', 'cart-manifest.json']);
+  });
+
   it('should keep the snapshot it had taken when the flow fails afterwards', async () => {
     const {page} = new PageFixture(new CDPSessionFixture(carts(1), carts(1)));
     const flow = vi.fn(async () => {}).mockResolvedValueOnce().mockRejectedValueOnce(new Error('flow failed'));
@@ -209,6 +228,8 @@ describe('Check helpers', () => {
     ['no repetitions', {name: 'cart', repetitions: 0}, 'repetitions must be a positive integer, got 0'],
     ['half a repetition', {name: 'cart', repetitions: 1.5}, 'repetitions must be a positive integer, got 1.5'],
     ['repetitions that are no number', {name: 'cart', repetitions: Number.NaN}, 'repetitions must be a positive integer, got NaN'],
+    ['an invalid allowance of a class', {name: 'cart', allow: {classes: {Cart: -1}}}, 'allow.classes["Cart"] must be a non-negative integer, got -1'],
+    ['an invalid allowance of detached nodes', {name: 'cart', allow: {detachedNodes: 1.5}}, 'allow.detachedNodes must be a non-negative integer, got 1.5'],
     ['an empty name', {name: ''}, 'name must not be empty'],
     ['a blank name', {name: ' '}, 'name must not be empty'],
   ])('should reject %s before it touches the page', async (_, options, message) => {
