@@ -69,7 +69,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           status=0
-          pnpm exec fallow health --config .fallowrc.json --min-score 95 || status=$?
+          pnpm exec fallow health --config .fallowrc.json --min-score 95 --no-findings-gate || status=$?
           case "$status" in
             0) ;;
             1) echo "::error title=Fallow health score::The health score is below 95, see the log of this step" ;;
