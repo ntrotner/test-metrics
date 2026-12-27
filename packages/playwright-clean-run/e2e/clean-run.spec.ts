@@ -331,6 +331,37 @@ test.describe('turned off for further contexts', () => {
   });
 });
 
+test.describe('observing', () => {
+  test.use({cleanRun: {observe: true}});
+
+  test('observed', async ({page}) => {
+    await openSeeded(page);
+  });
+
+  test('observed secrets', async ({page}) => {
+    await open(page, 'secrets');
+    await expect(page).toHaveTitle('done');
+  });
+
+  test('observed no request', async ({page}) => {
+    await page.setContent('<script>console.error("The cart is broken")</script>');
+  });
+
+  test('observed but failed', async ({page}) => {
+    await openSeeded(page);
+    throw new Error('the assertion of the test');
+  });
+});
+
+test.describe('observing with a text', () => {
+  // @ts-expect-error -- a config in JavaScript can hold a text
+  test.use({cleanRun: {observe: 'true'}});
+
+  test('observe not a boolean', () => {
+    throw new Error('the test has to fail before it starts');
+  });
+});
+
 const merged = mergeTests(base.extend<{shop: Page}>({
   async shop({page}, use) {
     await open(page, 'clean');

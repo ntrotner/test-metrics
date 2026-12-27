@@ -11,10 +11,13 @@ import {
 } from '../../collectors/clean-run/clean-run.collector';
 import {
   parseExtraKinds,
+  type CleanRunEntry,
 } from '../../helpers/performance/clean-run-entry';
 import {
   describeFailure,
+  describeObserved,
   judgeRun,
+  parseObserve,
   type CleanRunVerdict,
   type ObservedRun,
 } from '../../helpers/performance/clean-run-verdict';
@@ -51,14 +54,28 @@ function reportIgnored(verdict: CleanRunVerdict, count: number, testInfo: TestIn
 }
 
 /**
+ * Names the new entries of a test that only observes them, which it passes with
+ *
+ * @param entries new entries, masked like those of a failure
+ * @param testInfo gets the annotation
+ */
+function reportObserved(entries: readonly CleanRunEntry[], testInfo: TestInfo): void {
+  const description = describeObserved(entries);
+  Logger.warning(description);
+  testInfo.annotations.push({type: 'clean-run-observed', description});
+}
+
+/**
  * Message the test has to fail with, `undefined` if it may pass. The baseline is only looked at for a run that can be judged,
  * so a test that failed keeps its own error and a run that observed nothing accepts nothing.
  *
  * @param run the run without the baseline and the ignored entries
- * @param ignoredCount distinct ignored entries
- * @param testInfo names the baseline and gets the annotation
+ * @param settings how to treat the entries
+ * @param settings.ignoredCount distinct ignored entries
+ * @param settings.observe whether new entries are only reported, which also leaves the baseline as it is, whatever the environment asks for
+ * @param testInfo names the baseline and gets the annotations
  */
-function checkRun(run: Omit<ObservedRun, 'baseline'>, ignoredCount: number, testInfo: TestInfo): string | undefined {
+function checkRun(run: Omit<ObservedRun, 'baseline'>, {ignoredCount, observe}: {ignoredCount: number; observe: boolean}, testInfo: TestInfo): string | undefined {
   const verdict = judgeRun({...run, baseline: []});
   reportIgnored(verdict, ignoredCount, testInfo);
   if (verdict.outcome !== 'clean' && verdict.outcome !== 'new-entries') {
@@ -66,19 +83,25 @@ function checkRun(run: Omit<ObservedRun, 'baseline'>, ignoredCount: number, test
   }
 
   const file = baselinePath({rootDir: testInfo.config.rootDir, titlePath: testInfo.titlePath, projectName: testInfo.project.name});
-  if (isUpdateRequested(process.env)) {
+  if (!observe && isUpdateRequested(process.env)) {
     writeBaseline(file, run.entries);
     return undefined;
   }
 
-  return describeFailure(judgeRun({...run, baseline: readBaseline(file)}));
+  const comparison = judgeRun({...run, baseline: readBaseline(file)});
+  if (observe && comparison.outcome === 'new-entries') {
+    reportObserved(comparison.entries, testInfo);
+    return undefined;
+  }
+
+  return describeFailure(comparison);
 }
 
 /**
  * Playwright's `test` whose tests also fail when they pass but their page logged an error, did not catch one,
  * got an HTTP error, failed to send a request or sent the same GET twice at once, unless the baseline of the test accepts it.
  * Combine it with your own with `mergeTests`; the option `cleanRun` ignores entries, enables
- * more kinds of them or turns it off, and the fixture `watchContext` checks contexts the test creates itself.
+ * more kinds of them, only observes them or turns the check off, and the fixture `watchContext` checks contexts the test creates itself.
  *
  * @example
  * import {test} from 'playwright-clean-run';
@@ -98,9 +121,10 @@ export const test: CleanRunTest = base.extend<CleanRunTestOptions & CleanRunTest
       return;
     }
 
-    // Both throw before the test starts, so neither a pattern that ignores everything nor a misspelled kind passes one
+    // All of them throw before the test starts, so no mistake in the options passes one
     const ignoreEntries = compileIgnoreRules(cleanRun.ignore);
     const extraKinds = parseExtraKinds(cleanRun.extraKinds);
+    const observe = parseObserve(cleanRun.observe);
     const collector = new CleanRunCollector(baseURL, extraKinds);
     collector.observeContext(context);
     try {
@@ -116,7 +140,7 @@ export const test: CleanRunTest = base.extend<CleanRunTestOptions & CleanRunTest
         pages: collector.pages,
         requests: collector.requests,
         entries: kept,
-      }, ignoredCount, testInfo);
+      }, {ignoredCount, observe}, testInfo);
       if (failure !== undefined) {
         throw new Error(failure);
       }

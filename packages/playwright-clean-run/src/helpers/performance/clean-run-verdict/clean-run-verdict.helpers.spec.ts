@@ -5,7 +5,9 @@ import {
 } from 'vitest';
 import {
   describeFailure,
+  describeObserved,
   judgeRun,
+  parseObserve,
 } from '.';
 
 const pageError = {kind: 'page-error', text: 'Error: a'} as const;
@@ -74,5 +76,30 @@ describe('describeFailure', () => {
 
   it.each([{outcome: 'clean'}, {outcome: 'not-judged'}] as const)('should have nothing to say about a run that is $outcome', verdict => {
     expect(describeFailure(verdict)).toBeUndefined();
+  });
+});
+
+describe('describeObserved', () => {
+  it('should list the new entries without a way to accept them', () => {
+    expect(describeObserved([consoleError, pageError])).toBe([
+      'New entries observed (2), not failing the test:',
+      '  console-error  b',
+      '  page-error  Error: a',
+    ].join('\n'));
+  });
+});
+
+describe('parseObserve', () => {
+  it('should be off unless it is set to true', () => {
+    expect([parseObserve(), parseObserve(undefined), parseObserve(false), parseObserve(true)]).toStrictEqual([false, false, false, true]);
+  });
+
+  it.each([
+    {value: 'true', printed: '\'true\''},
+    {value: 1, printed: '1'},
+    {value: null, printed: 'null'},
+    {value: {}, printed: '{}'},
+  ])('should reject $printed', ({value, printed}) => {
+    expect(() => parseObserve(value)).toThrow(new TypeError(`The value ${printed} of \`observe\` in \`cleanRun\` is not a boolean`));
   });
 });

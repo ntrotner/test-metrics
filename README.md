@@ -1876,7 +1876,7 @@ packages/
     src/index.ts                  # public exports: test, CleanRunOptions, CleanRunTestOptions
     src/worker/clean-run/         # clean-run.extension.ts: the option `cleanRun` and the auto fixture `watchContext`, which judges a test once it has ended
     src/collectors/clean-run/     # clean-run.collector.ts: records what the pages of the watched contexts do wrong, masked on arrival
-    src/helpers/performance/      # mask (URLs and messages without secrets and ids), clean-run-entry (sort, dedupe, guard), clean-run-verdict (judge a run, describe the failure), ignore (check and apply the patterns)
+    src/helpers/performance/      # mask (URLs and messages without secrets and ids), clean-run-entry (sort, dedupe, guard), clean-run-verdict (judge a run, describe the failure or what was only observed, check `observe`), ignore (check and apply the patterns)
     src/helpers/platform/         # baseline (path, update mode, read, write and delete)
     e2e/                          # e2e.mjs runs clean-run.spec.ts, then accept*.spec.ts several times, on pages/ against the tarball; check-results.mjs judges the tests, check-baselines.mjs the baselines they leave; tsconfig.json only serves the type-aware rules of xo
     lib/                          # build output (tsdown)

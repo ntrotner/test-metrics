@@ -110,6 +110,15 @@ describe('clean-run extension', () => {
     .filter(entry => entry.isFile())
     .map(entry => fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8'));
 
+  /**
+   * Replace every written baseline by one without entries, which is malformed
+   */
+  const breakBaselines = () => {
+    for (const file of fs.readdirSync(rootDir, {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.json'))) {
+      fs.writeFileSync(path.join(rootDir, file), '{}');
+    }
+  };
+
   const acceptErrors = async (...errors: string[]) => {
     vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
     await runCheck(logErrors(...errors));
@@ -302,6 +311,80 @@ describe('clean-run extension', () => {
     expect([...context.eventNames(), ...navigated.eventNames()]).toStrictEqual([]);
   });
 
+  const observing = {cleanRun: {observe: true}} satisfies Parameters<typeof runCheck>[1];
+  const observedEntry = 'New entries observed (1), not failing the test:\n  console-error  The cart is broken';
+
+  it('should log and annotate a new entry once with observe, and pass without a baseline', async () => {
+    const log = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+
+    await expect(runCheck(logErrors('The cart is broken', 'The cart is broken'), observing)).resolves.toBeUndefined();
+    expect({logs: log.mock.calls, annotations: info.annotations, files: writtenFiles()}).toStrictEqual({
+      logs: [[observedEntry]],
+      annotations: [{type: 'clean-run-observed', description: observedEntry}],
+      files: [],
+    });
+  });
+
+  it.each(['', 'true'])('should write no baseline with observe, an update and CI=%j, and not refuse the update', async ci => {
+    vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    vi.stubEnv('CI', ci);
+
+    await expect(runCheck(logErrors('The cart is broken'), observing)).resolves.toBeUndefined();
+    expect({annotations: info.annotations.length, files: writtenFiles()}).toStrictEqual({annotations: 1, files: []});
+  });
+
+  it('should only report what the baseline does not accept with observe, and neither change nor delete the baseline', async () => {
+    vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    await acceptErrors('The menu is broken');
+    const accepted = writtenFiles();
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+
+    await runCheck(logErrors(), observing);
+    context = new ContextFixture();
+    await runCheck(logErrors('The menu is broken', 'The cart is broken'), observing);
+
+    expect({annotations: info.annotations, files: writtenFiles()}).toStrictEqual({
+      annotations: [{type: 'clean-run-observed', description: observedEntry}],
+      files: accepted,
+    });
+  });
+
+  it('should observe a further context like the one of the test', async () => {
+    vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+
+    await expect(runCheck(logErrorsElsewhere('The cart is broken'), observing)).resolves.toBeUndefined();
+    expect(info.annotations).toStrictEqual([{type: 'clean-run-observed', description: observedEntry}]);
+  });
+
+  it('should report nothing with observe for a test that failed on its own', async () => {
+    const log = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    info.status = 'failed';
+
+    await expect(runCheck(logErrors('The cart is broken'), observing)).resolves.toBeUndefined();
+    expect({logs: log.mock.calls, annotations: info.annotations}).toStrictEqual({logs: [], annotations: []});
+  });
+
+  it('should still fail with observe if nothing was observed or the browser is another one', async () => {
+    await expect(runCheck(async () => {}, observing)).rejects.toThrow('playwright-clean-run observed 0 page(s) and 0 request(s) in the context of this test.');
+    await expect(runCheck(logErrors(), {...observing, browserName: 'firefox'})).rejects.toThrow('playwright-clean-run supports Chromium only, not firefox.');
+  });
+
+  it('should still fail with observe if the baseline is malformed', async () => {
+    await acceptErrors('The cart is broken');
+    breakBaselines();
+
+    await expect(runCheck(logErrors(), observing)).rejects.toThrow('playwright-clean-run could not read the baseline');
+  });
+
+  it('should reject an observe that is not a boolean before the test runs', async () => {
+    const body = vi.fn(logErrors());
+
+    // @ts-expect-error -- a config in JavaScript can hold a text
+    await expect(runCheck(body, {cleanRun: {observe: 'true'}})).rejects.toThrow(new TypeError('The value \'true\' of `observe` in `cleanRun` is not a boolean'));
+    expect(body).not.toHaveBeenCalled();
+  });
+
   /**
    * Run a test on both contexts and tell how it ended and what still listens to them
    */
@@ -338,9 +421,7 @@ describe('clean-run extension', () => {
 
   it('should leave no listener behind when the baseline is malformed', async () => {
     await acceptErrors('The cart is broken');
-    for (const file of fs.readdirSync(rootDir, {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.json'))) {
-      fs.writeFileSync(path.join(rootDir, file), '{}');
-    }
+    breakBaselines();
 
     expect(writtenFiles()).toStrictEqual(['{}']);
     expect(await listenersAfter()).toStrictEqual({status: 'rejected', listeners: []});

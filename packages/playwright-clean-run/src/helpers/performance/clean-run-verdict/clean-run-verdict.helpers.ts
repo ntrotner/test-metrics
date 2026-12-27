@@ -1,5 +1,9 @@
 import {
+  inspect,
+} from 'node:util';
+import {
   distinctEntries,
+  type CleanRunEntry,
 } from '../clean-run-entry';
 import {
   type CleanRunVerdict,
@@ -30,6 +34,15 @@ export function judgeRun(run: ObservedRun): CleanRunVerdict {
 }
 
 /**
+ * Lines that name the entries, the same whether they fail the test or not
+ *
+ * @param entries entries in the order they are named
+ */
+function entryLines(entries: readonly CleanRunEntry[]): string[] {
+  return entries.map(({kind, text}) => `  ${kind}  ${text}`);
+}
+
+/**
  * Message a test has to fail with, `undefined` if it may pass
  *
  * @param verdict verdict of {@link judgeRun}
@@ -55,9 +68,32 @@ export function describeFailure(verdict: CleanRunVerdict): string | undefined {
     case 'new-entries': {
       return [
         `The test passed, but its page produced new entries (${verdict.entries.length}):`,
-        ...verdict.entries.map(({kind, text}) => `  ${kind}  ${text}`),
+        ...entryLines(verdict.entries),
         'To accept them, run this test locally with UPDATE_CLEAN_RUN_BASELINE=1 and review the baseline diff.',
       ].join('\n');
     }
   }
+}
+
+/**
+ * Report of the new entries of a test that only observes them. It does not say how to accept them, as such a test never writes a baseline.
+ *
+ * @param entries new entries of {@link judgeRun}
+ */
+export function describeObserved(entries: readonly CleanRunEntry[]): string {
+  return [`New entries observed (${entries.length}), not failing the test:`, ...entryLines(entries)].join('\n');
+}
+
+/**
+ * Checks `observe` at runtime, as a config in JavaScript has no types and a truthy text like `'false'` would silently fail no test
+ *
+ * @param value value as the user wrote it, off without one
+ * @throws if it is not a boolean
+ */
+export function parseObserve(value: unknown = false): boolean {
+  if (typeof value !== 'boolean') {
+    throw new TypeError(`The value ${inspect(value)} of \`observe\` in \`cleanRun\` is not a boolean`);
+  }
+
+  return value;
 }

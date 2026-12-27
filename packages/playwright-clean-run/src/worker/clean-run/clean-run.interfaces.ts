@@ -14,7 +14,7 @@ import {
 } from '../../helpers/performance/ignore';
 
 /**
- * Options of the check. A value replaces the one of the config as a whole, so one with only `ignore` also drops its `extraKinds`.
+ * Options of the check. A value replaces the one of the config as a whole, so one with only `ignore` also drops its `extraKinds` and `observe`.
  */
 export type CleanRunOptions = {
   /**
@@ -27,6 +27,11 @@ export type CleanRunOptions = {
    * test before it starts.
    */
   extraKinds?: OptInKind[];
+  /**
+   * `true` logs new entries and annotates the test with them (`clean-run-observed`) instead of failing it, `false` by default. No baseline is
+   * written or deleted then, also not with `UPDATE_CLEAN_RUN_BASELINE=1`. A run that cannot be judged still fails.
+   */
+  observe?: boolean;
 };
 
 /**

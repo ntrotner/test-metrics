@@ -123,6 +123,45 @@ A watched context is judged together with the `context` of the test: the same op
 
 **A context that several tests share** has to be watched in each of them, as a test stops listening once it is judged. That only works as long as its pages are at `about:blank`: once one of them left it, the next test is rejected. Create the context per test instead.
 
+## Observe first
+
+An existing suite may have many findings. With `cleanRun: {observe: true}` they are reported, but fail no test:
+
+```ts
+// shop.spec.ts
+import {expect} from '@playwright/test';
+import {test} from 'playwright-clean-run';
+
+test.use({cleanRun: {observe: true}});
+
+test('opens the shop', async ({page}) => {
+  await page.setContent(`
+    <h1>Shop</h1>
+    <img src="https://shop.test/logo.png">
+    <script>console.error('The cart is broken');</script>
+  `);
+
+  await expect(page.getByRole('heading')).toHaveText('Shop');
+});
+```
+
+The test passes and prints:
+
+```text
+[PerformanceLogger] [2026-12-27T02:19:38.859Z] [warning] New entries observed (2), not failing the test:
+  console-error  The cart is broken
+  request-failed  GET https://shop.test/logo.png net::ERR_NAME_NOT_RESOLVED
+```
+
+It also gets the annotation `clean-run-observed` with the same text from `New entries observed` on, which the HTML and the JSON report show. To observe the whole suite, set the option in `use` of the [config](#options).
+
+- **Only new entries are softened.** A test that loaded no page or sent no request, a browser other than Chromium, a malformed baseline and a mistake in the options still fail.
+- **Accepted entries are not reported**, as the baseline is still read.
+- **No baseline is written or deleted**, also not with `UPDATE_CLEAN_RUN_BASELINE=1`, which is then not refused in CI either. Turn `observe` off to [accept](#accept-a-baseline) what is left.
+- **A test that fails on its own** reports nothing.
+
+Turn `observe` off once the findings are fixed, ignored or accepted. Until then the check stops nothing new.
+
 ## What it reports
 
 A test that passes fails on everything the pages of its `context` and of the contexts it [watches](#watch-further-contexts), popups included, do wrong:
@@ -179,7 +218,7 @@ A baseline may hold an opt-in kind that its test does not enable. Like every acc
 
 ## Options
 
-The one option is `cleanRun: false | {ignore?: {url?, message?}, extraKinds?}`, on by default. Set it in `test.use()`, or in `use` of the config or a project:
+The one option is `cleanRun: false | {ignore?: {url?, message?}, extraKinds?, observe?}`, on by default. Set it in `test.use()`, or in `use` of the config or a project:
 
 ```ts
 // playwright.config.ts
@@ -201,7 +240,9 @@ The types `CleanRunOptions` (the object) and `CleanRunTestOptions` (`{cleanRun}`
 
 `extraKinds` is a list of [opt-in kinds](#opt-in-kinds), empty by default. Anything else in it, like a misspelled kind, fails the test before it starts.
 
-**A value replaces the one before.** `test.use()` replaces the `cleanRun` of the config as a whole. A `test.use()` with only `ignore` also drops the `extraKinds` of the config, so repeat them.
+`observe` is `false` by default; `true` [only reports](#observe-first) new entries. Anything but a boolean, like the text `'true'`, fails the test before it starts.
+
+**A value replaces the one before.** `test.use()` replaces the `cleanRun` of the config as a whole. A `test.use()` with only `ignore` also drops the `extraKinds` and `observe` of the config, and `{observe: true}` alone drops its `ignore` and `extraKinds`, so repeat them.
 
 ### Turn it off
 
@@ -282,7 +323,7 @@ This writes the entries to `<spec file>-clean-run/<title>-<hash>-<project>.json`
 
 - The hash covers the titles of the groups and the test and the name of the project, so renaming one of them starts with an empty baseline. The old file stays until you delete it.
 - `--update-snapshots` never writes a baseline, and `UPDATE_CLEAN_RUN_BASELINE=1` is refused with an error when `CI` is set to anything.
-- A test that fails, is skipped or observed nothing writes nothing.
+- A test that fails, is skipped, observed nothing or runs with [`observe`](#observe-first) writes nothing.
 - An accepted entry that no longer occurs does not fail the test. The next update removes it.
 - A file that cannot be read or is not a valid baseline fails the test instead of counting as empty.
 
@@ -315,6 +356,7 @@ It rather masks too much than too little, so two errors that differ only in an i
 
 A passed check is no proof that nothing went wrong. It does not see:
 
+- **Anything new while `observe` is on.** It is only reported, so a test passes on any new entry as long as you leave it on.
 - **How often an entry occurs.** Once accepted, it may occur any number of times.
 - **Sequential refetches.** The same GET sent again after the first response is not reported, only a concurrent one.
 - **A duplicate GET whose earlier one is aborted.** If the page aborts the earlier GET while both still wait for a response, the later one counts as its replacement and is not reported. That is meant for a page that aborts a request to send it again, but it also hides a real duplicate, e.g. when a component is removed and aborts its own `fetch`. An abort by a navigation doesn't hide the duplicate.
