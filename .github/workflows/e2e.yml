@@ -35,3 +35,25 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: node scripts/e2e.mjs --playwright-version=${{ matrix.playwright-version }} --with-deps
+
+  packages:
+    name: ${{ matrix.package }} (Playwright ${{ matrix.playwright-version }})
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [playwright-heap-analysis, playwright-clean-run]
+        playwright-version: ["1.50.0", "1.58.2", "latest"]
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: node packages/${{ matrix.package }}/e2e/e2e.mjs --playwright-version=${{ matrix.playwright-version }} --with-deps

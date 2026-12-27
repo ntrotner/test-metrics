@@ -1,8 +1,8 @@
 # playwright-clean-run
 
-> Fail a Playwright test that passes its assertions while its page logs an error, does not catch one, or sends requests that fail or are needless.
+[![version](https://img.shields.io/npm/v/playwright-clean-run.svg?style=flat-square)](https://www.npmjs.com/package/playwright-clean-run)
 
-**Not released yet.** The package is not on npm; the name is a proposal.
+> Fail a Playwright test that passes its assertions while its page logs an error, does not catch one, or sends requests that fail or are needless.
 
 It exports one `test`, which compares what went wrong in the page with a committed baseline and fails on everything new. It needs no reporter, no config and no remote debugging port. The source is in the [test-metrics repository](https://github.com/ntrotner/test-metrics/tree/main/packages/playwright-clean-run).
 
@@ -16,13 +16,9 @@ The package is ESM-only (`"type": "module"`).
 
 ## Install
 
-Once it is released, under the proposed name:
-
 ```bash
 npm install --save-dev playwright-clean-run
 ```
-
-Until then, install the tarball that `pnpm pack` writes in `packages/playwright-clean-run/` of the repository, after `pnpm run build` at its root.
 
 ## Usage
 

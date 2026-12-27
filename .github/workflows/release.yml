@@ -3,8 +3,16 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      package:
+        description: "Package to publish"
+        required: true
+        type: choice
+        options:
+          - playwright-performance-reporter
+          - playwright-heap-analysis
+          - playwright-clean-run
       version:
-        description: "Version to publish, without leading v (e.g. 3.15.0)"
+        description: "Version to publish, without leading v or package name (e.g. 3.15.0)"
         required: true
         type: string
 
@@ -14,11 +22,12 @@ concurrency:
 jobs:
   release:
     name: Release
-    # pnpm test runs the e2e suite: Playwright 1.58 and older ship no Chromium for Ubuntu 26.04, the image ubuntu-latest points at
+    # Runs the e2e suite of the package: Playwright 1.58 and older ship no Chromium for Ubuntu 26.04, the image ubuntu-latest points at
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
+      PACKAGE: ${{ inputs.package }}
       VERSION: ${{ inputs.version }}
 
     steps:
@@ -37,32 +46,46 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - name: Check version
-        run: node scripts/check-version.mjs "$VERSION"
+        id: version
+        run: node scripts/check-version.mjs "$PACKAGE" "$VERSION"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm run build
-      - name: Test
-        run: pnpm test
+      - name: Unit tests
+        run: pnpm run test:unit
+      - name: E2e tests
+        run: pnpm --filter "$PACKAGE" run test:e2e
       # The version is set inside the runner only, the committed version stays 0.0.0
       - name: Set version
-        working-directory: packages/playwright-performance-reporter
+        working-directory: packages/${{ inputs.package }}
         run: npm pkg set version="$VERSION"
       # Publish before tagging: a failed tag can be redone, a published version cannot.
       # --no-git-checks: the version set above is uncommitted, and the release runs from any branch
       - name: Publish
-        working-directory: packages/playwright-performance-reporter
+        working-directory: packages/${{ inputs.package }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: pnpm publish --no-git-checks
       - name: Tag
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          git tag "v$VERSION"
-          git push origin "v$VERSION"
+          git tag "$TAG"
+          git push origin "$TAG"
       - name: GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "v$VERSION" --verify-tag --generate-notes --title "v$VERSION"
+          TAG: ${{ steps.version.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous-tag }}
+          LATEST: ${{ inputs.package == 'playwright-performance-reporter' }}
+        run: |
+          if [ -n "$PREVIOUS_TAG" ]; then
+            notes=(--generate-notes --notes-start-tag "$PREVIOUS_TAG")
+          else
+            notes=(--notes "First release of [$PACKAGE](https://www.npmjs.com/package/$PACKAGE), see its [README](https://github.com/$GITHUB_REPOSITORY/tree/$TAG/packages/$PACKAGE#readme).")
+          fi
+          gh release create "$TAG" --verify-tag --title "$TAG" --latest="$LATEST" "${notes[@]}"
       - name: Upload Code Coverage
         uses: codecov/codecov-action@v7
         with:
