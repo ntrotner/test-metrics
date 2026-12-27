@@ -5,9 +5,9 @@
 [![e2e](https://img.shields.io/github/actions/workflow/status/ntrotner/test-metrics/e2e.yml?branch=main&label=Playwright%201.50.0%20%7C%201.58.2%20%7C%20latest)](https://github.com/ntrotner/test-metrics/actions/workflows/e2e.yml)
 [![version](https://img.shields.io/npm/v/playwright-performance-reporter.svg?style=flat-square)](https://www.npmjs.com/package/playwright-performance-reporter)
 
-> Performance metrics for browser tests. This repository is the pnpm workspace of [**playwright-performance-reporter**](#playwright-performance-reporter), of [**playwright-heap-analysis**](packages/playwright-heap-analysis/README.md), a memory leak check for plain Playwright tests, of [**playwright-clean-run**](packages/playwright-clean-run/README.md), which fails a passing test on new page errors and needless requests (neither released yet), and of the packages they are built from.
+> Performance metrics for browser tests. This repository is the pnpm workspace of [**playwright-performance-reporter**](#playwright-performance-reporter), of [**playwright-heap-analysis**](packages/playwright-heap-analysis/README.md), a memory leak check for plain Playwright tests, of [**playwright-clean-run**](packages/playwright-clean-run/README.md), which fails a passing test on new page errors and needless requests, and of the packages they are built from.
 
-Looking for the reporter? Install it with `npm install --save-dev playwright-performance-reporter` and continue with the [Quick start](#quick-start).
+Looking for the reporter? Install it with `npm install --save-dev playwright-performance-reporter` and continue with the [Quick start](#quick-start). The other two have an install section in their own READMEs.
 
 ## Contents
 
@@ -33,8 +33,8 @@ Looking for the reporter? Install it with `npm install --save-dev playwright-per
 | Package | Published | Description |
 |---------|-----------|-------------|
 | [`playwright-performance-reporter`](packages/playwright-performance-reporter/) | [npm](https://www.npmjs.com/package/playwright-performance-reporter) | The Playwright reporter, the `./worker` entry point for multiple workers and the fixture mode, the `playwright-performance-reporter merge` command for sharded runs, the public API and the [JSON Schemas](#json-schemas) of its JSON reports. Documented [below](#playwright-performance-reporter). |
-| [`playwright-heap-analysis`](packages/playwright-heap-analysis/) | not released yet | `expectNoRetainedObjects`, which fails a plain Playwright test when repeating a flow piles up objects of a class or detached DOM nodes. Needs no reporter and no debugging port. Documented in its [own README](packages/playwright-heap-analysis/README.md). |
-| [`playwright-clean-run`](packages/playwright-clean-run/) | not released yet | A Playwright `test` that also fails when it passes but its page produced console or page errors, HTTP errors, failed requests, concurrent duplicate GETs and, opted in, console warnings and requests to other origins, or what your own checks (`cleanRunChecks`) report, that are not in its committed baseline. Needs no reporter and no debugging port. Documented in its [own README](packages/playwright-clean-run/README.md). |
+| [`playwright-heap-analysis`](packages/playwright-heap-analysis/) | [npm](https://www.npmjs.com/package/playwright-heap-analysis) | `expectNoRetainedObjects`, which fails a plain Playwright test when repeating a flow piles up objects of a class or detached DOM nodes. Needs no reporter and no debugging port. Documented in its [own README](packages/playwright-heap-analysis/README.md). |
+| [`playwright-clean-run`](packages/playwright-clean-run/) | [npm](https://www.npmjs.com/package/playwright-clean-run) | A Playwright `test` that also fails when it passes but its page produced console or page errors, HTTP errors, failed requests, concurrent duplicate GETs and, opted in, console warnings and requests to other origins, or what your own checks (`cleanRunChecks`) report, that are not in its committed baseline. Needs no reporter and no debugging port. Documented in its [own README](packages/playwright-clean-run/README.md). |
 | [`@test-metrics/core`](packages/core/) | private | Types and helpers shared by all packages, including the parser of heap snapshots. Imports neither Playwright nor the DevTools protocol. |
 | [`@test-metrics/metrics-engine`](packages/metrics-engine/) | private | Browser clients, metric observers and plugins that measure via the Chrome DevTools Protocol, and the `Options` of the reporter. |
 | [`@test-metrics/presenters`](packages/presenters/) | private | Presenters that write the collected metrics as JSON, Markdown and HTML reports. |
@@ -1914,7 +1914,7 @@ Run them from the repository root. The workspace uses [pnpm](https://pnpm.io/) (
 ### CI and dependencies
 
 - `pr.yml` runs on Node 22.x and 24.x, both required checks of `main` (`build (22.x)`, `build (24.x)`): install from the frozen lockfile, build, oxlint and xo in check mode, a non-blocking pilot of oxlint's type-aware rules, typecheck, and the unit tests with coverage for codecov. Its separate `Fallow` job, a required check of `main`, runs the unit tests for their coverage, then `pnpm exec fallow --config .fallowrc.json` and `pnpm exec fallow health --config .fallowrc.json --min-score 95 --no-findings-gate` once, on Node 22.x, with read-only access to the repository.
-- `e2e.yml` runs the e2e matrix of the reporter, `release.yml` the manual release, both on Node 22.x. The e2e suites of `playwright-heap-analysis` and `playwright-clean-run` run in no pull request check, only in `release.yml`, whose `pnpm test` includes them: run them yourself after a change to the package, to `scripts/packed-e2e.mjs` or to what the package uses of `core` (the snapshot parser; the secret pattern, `normalizeEventUrl`, `md5` and `Logger`). GitHub sets `CI` in every job; the shared runner removes it and `UPDATE_CLEAN_RUN_BASELINE` from the environment of the tests, so only the runs that need them have them.
+- `e2e.yml` runs the e2e suite of each published package against Playwright 1.50.0, 1.58.2 and the latest 1.x, `release.yml` the [manual release](#releasing) of one package with the e2e suite of that package, both on Node 22.x. None of these jobs is a required check. Run the suite of `playwright-heap-analysis` or `playwright-clean-run` yourself, with `--repeat-each`, after a change to the package, to `scripts/packed-e2e.mjs` or to what the package uses of `core` (the snapshot parser; the secret pattern, `normalizeEventUrl`, `md5` and `Logger`). GitHub sets `CI` in every job; the shared runner removes it and `UPDATE_CLEAN_RUN_BASELINE` from the environment of the tests, so only the runs that need them have them.
 - Weekly: Dependabot (`.github/dependabot.yml`) opens grouped update pull requests for npm and GitHub Actions, `audit.yml` fails on a high or critical advisory of a production dependency (`pnpm audit --prod --audit-level=high`), and CodeQL scans the sources.
 
 ### Fallow
@@ -1961,11 +1961,10 @@ A published package inlines the private packages it uses and never depends on an
    - list in `testFiles` what the tests need, without the `tsconfig.json` of `e2e/`, which Playwright would apply;
    - add that `tsconfig.json` if the tests import the package by its name, with `paths` to `../src/index.ts`, as the type-aware rules of xo find no types without a build;
    - judge the run with a script that has a spec (`e2e/*.spec.mjs`), which the root script `test:scripts` picks up. It has to count the runs of each case, as a skipped test is a result as well;
-   - run it with the script `test:e2e` of the package, and add that to the root script `test:e2e:root`. `release.yml` runs it from then on through `pnpm test`, and with `CI` set, `e2e.yml` does not.
+   - run it with the script `test:e2e` of the package, and add that to the root script `test:e2e:root`. `release.yml` runs it with `CI` set when it releases the package; `e2e.yml` once the package is in its matrix, see the last step.
 6. Run `pnpm install` and commit the changed `pnpm-lock.yaml`, as CI installs with `--frozen-lockfile`. Then run `pnpm exec fallow project boundaries` to check that the zone holds the files and has its rule, and the checks under [Commands](#commands).
 7. Add the package to [Packages](#packages), [Repository layout](#repository-layout) and `AGENTS.md`.
-
-`release.yml`, `scripts/check-version.mjs` (it reads only `v*` tags) and `e2e.yml` cover only `playwright-performance-reporter`. Extend all three before the first release of another published package, `playwright-heap-analysis` and `playwright-clean-run` included.
+8. Published: add the name to the `package` options of `release.yml` and to the matrix of the `packages` job of `e2e.yml`. `scripts/check-version.mjs` needs no change: it accepts every package in `packages/` that is not private.
 
 ### Conventions
 
@@ -1975,7 +1974,26 @@ A published package inlines the private packages it uses and never depends on an
 
 ### Releasing
 
-Releases are started by hand. The `Release` workflow (`workflow_dispatch`) takes the version, checks it with `node scripts/check-version.mjs <version>` (valid semver, above the newest `v*` tag, not on npm yet), then builds, tests, publishes `playwright-performance-reporter` to npm, tags `v<version>` and creates the GitHub release. It publishes no other package: `playwright-heap-analysis` and `playwright-clean-run` are not released yet, see the end of [Adding a package](#adding-a-package), but their e2e suites have to pass in it. Merging to `main` publishes nothing. The published package carries its own [README](packages/playwright-performance-reporter/README.md) (install, `playwright.config.ts` usage, options, links to this README), a copy of the LICENSE and the [agent skill](#agent-skill); keep them in sync with this README and the root LICENSE.
+Releases are started by hand, one package at a time, and merging to `main` publishes nothing. Every published package has its own versions, so releasing one leaves the others alone. Start the `Release` workflow (`workflow_dispatch`) under **Actions**, or with the GitHub CLI:
+
+```bash
+gh workflow run release.yml -f package=playwright-heap-analysis -f version=<version>
+```
+
+| Package | Tag |
+|---------|-----|
+| `playwright-performance-reporter` | `v<version>` |
+| `playwright-heap-analysis` | `playwright-heap-analysis@<version>` |
+| `playwright-clean-run` | `playwright-clean-run@<version>` |
+
+The workflow:
+
+1. checks the version with `node scripts/check-version.mjs <package> <version>`: valid semver, above the newest tag of that package, not on npm yet;
+2. builds, runs the unit tests of the workspace and the e2e suite of the package, so a failing suite of another package does not block it;
+3. publishes the package to npm with the secret `NPM_TOKEN`. The first release of a package needs a token that may create packages, not one limited to existing ones;
+4. tags the commit and creates the GitHub release, with notes since the previous tag of the same package. Only a release of the reporter is marked as the latest one.
+
+The committed version of every package stays `0.0.0`. Each published package carries its own README, which is its npm page, and a copy of the LICENSE; the reporter also the [agent skill](#agent-skill). Keep the [README of the reporter](packages/playwright-performance-reporter/README.md) (install, `playwright.config.ts` usage, options, links to this README) in sync with this one, and the copies with the root LICENSE.
 
 ## License
 

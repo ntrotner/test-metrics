@@ -19,12 +19,19 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ntrotner/test-metrics.git"
+    "url": "git+https://github.com/ntrotner/test-metrics.git",
+    "directory": "packages/playwright-heap-analysis"
   },
   "keywords": [
     "playwright",
+    "playwright-typescript",
+    "testing",
+    "e2e",
     "memory-leak",
-    "heap-snapshot"
+    "memory-leak-detection",
+    "heap-snapshot",
+    "detached-dom",
+    "chrome-devtools-protocol"
   ],
   "license": "MIT",
   "author": {
@@ -38,7 +45,7 @@
   "bugs": {
     "url": "https://github.com/ntrotner/test-metrics/issues"
   },
-  "homepage": "https://github.com/ntrotner/test-metrics#readme",
+  "homepage": "https://github.com/ntrotner/test-metrics/tree/main/packages/playwright-heap-analysis#readme",
   "peerDependencies": {
     "@playwright/test": ">=1.50.0 <2.0.0"
   },

@@ -1,8 +1,8 @@
 # playwright-heap-analysis
 
-> Fail a plain Playwright test when repeating a flow piles up objects of a class or detached DOM nodes.
+[![version](https://img.shields.io/npm/v/playwright-heap-analysis.svg?style=flat-square)](https://www.npmjs.com/package/playwright-heap-analysis)
 
-**Not released yet.** The package is not on npm; the name is a proposal.
+> Fail a plain Playwright test when repeating a flow piles up objects of a class or detached DOM nodes.
 
 One function, `expectNoRetainedObjects(page, options)`, runs a flow several times, compares a heap snapshot from before with one from after, and throws when something grew by at least one object per repetition. Growth you know about can be tolerated per class with [`allow`](#usage). It needs no reporter, no config and no remote debugging port. The source is in the [test-metrics repository](https://github.com/ntrotner/test-metrics/tree/main/packages/playwright-heap-analysis).
 
@@ -13,6 +13,12 @@ One function, `expectNoRetainedObjects(page, options)`, runs a flow several time
 - Chromium. The check throws in Firefox and WebKit, see [When it throws](#when-it-throws).
 
 The package is ESM-only (`"type": "module"`).
+
+## Install
+
+```bash
+npm install --save-dev playwright-heap-analysis
+```
 
 ## Usage
 

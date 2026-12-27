@@ -1,19 +1,27 @@
 #!/usr/bin/env node
 /**
  * Checks the version a manual release is about to publish:
- * a valid semantic version, greater than the newest `v*` git tag and not on npm yet.
+ * a valid semantic version, greater than the newest git tag of the package and not on npm yet.
+ * Inside a GitHub workflow it also writes the outputs `tag`, the tag of the release, and `previous-tag`,
+ * the newest one before it, which is empty for the first release.
  *
- * Usage: node scripts/check-version.mjs <version>
+ * Usage: node scripts/check-version.mjs <package> <version>
  */
 import {
   execFileSync,
 } from 'node:child_process';
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+} from 'node:fs';
+import path from 'node:path';
 import process from 'node:process';
 import {
   pathToFileURL,
 } from 'node:url';
 
-const packageName = 'playwright-performance-reporter';
+const packagesDir = path.join(import.meta.dirname, '..', 'packages');
 
 // https://semver.org/#is-there-a-suggested-regular-expression-regex-to-check-a-semver-string
 const semverPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][\da-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][\da-zA-Z-]*))*))?(?:\+([\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*))?$/;
@@ -84,14 +92,27 @@ function compare(a, b) {
 }
 
 /**
- * Newest `v<semver>` tag, undefined if there is none
+ * What the tags of a package start with: the reporter keeps the `v<version>` it had as the only package,
+ * every other package is tagged `<name>@<version>`
  *
- * @param {string[]} tags git tags of the repository
+ * @param {string} packageName name of the package on npm
+ * @returns {string} prefix of the version in the tag
  */
-function newestTag(tags) {
+export function tagPrefix(packageName) {
+  return packageName === 'playwright-performance-reporter' ? 'v' : `${packageName}@`;
+}
+
+/**
+ * Newest tag of a package, undefined if there is none
+ *
+ * @param {string[]} tags git tags of the repository, those of other packages included
+ * @param {string} prefix what the tags of the package start with
+ * @returns {{tag: string, version: {core: number[], prerelease: string[]}} | undefined} tag and its parsed version
+ */
+export function newestTag(tags, prefix) {
   let newest;
   for (const tag of tags) {
-    const tagVersion = tag.startsWith('v') ? parse(tag.slice(1)) : undefined;
+    const tagVersion = tag.startsWith(prefix) ? parse(tag.slice(prefix.length)) : undefined;
     if (tagVersion && (!newest || compare(tagVersion, newest.version) > 0)) {
       newest = {tag, version: tagVersion};
     }
@@ -103,17 +124,17 @@ function newestTag(tags) {
 /**
  * Problems that forbid releasing the candidate
  *
- * @param {string} candidate version to release, without leading `v`
- * @param {{tags: string[], published: string[]}} state git tags of the repository and versions on npm
+ * @param {string} candidate version to release, without the prefix of its tag
+ * @param {{prefix: string, tags: string[], published: string[]}} state prefix of the package's tags, git tags of the repository and versions of the package on npm
  * @returns {string[]} problems, empty if the candidate can be released
  */
-export function checkVersion(candidate, {tags, published}) {
+export function checkVersion(candidate, {prefix, tags, published}) {
   const version = parse(candidate);
   if (!version) {
     return [`${candidate} is not a valid semantic version`];
   }
 
-  const newest = newestTag(tags);
+  const newest = newestTag(tags, prefix);
   if (newest && compare(version, newest.version) <= 0) {
     return [`${candidate} is not greater than the newest tag ${newest.tag}`];
   }
@@ -126,9 +147,37 @@ export function checkVersion(candidate, {tags, published}) {
 }
 
 /**
- * Versions of the package on npm, empty if the package was never published
+ * What the release workflow needs to know about the tags, as lines of a `GITHUB_OUTPUT` file
+ *
+ * @param {string} candidate version to release, without the prefix of its tag
+ * @param {{prefix: string, tags: string[]}} state prefix of the package's tags and git tags of the repository, without the one of the candidate
+ * @returns {string} the outputs `tag` and `previous-tag`, the latter empty for a first release
  */
-function publishedVersions() {
+export function releaseOutputs(candidate, {prefix, tags}) {
+  return `tag=${prefix}${candidate}\nprevious-tag=${newestTag(tags, prefix)?.tag ?? ''}\n`;
+}
+
+/**
+ * Whether the workspace has a package of this name that is meant for npm
+ *
+ * @param {string} packageName name of the package and of its folder in `packages/`
+ */
+function isPublicPackage(packageName) {
+  const manifestFile = path.join(packagesDir, packageName, 'package.json');
+  if (!existsSync(manifestFile)) {
+    return false;
+  }
+
+  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+  return manifest.name === packageName && manifest.private !== true;
+}
+
+/**
+ * Versions of the package on npm, empty if the package was never published
+ *
+ * @param {string} packageName name of the package on npm
+ */
+function publishedVersions(packageName) {
   try {
     const output = execFileSync('npm', ['view', packageName, 'versions', '--json'], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
     const versions = JSON.parse(output);
@@ -142,29 +191,44 @@ function publishedVersions() {
   }
 }
 
+/**
+ * Problems of the candidate; the local checks run first, so an invalid input fails without the npm lookup
+ *
+ * @param {string} packageName name of the package on npm
+ * @param {string} candidate version to release
+ * @param {{prefix: string, tags: string[]}} state prefix of the package's tags and git tags of the repository
+ */
+function findProblems(packageName, candidate, state) {
+  const problems = checkVersion(candidate, {...state, published: []});
+  return problems.length > 0 ? problems : checkVersion(candidate, {...state, published: publishedVersions(packageName)});
+}
+
 function main(args) {
-  const [candidate] = args;
-  if (!candidate) {
-    console.error('Usage: node scripts/check-version.mjs <version>');
+  const [packageName, candidate] = args;
+  if (!packageName || !candidate) {
+    console.error('Usage: node scripts/check-version.mjs <package> <version>');
     return 1;
   }
 
-  const tags = execFileSync('git', ['tag', '--list', 'v*'], {encoding: 'utf8'}).split('\n').filter(Boolean);
-  // The local checks run first, so an invalid input fails without the npm lookup
-  const problems = checkVersion(candidate, {tags, published: []});
-  if (problems.length === 0) {
-    problems.push(...checkVersion(candidate, {tags, published: publishedVersions()}));
+  if (!isPublicPackage(packageName)) {
+    console.error(`${packageName} is no published package of this workspace`);
+    return 1;
   }
 
+  const tags = execFileSync('git', ['tag', '--list'], {encoding: 'utf8'}).split('\n').filter(Boolean);
+  const state = {prefix: tagPrefix(packageName), tags};
+  const problems = findProblems(packageName, candidate, state);
   if (problems.length > 0) {
-    for (const problem of problems) {
-      console.error(problem);
-    }
-
+    console.error(problems.join('\n'));
     return 1;
   }
 
-  console.log(`${candidate} can be released`);
+  const outputFile = process.env.GITHUB_OUTPUT;
+  if (outputFile) {
+    appendFileSync(outputFile, releaseOutputs(candidate, state));
+  }
+
+  console.log(`${packageName} ${candidate} can be released`);
   return 0;
 }
 
