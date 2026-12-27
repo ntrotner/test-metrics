@@ -18,3 +18,8 @@ export const malformedProblem = 'reported a finding it cannot use: give either a
  * Whitespace and control characters, which the masking would leave in a relative URL as they are
  */
 export const unescapedPattern = /[\s\p{Cc}]/gu;
+
+/**
+ * Schemes, without their colon, a reported URL is reduced to. Any other text before a colon, like the one of `error: no price`, may be data of the page
+ */
+export const bareSchemes: ReadonlySet<string> = new Set(['data', 'blob', 'file', 'about', 'mailto', 'javascript', 'chrome-extension']);

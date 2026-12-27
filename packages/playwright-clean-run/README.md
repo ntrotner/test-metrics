@@ -298,7 +298,7 @@ A check only adds findings. A test whose pages loaded nothing still fails, whate
 | `{url, detail?}` | The masked URL, then the first line of the masked `detail` | `url`, which is matched against the URL alone |
 
 - **Pass `page` or set `baseURL`** to have URLs of the app stored as their path, so a baseline fits every environment. `page` stands for the origin of the document it shows at that moment, so the request that loads its first document keeps the full URL without a `baseURL`.
-- **A relative `url` has to start with `/`, `./` or `../`.** Other text that is no URL is stored as `[url]`.
+- **A relative `url` has to start with `/`, `./` or `../`.** Other text that is no URL is stored as `[url]`, also one with a colon like `error: no price`. A `data:`, `blob:`, `file:`, `about:`, `mailto:`, `javascript:` or `chrome-extension:` URL is stored as its scheme alone, one with any other scheme but `http:`, `https:`, `ws:` and `wss:` as `[url]`.
 
 ### Mistakes in a check
 

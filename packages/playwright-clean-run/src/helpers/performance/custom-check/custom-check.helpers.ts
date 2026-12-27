@@ -13,8 +13,10 @@ import {
 import {
   maskMessage,
   maskUrl,
+  urlPlaceholder,
 } from '../mask';
 import {
+  bareSchemes,
   malformedProblem,
   promiseProblem,
   threwProblem,
@@ -106,7 +108,9 @@ export function runCustomCheck({kind, check}: CustomCheck, context: BrowserConte
  * @param origins origins of the tested app
  */
 function maskReportedUrl(url: string, origins: readonly string[]): string {
-  return maskUrl(url.trim().replaceAll(unescapedPattern, character => encodeURIComponent(character)), origins);
+  const masked = maskUrl(url.trim().replaceAll(unescapedPattern, character => encodeURIComponent(character)), origins);
+  // Without a slash it is no path or host, but the bare scheme of what only parses as a URL, like `name:rest`
+  return masked.includes('/') || bareSchemes.has(masked.slice(0, -1)) ? masked : urlPlaceholder;
 }
 
 /**

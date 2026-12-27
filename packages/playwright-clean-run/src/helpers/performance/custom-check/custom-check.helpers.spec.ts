@@ -88,8 +88,15 @@ describe('Custom check helpers', () => {
       {url: '/a ann@app.test', masked: '/:id'},
       {url: 'seededToken in free text', masked: '[url]'},
       {url: '', masked: '[url]'},
+      {url: 'hunter2:x', masked: '[url]'},
+      {url: 'api.test:8080/cart', masked: '[url]'},
+      {url: 'error: price missing', masked: '[url]'},
     ])('should mask a URL as $masked', ({url, masked}) => {
       expect(entryOf({url})).toStrictEqual({kind: 'shop:price', text: masked, url: masked});
+    });
+
+    it.each(['data', 'blob', 'file', 'about', 'mailto', 'javascript', 'chrome-extension'])('should reduce a URL of the scheme %s to it', scheme => {
+      expect(entryOf({url: `${scheme}:seededToken`})).toStrictEqual({kind: 'shop:price', text: `${scheme}:`, url: `${scheme}:`});
     });
 
     it('should mask the detail apart from the URL, which stays alone in `url`', () => {
