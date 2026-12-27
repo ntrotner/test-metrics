@@ -71,9 +71,61 @@ export {expect} from '@playwright/test';
 
 `withPerformance` of `playwright-performance-reporter` goes outermost, around the result of `mergeTests`.
 
+### Watch further contexts
+
+Only the `context` of the test is checked by itself. Pass a context you create with `browser.newContext()` to the fixture `watchContext`, right after you created it:
+
+```ts
+// shared-cart.spec.ts
+import {expect} from '@playwright/test';
+import {test} from 'playwright-clean-run';
+
+test('shares the cart', async ({browser, page, watchContext}) => {
+  const guest = await browser.newContext();
+  watchContext(guest);
+  const guestPage = await guest.newPage();
+
+  await page.setContent('<h1>Cart</h1>');
+  await guestPage.setContent(`
+    <h1>Shared cart</h1>
+    <img src="https://shop.test/logo.png">
+    <script>console.error('The shared cart is broken');</script>
+  `);
+
+  await expect(page.getByRole('heading')).toHaveText('Cart');
+  await expect(guestPage.getByRole('heading')).toHaveText('Shared cart');
+  await guest.close();
+});
+```
+
+```text
+Error: The test passed, but its page produced new entries (2):
+  console-error  The shared cart is broken
+  request-failed  GET https://shop.test/logo.png net::ERR_NAME_NOT_RESOLVED
+To accept them, run this test locally with UPDATE_CLEAN_RUN_BASELINE=1 and review the baseline diff.
+```
+
+A watched context is judged together with the `context` of the test: the same options, the same baseline, and an entry of both counts once. It still counts if you close it before the test ends. Watching a context twice, or the `context` of the test, changes nothing.
+
+`watchContext` is synchronous and works in the test, in `beforeEach`, `afterEach` and in test-scoped fixtures, not in `beforeAll`. It throws:
+
+- **If a page of the context already left `about:blank`**, as what happened before is lost:
+
+  ```text
+  Error: watchContext() of playwright-clean-run has to be called before a page of the context leaves about:blank, as what happened before is lost. Call it right after browser.newContext().
+  ```
+
+- **After the test was judged**, also for a context it watched before:
+
+  ```text
+  Error: watchContext() of playwright-clean-run was called after the test was judged. Call it during the test whose context it is.
+  ```
+
+**A context that several tests share** has to be watched in each of them, as a test stops listening once it is judged. That only works as long as its pages are at `about:blank`: once one of them left it, the next test is rejected. Create the context per test instead.
+
 ## What it reports
 
-A test that passes fails on everything the pages of its `context`, popups included, do wrong:
+A test that passes fails on everything the pages of its `context` and of the contexts it [watches](#watch-further-contexts), popups included, do wrong:
 
 | Kind | What it is |
 |------|------------|
@@ -83,7 +135,7 @@ A test that passes fails on everything the pages of its `context`, popups includ
 | `request-failed` | A request without a response, except those the page or a navigation gave up (`net::ERR_ABORTED`). |
 | `duplicate-get` | A GET of `fetch` or `XMLHttpRequest` that starts while the same page still waits for the response of the same URL, query included. Polling one request after the other is fine. |
 
-It also fails if the context loaded no page or sent no request, as nothing was checked then. A test that fails on its own, is skipped or is expected to fail (`test.fail()`) is left alone.
+It also fails if all these contexts together loaded no page or sent no request, as nothing was checked then. A test that fails on its own, is skipped or is expected to fail (`test.fail()`) is left alone.
 
 ### Opt-in kinds
 
@@ -94,7 +146,7 @@ These are off by default. A test checks them if [`extraKinds`](#options) names t
 | `console-warning` | A `console.warn()`, also of an iframe, a popup or a worker. Warnings that Chrome prints itself, e.g. about a deprecated API, are skipped, as they differ between its versions. |
 | `unexpected-host` | An HTTP(S) request to another origin than the app's, also if it succeeds. Requests of iframes and the hops of a redirect count too. |
 
-**The origins of the app** are the one of `baseURL` and the one of every document that the main frame of a page loaded during the test, popups included. The origin of an iframe is not one of them. The test is judged when it ends, so it does not matter whether the request or the document came first. If there is no such origin, e.g. as the page only got its content from `page.setContent()`, every requested origin is reported.
+**The origins of the app** are the one of `baseURL` and the one of every document that the main frame of a page loaded during the test, popups and [watched contexts](#watch-further-contexts) included. The origin of an iframe is not one of them. The test is judged when it ends, so it does not matter whether the request or the document came first. If there is no such origin, e.g. as the page only got its content from `page.setContent()`, every requested origin is reported.
 
 ```ts
 // coupon.spec.ts
@@ -157,6 +209,8 @@ Set `cleanRun: false` for:
 
 - **Projects in Firefox or WebKit**, as above.
 - **Tests that load no page**, like API tests. The check is a fixture on `context`, so such a test still launches a browser, even with `cleanRun: false`. Import `test` from `@playwright/test` there to avoid that.
+
+`watchContext` then does nothing and never throws, so a test that calls it runs in every project.
 
 ### Ignore
 
@@ -268,9 +322,12 @@ A passed check is no proof that nothing went wrong. It does not see:
 - **A third party that a page goes to.** If a redirect, a link or a popup takes the main frame of a page to another origin, `unexpected-host` counts that origin as the app for the whole test, requests before it included.
 - **WebSockets.** `unexpected-host` only checks HTTP(S) requests.
 - **Hosts that differ only in an identifier.** `https://3f2a1b9c4d.cdn.test` and `https://48213.cdn.test` are both `https://:id.cdn.test`, so accepting one accepts the other.
-- **Contexts you create yourself** with `browser.newContext()`, and requests of the `request` fixture, `page.request` or `context.request`. Only the pages of the `context` fixture are observed.
+- **Contexts you create yourself** and don't pass to [`watchContext`](#watch-further-contexts).
+- **What a context did before it was watched**, unless a page left `about:blank`: `page.setContent()`, requests and console messages of a page that is still blank, and pages that were closed already.
+- **A watched context that saw nothing.** Whether anything was observed is decided on all contexts of the test together, so one that loaded no page passes next to one that did.
+- **Requests of the `request` fixture, `page.request` or `context.request`.** Only what the pages send is observed.
 - **An entry that a retry does not repeat.** With `retries`, a test that fails on a new entry and passes on the next attempt is flaky, and Playwright exits with 0. Run it with `--fail-on-flaky-tests` to fail on that too.
-- **Events after the test has ended.** An error that a timer throws later is missed. Wait in the test for what the page still does.
+- **Events after the test was judged**, which happens after its `afterEach` hooks. An error that a timer throws later is missed. Wait in the test for what the page still does.
 
 And it needs some care:
 

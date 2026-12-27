@@ -49,6 +49,9 @@ const catchAll = (pattern, list, subject) => `Error: The pattern ${pattern} in \
 
 const ownError = ['Error: the assertion of the test'];
 
+const watchedLate = 'Error: watchContext() of playwright-clean-run has to be called before a page of the context leaves about:blank, '
+  + 'as what happened before is lost. Call it right after browser.newContext().';
+
 /**
  * Entries of the page `secrets`
  */
@@ -141,6 +144,14 @@ const cleanRunCases = specDir => [
     status: 'failed',
     message: ['TypeError: The value \'console-warnings\' in `extraKinds` of `cleanRun` is not one of \'console-warning\', \'unexpected-host\''],
   },
+  {title: 'second context', status: 'failed', message: consoleError},
+  {title: 'context closed early', status: 'failed', message: newEntries('page-error  TypeError: the total is undefined')},
+  {title: 'watched twice'},
+  {title: 'watched twice with an error', status: 'failed', message: consoleError},
+  {title: 'own context only'},
+  {title: 'watched with a blank page', status: 'failed', message: consoleError},
+  {title: 'watched late', status: 'failed', message: [watchedLate]},
+  {title: 'watch turned off'},
   {title: 'merged', status: 'failed', message: consoleError},
 ];
 

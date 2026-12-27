@@ -29,6 +29,7 @@ import {
 } from '../../helpers/platform/baseline';
 import {
   type CleanRunTest,
+  type CleanRunTestFixtures,
   type CleanRunTestOptions,
 } from './clean-run.interfaces';
 
@@ -77,7 +78,7 @@ function checkRun(run: Omit<ObservedRun, 'baseline'>, ignoredCount: number, test
  * Playwright's `test` whose tests also fail when they pass but their page logged an error, did not catch one,
  * got an HTTP error, failed to send a request or sent the same GET twice at once, unless the baseline of the test accepts it.
  * Combine it with your own with `mergeTests`; the option `cleanRun` ignores entries, enables
- * more kinds of them or turns it off.
+ * more kinds of them or turns it off, and the fixture `watchContext` checks contexts the test creates itself.
  *
  * @example
  * import {test} from 'playwright-clean-run';
@@ -86,12 +87,14 @@ function checkRun(run: Omit<ObservedRun, 'baseline'>, ignoredCount: number, test
  *   await page.goto('https://shop.com');
  * });
  */
-export const test: CleanRunTest = base.extend<CleanRunTestOptions & {cleanRunCheck: void}>({
+export const test: CleanRunTest = base.extend<CleanRunTestOptions & CleanRunTestFixtures>({
   cleanRun: [{}, {option: true}],
-  // The context outlives this fixture, so everything up to the end of the test has arrived when it is judged
-  cleanRunCheck: [async ({cleanRun, context, browserName, baseURL}, use, testInfo) => {
+  // The context of the test outlives this fixture, so everything up to the end of the test has arrived when it is judged
+  watchContext: [async ({cleanRun, context, browserName, baseURL}, use, testInfo) => {
     if (cleanRun === false) {
-      await use();
+      await use(() => {
+        // Nothing is checked, so any context is fine
+      });
       return;
     }
 
@@ -100,19 +103,25 @@ export const test: CleanRunTest = base.extend<CleanRunTestOptions & {cleanRunChe
     const extraKinds = parseExtraKinds(cleanRun.extraKinds);
     const collector = new CleanRunCollector(baseURL, extraKinds);
     collector.observeContext(context);
-    await use();
+    try {
+      await use(furtherContext => {
+        collector.watchContext(furtherContext);
+      });
 
-    const {kept, ignoredCount} = ignoreEntries(collector.entries);
-    const failure = checkRun({
-      status: testInfo.status,
-      expectedStatus: testInfo.expectedStatus,
-      browserName,
-      pages: collector.pages,
-      requests: collector.requests,
-      entries: kept,
-    }, ignoredCount, testInfo);
-    if (failure !== undefined) {
-      throw new Error(failure);
+      const {kept, ignoredCount} = ignoreEntries(collector.entries);
+      const failure = checkRun({
+        status: testInfo.status,
+        expectedStatus: testInfo.expectedStatus,
+        browserName,
+        pages: collector.pages,
+        requests: collector.requests,
+        entries: kept,
+      }, ignoredCount, testInfo);
+      if (failure !== undefined) {
+        throw new Error(failure);
+      }
+    } finally {
+      collector.detach();
     }
   }, {auto: true}],
 });

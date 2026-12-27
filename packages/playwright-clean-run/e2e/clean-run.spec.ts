@@ -249,6 +249,88 @@ test.describe('checking an unknown kind', () => {
   });
 });
 
+test('second context', async ({page, browser, watchContext}) => {
+  await open(page, 'clean');
+  const second = await browser.newContext();
+  watchContext(second);
+  const secondPage = await second.newPage();
+  // The relative URL only opens with the `baseURL` of the config
+  await open(secondPage, 'console-error');
+  await expect(secondPage).toHaveURL('http://clean-run.test/console-error');
+  await second.close();
+});
+
+test('context closed early', async ({page, browser, watchContext}) => {
+  const second = await browser.newContext();
+  watchContext(second);
+  const secondPage = await second.newPage();
+  await open(secondPage, 'uncaught-error');
+  await expect(secondPage).toHaveTitle('thrown');
+  await second.close();
+  await open(page, 'clean');
+});
+
+// A second listener would take every GET for a duplicate of itself
+test('watched twice', async ({page, context, browser, watchContext}) => {
+  const second = await browser.newContext();
+  watchContext(context);
+  watchContext(second);
+  const secondPage = await second.newPage();
+  await open(page, 'polling');
+  await open(secondPage, 'polling');
+  watchContext(context);
+  watchContext(second);
+  await expect(page).toHaveTitle('done');
+  await expect(secondPage).toHaveTitle('done');
+  await second.close();
+});
+
+test('watched twice with an error', async ({browser, watchContext}) => {
+  const second = await browser.newContext();
+  watchContext(second);
+  watchContext(second);
+  await open(await second.newPage(), 'console-error');
+  await second.close();
+});
+
+test('own context only', async ({browser, watchContext}) => {
+  const own = await browser.newContext();
+  watchContext(own);
+  await open(await own.newPage(), 'clean');
+  await own.close();
+});
+
+test('watched with a blank page', async ({browser, watchContext}) => {
+  const own = await browser.newContext();
+  // Its page has done nothing yet
+  const page = await own.newPage();
+  watchContext(own);
+  await open(page, 'console-error');
+  await own.close();
+});
+
+test('watched late', async ({page, browser, watchContext}) => {
+  await open(page, 'clean');
+  const second = await browser.newContext();
+  try {
+    await open(await second.newPage(), 'console-error');
+    watchContext(second);
+  } finally {
+    await second.close();
+  }
+});
+
+test.describe('turned off for further contexts', () => {
+  test.use({cleanRun: false});
+
+  test('watch turned off', async ({browser, watchContext}) => {
+    const second = await browser.newContext();
+    await open(await second.newPage(), 'console-error');
+    watchContext(second);
+    await second.close();
+  });
+});
+
 const merged = mergeTests(base.extend<{shop: Page}>({
   async shop({page}, use) {
     await open(page, 'clean');

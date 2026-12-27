@@ -19,6 +19,7 @@ import {
   requestOf,
 } from '../../collectors/clean-run/clean-run.collector.fixture';
 import {
+  type CleanRunTestFixtures,
   type CleanRunTestOptions,
 } from './clean-run.interfaces';
 import {
@@ -89,11 +90,11 @@ describe('clean-run extension', () => {
     }
   };
 
-  const runCheck = async (body: () => Promise<void>, {
+  const runCheck = async (body: (watchContext: CleanRunTestFixtures['watchContext']) => Promise<void>, {
     cleanRun = {}, browserName = 'chromium', baseUrl,
   }: Partial<CleanRunTestOptions> & {browserName?: string; baseUrl?: string} = {}) => {
-    const [check] = playwrightTest.check;
-    await check({
+    const [watchContextFixture] = playwrightTest.watchContext;
+    await watchContextFixture({
       cleanRun,
       browserName,
       // eslint-disable-next-line @typescript-eslint/naming-convention -- name of the option of Playwright
@@ -118,7 +119,7 @@ describe('clean-run extension', () => {
 
   it('should extend the test of Playwright with a check of every test that is on by default', () => {
     expect(test).toBe(playwrightTest);
-    expect({option: playwrightTest.option, settings: playwrightTest.check[1]}).toStrictEqual({option: [{}, {option: true}], settings: {auto: true}});
+    expect({option: playwrightTest.option, settings: playwrightTest.watchContext[1]}).toStrictEqual({option: [{}, {option: true}], settings: {auto: true}});
   });
 
   it('should fail a passed test with a new entry and name it', async () => {
@@ -256,5 +257,104 @@ describe('clean-run extension', () => {
     await expect(runCheck(body, {cleanRun: {extraKinds: ['console-warnings']}}))
       .rejects.toThrow(new TypeError('The value \'console-warnings\' in `extraKinds` of `cleanRun` is not one of \'console-warning\', \'unexpected-host\''));
     expect(body).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Body of a test that only uses a context of its own, whose page sends a request and logs the errors
+   */
+  const logErrorsElsewhere = (...errors: string[]) => async (watchContext: CleanRunTestFixtures['watchContext']) => {
+    const other = new ContextFixture();
+    watchContext(other.context);
+    other.emit('page', new PageFixture());
+    other.emit('request', requestOf('https://app.test/cart'));
+    for (const error of errors) {
+      other.emit('console', consoleMessage(error));
+    }
+  };
+
+  it('should judge a further context like the one of the test and accept its entries in the same baseline', async () => {
+    const body = async (watchContext: CleanRunTestFixtures['watchContext']) => {
+      await logErrors()();
+      await logErrorsElsewhere('The cart is broken')(watchContext);
+    };
+
+    await expect(runCheck(body)).rejects.toThrow(new Error(newEntry));
+
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    await runCheck(body);
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '');
+
+    expect(writtenFiles()).toStrictEqual([acceptedBaseline]);
+    await expect(runCheck(body)).resolves.toBeUndefined();
+  });
+
+  it('should pass a test that only uses a context of its own', async () => {
+    await expect(runCheck(logErrorsElsewhere())).resolves.toBeUndefined();
+  });
+
+  it('should accept any context and listen to none with cleanRun: false', async () => {
+    const navigated = new ContextFixture();
+    navigated.openPages = [new PageFixture()];
+
+    await expect(runCheck(async watchContext => {
+      watchContext(navigated.context);
+    }, {cleanRun: false})).resolves.toBeUndefined();
+    expect([...context.eventNames(), ...navigated.eventNames()]).toStrictEqual([]);
+  });
+
+  /**
+   * Run a test on both contexts and tell how it ended and what still listens to them
+   */
+  const listenersAfter = async (body: () => Promise<void> = async () => {}) => {
+    const page = new PageFixture('about:blank');
+    const other = new ContextFixture();
+    other.openPages = [page];
+    const [result] = await Promise.allSettled([runCheck(async watchContext => {
+      watchContext(other.context);
+      other.emit('request', requestOf('https://app.test/cart'));
+      await body();
+    })]);
+    return {status: result.status, listeners: [context, other, page].flatMap(emitter => emitter.eventNames())};
+  };
+
+  it('should leave no listener behind, however the test ends', async () => {
+    const passed = await listenersAfter();
+    const withNewEntry = await listenersAfter(logErrors('The cart is broken'));
+    const rejected = await listenersAfter(async () => {
+      throw new Error('the assertion of the test');
+    });
+    info.status = 'failed';
+    const failed = await listenersAfter();
+
+    expect({
+      passed, withNewEntry, rejected, failed,
+    }).toStrictEqual({
+      passed: {status: 'fulfilled', listeners: []},
+      withNewEntry: {status: 'rejected', listeners: []},
+      rejected: {status: 'rejected', listeners: []},
+      failed: {status: 'fulfilled', listeners: []},
+    });
+  });
+
+  it('should leave no listener behind when the baseline is malformed', async () => {
+    await acceptErrors('The cart is broken');
+    for (const file of fs.readdirSync(rootDir, {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.json'))) {
+      fs.writeFileSync(path.join(rootDir, file), '{}');
+    }
+
+    expect(writtenFiles()).toStrictEqual(['{}']);
+    expect(await listenersAfter()).toStrictEqual({status: 'rejected', listeners: []});
+  });
+
+  it('should refuse a context once the test was judged', async () => {
+    let leaked: CleanRunTestFixtures['watchContext'] = () => {};
+    await runCheck(async watchContext => {
+      leaked = watchContext;
+      await logErrors()();
+    });
+
+    expect(() => {
+      leaked(context.context);
+    }).toThrow('watchContext() of playwright-clean-run was called after the test was judged.');
   });
 });

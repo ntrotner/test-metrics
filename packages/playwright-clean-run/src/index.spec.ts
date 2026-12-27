@@ -2,6 +2,7 @@ import {
   defineConfig,
   mergeTests,
   test as base,
+  type BrowserContext,
 } from '@playwright/test';
 import {
   describe,
@@ -21,11 +22,11 @@ describe('playwright-clean-run', () => {
     expect(Object.keys(entryPoint)).toStrictEqual(['test']);
   });
 
-  it('should offer its option and no other fixture to the types', () => {
+  it('should offer its option and the fixture `watchContext` to the types', () => {
     type Fixtures = Parameters<Parameters<typeof test>[2]>[0];
 
     expectTypeOf<Fixtures['cleanRun']>().toEqualTypeOf<false | CleanRunOptions>();
-    expectTypeOf<Fixtures>().not.toHaveProperty('cleanRunCheck');
+    expectTypeOf<Fixtures>().toHaveProperty('watchContext').toEqualTypeOf<(context: BrowserContext) => void>();
     // @ts-expect-error -- the option is an object or false
     expect(defineConfig<CleanRunTestOptions>({use: {cleanRun: 1}}).use).toStrictEqual({cleanRun: 1});
   });
