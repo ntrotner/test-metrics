@@ -181,7 +181,7 @@ No CI job except `release.yml` runs it. After a change to the verdict, the captu
 - The runner takes `CI` and `UPDATE_CLEAN_RUN_BASELINE` out of the inherited environment; a run that needs one sets it in `env`.
 - It installs Chromium only: the failure in Firefox and WebKit is covered by unit tests of `judgeRun`.
 
-After a change to the collector, the masking, the baseline or the fixture, run it with `--repeat-each=20` on 1.50.0 (Node 22), 1.58.2 and `latest`, as the order of the browser events differs between versions. That takes 12 to 25 minutes per version, as every expected failure restarts the only worker. Keep `accept` out of the path of `TMPDIR`: the filter of the accept runs matches whole paths, so they would run `clean-run.spec.ts` as well. No pull request check runs it.
+After a change to the collector, the masking, the baseline or the fixture, run it with `--repeat-each=20` on 1.50.0, 1.58.2 and `latest`, as the order of the browser events differs between versions. Use Node 22, as the browser install of 1.50.0 and 1.58.2 was seen to hang on Node 24.16 when the browser is not installed yet. Plan about an hour per version and a time limit well above it, as every expected failure restarts the only worker: two repeats on 1.58.2 took over 5 minutes. Keep `accept` out of the path of `TMPDIR`: the filter of the accept runs matches whole paths, so they would run `clean-run.spec.ts` as well. No pull request check runs it.
 
 ## Keeping the documentation in sync
 
