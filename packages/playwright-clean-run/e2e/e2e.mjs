@@ -64,6 +64,16 @@ const secretEntries = [
   'request-failed  GET https://api.clean-run.test/refused/:id net::ERR_CONNECTION_REFUSED',
 ];
 
+/**
+ * Entries of the page `third-party` with both opt-in kinds
+ */
+const thirdPartyEntries = [
+  'console-warning  sent [masked]',
+  'unexpected-host  http://:id.clean-run.test',
+  'unexpected-host  http://cdn.clean-run.test',
+  'unexpected-host  http://frame.clean-run.test',
+];
+
 const malformedBaseline = 'clean-run.spec.ts-clean-run/malformed-baseline-7ef49ca7e5d2-chromium.json';
 
 /**
@@ -120,13 +130,25 @@ const cleanRunCases = specDir => [
   {title: 'secrets ignored', ignored: secretEntries.length},
   {title: 'catch-all URL', status: 'failed', message: [catchAll('\'/\'', 'url', 'URL')]},
   {title: 'catch-all message', status: 'failed', message: [catchAll('/.*/', 'message', 'message')]},
+  // The page `clean` warns as well, but only a test that enables the kind sees it
+  {title: 'warning', status: 'failed', message: newEntries('console-warning  careful')},
+  {title: 'third party unchecked'},
+  {title: 'third party', status: 'failed', message: newEntries(...thirdPartyEntries)},
+  {title: 'visited origin'},
+  {title: 'extra kinds ignored', ignored: thirdPartyEntries.length},
+  {
+    title: 'unknown kind',
+    status: 'failed',
+    message: ['TypeError: The value \'console-warnings\' in `extraKinds` of `cleanRun` is not one of \'console-warning\', \'unexpected-host\''],
+  },
   {title: 'merged', status: 'failed', message: consoleError},
 ];
 
 /**
- * Tokens the page `secrets` prints, read from it, as the tests and their report must not hold them
+ * Tokens the pages `secrets` and `third-party` print or send, read from them, as the tests and their report must not hold them
  */
-const secrets = fs.readFileSync(path.join(import.meta.dirname, 'pages', 'secrets.html'), 'utf8').match(/\w+Secret\w+|eyJ[\w.-]+/g) ?? [];
+const secrets = ['secrets.html', 'third-party.html']
+  .flatMap(page => fs.readFileSync(path.join(import.meta.dirname, 'pages', page), 'utf8').match(/\w+Secret\w+|hostsecret\w+|eyJ[\w.-]+/g) ?? []);
 
 /**
  * Text of a baseline with the entries of a failure message
@@ -158,6 +180,7 @@ const consoleErrorBaseline = `{
 const partlyEntries = ['duplicate-get  GET /clean', 'http-error  GET /missing 404'];
 
 const pageBaselines = {
+  'accept.spec.ts-clean-run/extra-kinds-cbb32fbb1c9f-chromium.json': baselineOf(thirdPartyEntries),
   'accept.spec.ts-clean-run/partly-ignored-f02dd28140b8-chromium.json': baselineOf(partlyEntries),
   'accept.spec.ts-clean-run/secrets-2bfcb01cbc25-chromium.json': baselineOf(secretEntries),
 };
@@ -198,11 +221,12 @@ const judgeOf = (casesIn, baselines) => ({
  * @param {{status?: string, message?: string[]}} [run.flow] how the shared test has to end, passed without it
  * @param {{status?: string, message?: string[]}} [run.partly] how the test that ignores the console error of the page `seeded` has to end, passed without it
  * @param {{status?: string, message?: string[]}} [run.secrets] how the test on the page `secrets` has to end, passed without it
+ * @param {{status?: string, message?: string[]}} [run.extra] how the test with both opt-in kinds has to end, passed without it
  * @param {Record<string, string>} run.baselines text of the baselines there are after the run
  * @returns {import('../../../scripts/packed-e2e.mjs').SuiteRun}
  */
 const acceptRun = ({
-  name, args = [], env = {}, flow = {}, partly = {}, secrets: secretsEnd = {}, baselines,
+  name, args = [], env = {}, flow = {}, partly = {}, secrets: secretsEnd = {}, extra = {}, baselines,
 }) => ({
   name,
   args: [String.raw`accept.*\.spec\.ts`, ...args],
@@ -213,6 +237,7 @@ const acceptRun = ({
       title: 'logs an error @projects', project: 'mobile chrome', specFiles: 2, ...flow,
     },
     {title: 'secrets', ...secretsEnd},
+    {title: 'extra kinds', ...extra},
     {title: 'partly ignored', ignored: 1, ...partly},
     {title: 'failed', status: 'failed', message: ownError},
     {title: 'skipped', status: 'skipped'},
@@ -234,10 +259,11 @@ runPackedE2e({
       flow: {status: 'failed', message: consoleError},
       secrets: {status: 'failed', message: newEntries(...secretEntries)},
       partly: {status: 'failed', message: newEntries(...partlyEntries)},
+      extra: {status: 'failed', message: newEntries(...thirdPartyEntries)},
       baselines: {},
     }),
     acceptRun({
-      name: 'update in CI', env: {...update, CI: '1'}, flow: refused, secrets: refused, partly: refused, baselines: {},
+      name: 'update in CI', env: {...update, CI: '1'}, flow: refused, secrets: refused, partly: refused, extra: refused, baselines: {},
     }),
     acceptRun({name: 'update', env: update, baselines: {...flowBaselines, ...pageBaselines}}),
     acceptRun({name: 'compare with accepted', baselines: {...flowBaselines, ...pageBaselines}}),

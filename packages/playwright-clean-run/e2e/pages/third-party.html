@@ -1,0 +1,15 @@
+<!doctype html>
+<title>third-party</title>
+<h1>Shop</h1>
+<iframe src="http://frame.clean-run.test/empty"></iframe>
+<script>
+  // Made up, and written nowhere else, like the ones of the page `secrets`
+  console.warn('sent Bearer warnSecret5b2e');
+  Promise.all([
+    fetch('http://cdn.clean-run.test/clean?key=querySecret8f1a'),
+    fetch('http://cdn.clean-run.test/clean'),
+    fetch('http://hostsecret3f2a9c1b8d7e.clean-run.test/clean'),
+  ]).then(() => {
+    document.title = 'done';
+  });
+</script>

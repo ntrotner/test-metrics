@@ -8,6 +8,16 @@ import {
 export const idPlaceholder = ':id';
 
 /**
+ * Labels of a masked host, which make its URL invalid
+ */
+export const idLabelPattern = /(?<=\/\/|\.):id(?=[.:/]|$)/g;
+
+/**
+ * Replaces such a label while the URL is parsed. It is masked as an identifier again; one of digits alone would be read as a part of an IPv4 address
+ */
+export const idLabelStandIn = '00000000x';
+
+/**
  * Stands for a URL that cannot be parsed
  */
 export const urlPlaceholder = '[url]';

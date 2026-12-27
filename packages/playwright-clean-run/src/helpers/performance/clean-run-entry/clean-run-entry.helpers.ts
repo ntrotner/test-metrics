@@ -1,5 +1,15 @@
 import {
+  inspect,
+} from 'node:util';
+import {
+  optInKinds,
+} from './clean-run-entry.consts';
+import {
+  isOptInKind,
+} from './clean-run-entry.guards';
+import {
   type CleanRunEntry,
+  type OptInKind,
 } from './clean-run-entry.interfaces';
 
 /**
@@ -27,4 +37,30 @@ export function distinctEntries(entries: readonly CleanRunEntry[]): CleanRunEntr
     const previous = sorted[index - 1];
     return previous?.kind !== kind || previous.text !== text;
   });
+}
+
+/**
+ * Checks `extraKinds` at runtime, as a config in JavaScript has no types and a misspelled kind would silently check nothing
+ *
+ * @param value kinds as the user wrote them, none enable nothing
+ * @throws if it is not an array or holds anything but opt-in kinds
+ */
+export function parseExtraKinds(value: unknown = []): ReadonlySet<OptInKind> {
+  const kindList = optInKinds.map(kind => `'${kind}'`).join(', ');
+  if (!Array.isArray(value)) {
+    throw new TypeError(`\`extraKinds\` of \`cleanRun\` has to be an array of the kinds ${kindList}`);
+  }
+
+  const elements: unknown[] = value;
+  const kinds = new Set<OptInKind>();
+  // Unlike the array methods, the loop visits the holes of a sparse array as well
+  for (const element of elements) {
+    if (!isOptInKind(element)) {
+      throw new TypeError(`The value ${inspect(element)} in \`extraKinds\` of \`cleanRun\` is not one of ${kindList}`);
+    }
+
+    kinds.add(element);
+  }
+
+  return kinds;
 }

@@ -5,6 +5,7 @@ import {
 } from 'vitest';
 import {
   maskMessage,
+  maskOrigin,
   maskUrl,
 } from '.';
 
@@ -39,6 +40,27 @@ const urls: Case[] = [
   ['protocol-relative URL', '//cdn.test/a?sig=xyz', '//cdn.test/a', ['xyz']],
   ['protocol-relative URL of the app', '//app.test/a?sig=xyz', '/a', ['xyz']],
   ['no URL', 'hunter2', '[url]', ['hunter2']],
+];
+
+const origins: Case[] = [
+  ['userinfo, port, path, query and hash', 'https://ann:hunter2@ads.test:8443/p?code=x#y', 'https://ads.test:8443', ['ann', 'hunter2', 'code', '#y']],
+  ['default port and upper case', 'https://ADS.test:443/', 'https://ads.test', ['443']],
+  ['hexadecimal digits', 'https://3f2a1b9c4d.cdn.test/x', 'https://:id.cdn.test', ['3f2a1b9c4d']],
+  ['digits', 'https://48213.shop.test', 'https://:id.shop.test', ['48213']],
+  ['only an id with a port', 'https://deadbeef12:3000', 'https://:id:3000', ['deadbeef12']],
+  ['UUID', `https://${uuid}.cdn.test`, 'https://:id.cdn.test', ['0b8f4c1e', '1d2e3f4a5b6c']],
+  ['several ids', 'https://a.48213.deadbeef12.test', 'https://a.:id.:id.test', ['48213', 'deadbeef12']],
+  ['id that is masked already, in userinfo', 'https://ann.:id:hunter2@ads.test', 'https://ads.test', ['ann', 'hunter2']],
+  ['IPv4', 'http://127.0.0.1:5173/a', 'http://127.0.0.1:5173', ['/a']],
+  ['IPv6', 'http://[::1]:3000/', 'http://[::1]:3000', []],
+  ['long IPv6', 'http://[2001:db8:12345678::1]/', '[url]', ['12345678']],
+  ['IPv6 with long groups', 'http://[2001:db8:1234:5678::1]/', 'http://[2001:db8:1234:5678::1]', []],
+  ['websocket', 'wss://live.test/a?ticket=xyz', 'wss://live.test', ['xyz']],
+  ['data URL', 'data:text/plain,xyz', 'data:', ['xyz']],
+  ['blob URL', `blob:https://ads.test/${uuid}`, 'blob:', ['0b8f4c1e']],
+  ['no URL', 'hunter2', '[url]', ['hunter2']],
+  ['nothing', '', '[url]', []],
+  ['invalid port', 'https://ads.test:hunter2', '[url]', ['hunter2']],
 ];
 
 const messages: Case[] = [
@@ -135,6 +157,14 @@ describe('mask', () => {
     expect(maskUrl(actual, appOrigins)).toBe(masked);
   });
 
+  it.each(origins)('should mask an origin: %s', (_name, url, masked, secrets) => {
+    const actual = maskOrigin(url);
+
+    expect(actual).toBe(masked);
+    expect(secrets.filter(secret => actual.includes(secret))).toStrictEqual([]);
+    expect(maskOrigin(actual)).toBe(masked);
+  });
+
   it.each(messages)('should mask a message: %s', (_name, message, masked, secrets) => {
     const actual = maskMessage(message, appOrigins);
 
@@ -179,5 +209,14 @@ describe('mask', () => {
       .filter(({once, twice}) => once !== twice);
 
     expect(changed.slice(0, 8)).toStrictEqual([]);
+  });
+
+  it('should never throw for an origin and change nothing when masking it again, whatever the parts', () => {
+    const parts = ['https:', 'data:', '//', ':', '.', '/', '@', ':id', 'id', 'ads.test', '48213', 'deadbeef12', '127.0.0.1', '[::1]', '%', '?', '#', ' ', 'ä', opaque];
+    const urlsOfParts = parts.flatMap(a => parts.flatMap(b => parts.flatMap(c => [`${a}${b}${c}`, `https://${a}${b}${c}`])));
+
+    const changed = urlsOfParts.filter(url => maskOrigin(maskOrigin(url)) !== maskOrigin(url));
+
+    expect(changed).toStrictEqual([]);
   });
 });

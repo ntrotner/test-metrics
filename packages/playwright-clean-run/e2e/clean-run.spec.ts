@@ -187,6 +187,68 @@ test.describe('ignoring every message', () => {
   });
 });
 
+test.describe('checking warnings', () => {
+  test.use({cleanRun: {extraKinds: ['console-warning']}});
+
+  test('warning', async ({page}) => {
+    await open(page, 'clean');
+  });
+});
+
+/**
+ * Open the page `third-party`, which warns and sends requests to three other origins
+ *
+ * @param page page of the test
+ */
+async function openThirdParty(page: Page): Promise<void> {
+  await open(page, 'third-party');
+  await expect(page).toHaveTitle('done');
+}
+
+test('third party unchecked', async ({page}) => {
+  await openThirdParty(page);
+});
+
+test.describe('checking warnings and hosts', () => {
+  test.use({cleanRun: {extraKinds: ['console-warning', 'unexpected-host']}});
+
+  test('third party', async ({page}) => {
+    await openThirdParty(page);
+  });
+});
+
+test.describe('checking hosts', () => {
+  test.use({cleanRun: {extraKinds: ['unexpected-host']}});
+
+  // The page itself goes to the other origin, which makes it one of the app
+  test('visited origin', async ({page}) => {
+    await open(page, 'clean');
+    await page.goto('http://other.test/clean');
+  });
+});
+
+test.describe('ignoring warnings and hosts', () => {
+  test.use({
+    cleanRun: {
+      extraKinds: ['console-warning', 'unexpected-host'],
+      ignore: {url: ['http://cdn.clean-run.test/', 'http://frame.clean-run.test/', ':id'], message: ['masked']},
+    },
+  });
+
+  test('extra kinds ignored', async ({page}) => {
+    await openThirdParty(page);
+  });
+});
+
+test.describe('checking an unknown kind', () => {
+  // @ts-expect-error -- a config in JavaScript can hold a misspelled kind
+  test.use({cleanRun: {extraKinds: ['console-warnings']}});
+
+  test('unknown kind', () => {
+    throw new Error('the test has to fail before it starts');
+  });
+});
+
 const merged = mergeTests(base.extend<{shop: Page}>({
   async shop({page}, use) {
     await open(page, 'clean');

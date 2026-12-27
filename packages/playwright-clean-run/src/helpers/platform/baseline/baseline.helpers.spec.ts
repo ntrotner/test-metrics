@@ -122,6 +122,13 @@ describe('Baseline helpers', () => {
       expect(readBaseline(file)).toStrictEqual(entries);
     });
 
+    it('should read back a console warning, which it writes without a URL', () => {
+      writeBaseline(file, [{kind: 'console-warning', text: 'careful', url: '/cart'}]);
+
+      expect(fs.readFileSync(file, 'utf8')).not.toContain('url');
+      expect(readBaseline(file)).toStrictEqual([{kind: 'console-warning', text: 'careful'}]);
+    });
+
     it('should accept entries in any order and more than once, as a merge may leave them', () => {
       seed('{"version":1,"entries":[{"kind":"page-error","text":"b"},{"kind":"console-error","text":"a"},{"kind":"page-error","text":"b"}]}');
 

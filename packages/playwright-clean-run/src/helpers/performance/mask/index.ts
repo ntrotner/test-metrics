@@ -1,1 +1,1 @@
-export {maskMessage, maskUrl} from './mask.helpers';
+export {maskMessage, maskOrigin, maskUrl} from './mask.helpers';
