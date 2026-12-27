@@ -6,6 +6,7 @@ import {
   test,
 } from '@playwright/test';
 import {
+  checkAllowances,
   checkRepetitions,
   countRetainedObjects,
   findRetentionViolations,
@@ -51,8 +52,9 @@ export async function expectNoRetainedObjects(page: Page, options: RetentionChec
  * @param outputPath path of a file in the output folder of the test
  */
 export async function runRetentionCheck(page: Page, options: RetentionCheckOptions, outputPath: (fileName: string) => string): Promise<RetentionCheckResult> {
-  const {name, flow, repetitions = defaultRepetitions, keepSnapshots = false} = options;
+  const {name, flow, repetitions = defaultRepetitions, allow, keepSnapshots = false} = options;
   checkRepetitions(repetitions);
+  checkAllowances(allow);
   if (name.trim() === '') {
     throw new Error('name must not be empty');
   }
@@ -69,7 +71,7 @@ export async function runRetentionCheck(page: Page, options: RetentionCheckOptio
   // One after the other, as each snapshot may take up most of the memory
   const before = countSnapshot(snapshotPaths.before);
   const after = countSnapshot(snapshotPaths.after);
-  const violations = findRetentionViolations(before, after, repetitions);
+  const violations = findRetentionViolations(before, after, {repetitions, allow});
   if (violations.length > 0) {
     const report = formatRetentionViolations(violations, {repetitions, snapshotPaths: [snapshotPaths.before, snapshotPaths.after]});
     throw new Error(`${name} retains objects:\n${report}`);
