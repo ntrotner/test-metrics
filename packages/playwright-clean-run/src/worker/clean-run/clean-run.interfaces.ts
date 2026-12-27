@@ -10,6 +10,9 @@ import {
   type OptInKind,
 } from '../../helpers/performance/clean-run-entry';
 import {
+  type CleanRunCheck,
+} from '../../helpers/performance/custom-check';
+import {
   type IgnoreRules,
 } from '../../helpers/performance/ignore';
 
@@ -35,13 +38,33 @@ export type CleanRunOptions = {
 };
 
 /**
- * Option of the test, for `use` in the config and `test.use()`
+ * Options of the test, for `use` in the config and `test.use()`
  */
 export type CleanRunTestOptions = {
   /**
    * `false` turns the check off, e.g. for a test that loads no page or a browser other than Chromium
    */
   cleanRun: false | CleanRunOptions;
+  /**
+   * Checks of your own, named `namespace:kind`, none by default. What they report fails a passing test and is accepted in its baseline
+   * like the built-in entries, masked in the same way. `test.use()` replaces the checks of the config as a whole. An invalid name or
+   * value fails the test before it starts, and a check that throws, returns a promise or reports something else than a finding fails
+   * it at the end, also with `observe`. Not looked at with `cleanRun: false`.
+   *
+   * @example
+   * test.use({
+   *   cleanRunChecks: {
+   *     'shop:slow-response': (context, report) => {
+   *       context.on('requestfinished', request => {
+   *         if (request.timing().responseEnd > 1000) {
+   *           report({url: request.url(), detail: 'took more than a second'});
+   *         }
+   *       });
+   *     },
+   *   },
+   * });
+   */
+  cleanRunChecks: Record<`${string}:${string}`, CleanRunCheck>;
 };
 
 /**
@@ -63,7 +86,7 @@ export type CleanRunTestFixtures = {
 };
 
 /**
- * The test with its option and its fixture
+ * The test with its options and its fixture
  */
 export type CleanRunTest = TestType<
   PlaywrightTestArgs & PlaywrightTestOptions & CleanRunTestOptions & CleanRunTestFixtures,

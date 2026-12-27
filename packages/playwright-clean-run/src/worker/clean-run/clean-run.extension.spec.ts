@@ -19,6 +19,9 @@ import {
   requestOf,
 } from '../../collectors/clean-run/clean-run.collector.fixture';
 import {
+  type CleanRunCheck,
+} from '../../helpers/performance/custom-check';
+import {
   type CleanRunTestFixtures,
   type CleanRunTestOptions,
 } from './clean-run.interfaces';
@@ -91,11 +94,12 @@ describe('clean-run extension', () => {
   };
 
   const runCheck = async (body: (watchContext: CleanRunTestFixtures['watchContext']) => Promise<void>, {
-    cleanRun = {}, browserName = 'chromium', baseUrl,
+    cleanRun = {}, cleanRunChecks, browserName = 'chromium', baseUrl,
   }: Partial<CleanRunTestOptions> & {browserName?: string; baseUrl?: string} = {}) => {
     const [watchContextFixture] = playwrightTest.watchContext;
     await watchContextFixture({
       cleanRun,
+      cleanRunChecks,
       browserName,
       // eslint-disable-next-line @typescript-eslint/naming-convention -- name of the option of Playwright
       baseURL: baseUrl,
@@ -437,5 +441,190 @@ describe('clean-run extension', () => {
     expect(() => {
       leaked(context.context);
     }).toThrow('watchContext() of playwright-clean-run was called after the test was judged.');
+  });
+
+  /**
+   * Reports every request, whose URL holds a secret
+   */
+  const reportRequests: CleanRunCheck = (checked, report) => {
+    checked.on('request', request => {
+      report({url: `${request.url()}?code=seededToken`, detail: 'sent Bearer seededToken', page: request.frame().page()});
+      report({message: 'No price for ann@app.test'});
+    });
+  };
+
+  const price = 'shop:price';
+  const label = 'shop:label';
+  const accessibleLabel = 'a11y:label';
+  const withRequestCheck = {cleanRunChecks: {[price]: reportRequests}} satisfies Parameters<typeof runCheck>[1];
+  const customEntries = ['The test passed, but its page produced new entries (2):', '  shop:price  /cart sent [masked]', '  shop:price  No price for [email]', updateHint].join('\n');
+
+  it('should offer the checks as an option without any by default', () => {
+    expect(playwrightTest.checksOption).toStrictEqual([{}, {option: true}]);
+  });
+
+  it('should fail a passed test with the masked findings of a check, and pass once they are accepted', async () => {
+    await expect(runCheck(logErrors(), withRequestCheck)).rejects.toThrow(new Error(customEntries));
+    expect(writtenFiles()).toStrictEqual([]);
+
+    context = new ContextFixture();
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    await runCheck(logErrors(), withRequestCheck);
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '');
+
+    expect(writtenFiles()).toStrictEqual([`{
+  "version": 1,
+  "entries": [
+    {
+      "kind": "shop:price",
+      "text": "/cart sent [masked]"
+    },
+    {
+      "kind": "shop:price",
+      "text": "No price for [email]"
+    }
+  ]
+}
+`]);
+    context = new ContextFixture();
+    await expect(runCheck(logErrors(), withRequestCheck)).resolves.toBeUndefined();
+    context = new ContextFixture();
+    await expect(runCheck(logErrors())).resolves.toBeUndefined();
+  });
+
+  it('should drop the accepted entries of a check that is gone with the next update', async () => {
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    await runCheck(logErrors('The cart is broken'), withRequestCheck);
+    context = new ContextFixture();
+    await runCheck(logErrors('The cart is broken'));
+
+    expect(writtenFiles()).toStrictEqual([acceptedBaseline]);
+  });
+
+  it('should refuse to accept the findings of a check in CI', async () => {
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    vi.stubEnv('CI', 'true');
+
+    await expect(runCheck(logErrors(), withRequestCheck)).rejects.toThrow('UPDATE_CLEAN_RUN_BASELINE=1 is refused, as CI is set.');
+    expect(writtenFiles()).toStrictEqual([]);
+  });
+
+  it('should ignore findings by their masked URL or message', async () => {
+    vi.spyOn(Logger, 'info').mockImplementation(() => {});
+
+    await expect(runCheck(logErrors(), {...withRequestCheck, cleanRun: {ignore: {url: [/^\/cart$/], message: ['[email]']}}})).resolves.toBeUndefined();
+    expect(info.annotations).toStrictEqual([{type: 'clean-run-ignored', description: '2 entries ignored'}]);
+  });
+
+  it('should only report the findings of a check with observe', async () => {
+    const log = vi.spyOn(Logger, 'warning').mockImplementation(() => {});
+    const description = 'New entries observed (2), not failing the test:\n  shop:price  /cart sent [masked]\n  shop:price  No price for [email]';
+
+    await expect(runCheck(logErrors(), {...withRequestCheck, ...observing})).resolves.toBeUndefined();
+    expect({logs: log.mock.calls, annotations: info.annotations}).toStrictEqual({logs: [[description]], annotations: [{type: 'clean-run-observed', description}]});
+  });
+
+  it.each([
+    {name: 'no object', cleanRunChecks: ['seededToken'], message: '`cleanRunChecks` has to be an object of check functions named like \'shop:price\''},
+    {name: 'null', cleanRunChecks: null, message: '`cleanRunChecks` has to be an object of check functions named like \'shop:price\''},
+    {
+      name: 'a bad name',
+      cleanRunChecks: {price() {}},
+      message: 'The name \'price\' in `cleanRunChecks` is not `namespace:kind` with lowercase letters, digits and \'-\' on both sides',
+    },
+    {name: 'no function', cleanRunChecks: {[price]: 'seededToken'}, message: 'The check \'shop:price\' in `cleanRunChecks` is not a function'},
+  ])('should reject $name as checks before the test runs, but not with cleanRun: false', async ({cleanRunChecks, message}) => {
+    const body = vi.fn(logErrors());
+
+    // @ts-expect-error -- a config in JavaScript can hold anything
+    await expect(runCheck(body, {cleanRunChecks})).rejects.toThrow(new TypeError(message));
+    expect(body).not.toHaveBeenCalled();
+    // @ts-expect-error -- a config in JavaScript can hold anything
+    await expect(runCheck(body, {cleanRunChecks, cleanRun: false})).resolves.toBeUndefined();
+  });
+
+  it('should call no check with cleanRun: false', async () => {
+    const check = vi.fn();
+    await runCheck(async watchContext => {
+      watchContext(new ContextFixture().context);
+    }, {cleanRun: false, cleanRunChecks: {[price]: check}});
+
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  const throwing = {
+    [price]() {
+      throw new Error('seededToken');
+    },
+  };
+  const threwLine = 'The check \'shop:price\' in `cleanRunChecks` threw an error. It is not shown, as it may hold data of the page.';
+
+  it('should fail with one line per broken check and problem, sorted and without a cause', async () => {
+    const cleanRunChecks = {
+      ...throwing,
+      async [label]() {
+        throw new Error('seededToken');
+      },
+      [accessibleLabel](_context, report) {
+        // @ts-expect-error -- a check in JavaScript can report anything
+        report({message: 1});
+      },
+    } satisfies CleanRunTestOptions['cleanRunChecks'];
+
+    const [result] = await Promise.allSettled([runCheck(logErrorsElsewhere('The cart is broken'), {cleanRunChecks})]);
+
+    // The strict comparison includes the cause
+    expect(result).toStrictEqual({
+      status: 'rejected',
+      reason: new Error([
+        'The check \'a11y:label\' in `cleanRunChecks` reported a finding it cannot use: give either a string `message`, '
+        + 'or a string `url` with an optional string `detail`. What it passed is not shown.',
+        'The check \'shop:label\' in `cleanRunChecks` returned a promise. A check has to be synchronous; its listeners may be async.',
+        threwLine,
+      ].join('\n')),
+    });
+  });
+
+  it('should fail with a broken check under observe, and neither read, change nor delete the baseline with an update', async () => {
+    await acceptErrors('The cart is broken');
+    breakBaselines();
+
+    await expect(runCheck(logErrors('The cart is broken'), {...observing, cleanRunChecks: throwing})).rejects.toThrow(new Error(threwLine));
+    vi.stubEnv('UPDATE_CLEAN_RUN_BASELINE', '1');
+    context = new ContextFixture();
+    await expect(runCheck(logErrors(), {cleanRunChecks: throwing})).rejects.toThrow(new Error(threwLine));
+    vi.stubEnv('CI', 'true');
+    context = new ContextFixture();
+    await expect(runCheck(logErrors(), {cleanRunChecks: throwing})).rejects.toThrow(new Error(threwLine));
+    expect({files: writtenFiles(), annotations: info.annotations}).toStrictEqual({files: ['{}'], annotations: []});
+  });
+
+  it('should keep the result of a test that cannot be judged, whatever its checks do', async () => {
+    await expect(runCheck(async () => {}, {cleanRunChecks: throwing})).rejects.toThrow('playwright-clean-run observed 0 page(s) and 0 request(s)');
+    context = new ContextFixture();
+    await expect(runCheck(logErrors(), {cleanRunChecks: throwing, browserName: 'firefox'})).rejects.toThrow('supports Chromium only, not firefox.');
+    context = new ContextFixture();
+    info.status = 'failed';
+    await expect(runCheck(logErrors(), {cleanRunChecks: throwing})).resolves.toBeUndefined();
+  });
+
+  it('should say how many entries are ignored before a broken check fails the test', async () => {
+    const log = vi.spyOn(Logger, 'info').mockImplementation(() => {});
+
+    await expect(runCheck(logErrors('Ads are blocked'), {cleanRunChecks: throwing, cleanRun: {ignore: {message: ['Ads']}}})).rejects.toThrow(new Error(threwLine));
+    expect(log.mock.calls).toStrictEqual([['1 entries ignored']]);
+  });
+
+  it('should fail the test for a check that only breaks in a further context, without an error the test could catch', async () => {
+    const check = vi.fn().mockReturnValueOnce(undefined).mockImplementationOnce(() => {
+      throw new Error('seededToken');
+    });
+    const watched = vi.fn();
+
+    await expect(runCheck(async watchContext => {
+      await logErrorsElsewhere()(watchContext);
+      watched();
+    }, {cleanRunChecks: {[price]: check}})).rejects.toThrow(new Error(threwLine));
+    expect({checks: check.mock.calls.length, watched: watched.mock.calls.length}).toStrictEqual({checks: 2, watched: 1});
   });
 });

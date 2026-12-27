@@ -129,6 +129,13 @@ describe('Baseline helpers', () => {
       expect(readBaseline(file)).toStrictEqual([{kind: 'console-warning', text: 'careful'}]);
     });
 
+    it('should read back entries of custom kinds, sorted among the built-in ones and without their URL', () => {
+      writeBaseline(file, [{kind: 'shop:price', text: '/cart 0.00', url: '/cart'}, {kind: 'page-error', text: 'Error: a'}, {kind: 'a11y:label', text: 'No label'}]);
+
+      expect(fs.readFileSync(file, 'utf8')).toContain('"version": 1');
+      expect(readBaseline(file)).toStrictEqual([{kind: 'a11y:label', text: 'No label'}, {kind: 'page-error', text: 'Error: a'}, {kind: 'shop:price', text: '/cart 0.00'}]);
+    });
+
     it('should accept entries in any order and more than once, as a merge may leave them', () => {
       seed('{"version":1,"entries":[{"kind":"page-error","text":"b"},{"kind":"console-error","text":"a"},{"kind":"page-error","text":"b"}]}');
 
@@ -162,6 +169,7 @@ describe('Baseline helpers', () => {
       {content: '{"version":1,"entries":[{"kind":"page-error","text":"a"},"secretToken"]}', reason: 'entry 2 has no known kind or no text'},
       {content: '{"version":1,"entries":[null]}', reason: 'entry 1 has no known kind or no text'},
       {content: '{"version":1,"entries":[{"kind":"secretToken","text":"a"}]}', reason: 'entry 1 has no known kind or no text'},
+      {content: '{"version":1,"entries":[{"kind":"secretToken:a","text":"a"}]}', reason: 'entry 1 has no known kind or no text'},
       {content: '{"version":1,"entries":[{"kind":"page-error","text":["secretToken"]}]}', reason: 'entry 1 has no known kind or no text'},
       {content: '{"version":1,"entries":[{"kind":"page-error"}]}', reason: 'entry 1 has no known kind or no text'},
     ])('should name the file and the reason, but nothing of the content $content', ({content, reason}) => {

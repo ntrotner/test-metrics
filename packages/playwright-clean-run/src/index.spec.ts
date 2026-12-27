@@ -11,6 +11,7 @@ import {
   it,
 } from 'vitest';
 import {
+  type CleanRunCheck,
   type CleanRunOptions,
   type CleanRunTestOptions,
   test,
@@ -51,5 +52,25 @@ describe('playwright-clean-run', () => {
     expectTypeOf<Fixtures['cleanRun']>().toEqualTypeOf<false | CleanRunOptions>();
     expectTypeOf(merged.use).toBeCallableWith({cleanRun: false});
     expect(defineConfig<CleanRunTestOptions>({use: {cleanRun: false}, projects: [{name: 'on', use: {cleanRun: {}}}]}).use).toStrictEqual({cleanRun: false});
+  });
+
+  it('should take checks named `namespace:kind`, which report a message or a URL', () => {
+    type Fixtures = Parameters<Parameters<typeof test>[2]>[0];
+    const kind = 'shop:price';
+    const check: CleanRunCheck = (context, report) => {
+      context.on('console', message => {
+        report({message: message.text(), page: message.page()});
+      });
+      report({url: '/cart', detail: undefined});
+      // @ts-expect-error -- a finding is either a message or a URL
+      report({message: 'No price', url: '/cart'});
+      // @ts-expect-error -- a detail belongs to a URL
+      report({message: 'No price', detail: 'at all'});
+    };
+
+    expectTypeOf<Fixtures['cleanRunChecks']>().toEqualTypeOf<Record<`${string}:${string}`, CleanRunCheck>>();
+    expect(defineConfig<CleanRunTestOptions>({use: {cleanRunChecks: {[kind]: check}}}).use).toStrictEqual({cleanRunChecks: {[kind]: check}});
+    // @ts-expect-error -- a name without a namespace could be one of a built-in kind
+    expect(defineConfig<CleanRunTestOptions>({use: {cleanRunChecks: {price: check}}}).use).toStrictEqual({cleanRunChecks: {price: check}});
   });
 });
