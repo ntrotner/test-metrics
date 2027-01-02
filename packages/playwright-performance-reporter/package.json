@@ -63,7 +63,7 @@
   "homepage": "https://github.com/ntrotner/test-metrics#readme",
   "dependencies": {
     "@types/chrome-remote-interface": "^0.34.1",
-    "chart.js": "4.6.3",
+    "chart.js": "4.6.5",
     "chrome-remote-interface": "^0.34.0"
   },
   "peerDependencies": {
@@ -74,9 +74,9 @@
     "@test-metrics/core": "workspace:*",
     "@test-metrics/metrics-engine": "workspace:*",
     "@test-metrics/presenters": "workspace:*",
-    "ajv": "^8.20.0",
-    "devtools-protocol": "0.0.1781925",
-    "tsdown": "^0.23.12",
+    "ajv": "^8.21.0",
+    "devtools-protocol": "0.0.1783413",
+    "tsdown": "^0.23.13",
     "vitest": "^5.1.2"
   }
 }
