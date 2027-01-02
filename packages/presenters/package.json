@@ -15,7 +15,7 @@
   "license": "MIT",
   "dependencies": {
     "@test-metrics/core": "workspace:*",
-    "chart.js": "4.6.3"
+    "chart.js": "4.6.5"
   },
   "devDependencies": {
     "vitest": "^5.1.2"
