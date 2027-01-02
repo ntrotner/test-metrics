@@ -7,7 +7,6 @@ settings:
 overrides:
   minimatch@^9: ^11.0.10
   eslint-plugin-unicorn>@eslint/plugin-kit: ^0.3.4
-  commitizen>cz-conventional-changelog: 4.0.0
   tsdown>typescript: ^6.0.3
 
 importers:
